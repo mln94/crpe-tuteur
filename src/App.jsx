@@ -6883,6 +6883,58 @@ function epreuvesEcrit(concours) {
     { nom: 'Épreuve de mathématiques', date: 'Mer. 31 mars 2027 · 9 h-12 h', groupes: GROUPES_MATHS },
   ];
 }
+// Écran d'exercice organisé comme le Quiz CRPE : à gauche le sommaire des thèmes de la matière (restantes / total),
+// au milieu l'en-tête du thème puis le bloc où l'on répond.
+function AvecSommaire({ matiere, actif, progress, onChoisir, onBack, children }) {
+  const groupes = matiere === 'francais' ? GROUPES_FRANCAIS : GROUPES_MATHS;
+  const g = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
+  const tot = groupes.reduce((a, x) => a + (g(x)?.total || 0), 0), acq = groupes.reduce((a, x) => a + (g(x)?.acquises || 0), 0);
+  const pct = tot ? Math.round(acq / tot * 100) : 0;
+  const large = typeof window !== 'undefined' && window.innerWidth >= 1100;
+  const [ouvert, setOuvert] = useState(large);
+  const fr = matiere === 'francais';
+  return (
+    <div className="flex-1 min-h-0 flex flex-col min-[1100px]:flex-row min-[1100px]:gap-5">
+      <aside className="flex-shrink-0 px-4 pt-3 min-[1100px]:px-0 min-[1100px]:pt-0 min-[1100px]:w-[290px] min-[1100px]:overflow-y-auto min-[1100px]:pb-6">
+        <div className="bg-white border border-gray-200 rounded-[18px] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]">
+          <button onClick={onBack} className="text-[13px] font-bold text-indigo-700 hover:text-indigo-900">← Mon parcours</button>
+          <button onClick={() => setOuvert(o => !o)} className="block w-full text-left mt-2">
+            <span className="block text-xs font-extrabold text-rose-600">Étape 1 · Admissibilité</span>
+            <span className="block text-base font-bold text-gray-900 mt-0.5">{fr ? '✍️ Français' : '🔢 Mathématiques'}</span>
+            <span className="block text-[13px] text-gray-600 mt-0.5"><b className="text-gray-800">{nfr(tot)} notion{tot > 1 ? 's' : ''}</b> · {nfr(acq)} acquise{acq > 1 ? 's' : ''} · {groupes.length} thèmes</span>
+            <span className="block h-1.5 rounded-full bg-gray-100 overflow-hidden mt-2"><i className="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${pct}%` }} /></span>
+            <span className="flex items-center justify-between text-[11.5px] font-bold uppercase tracking-wide text-gray-400 mt-3">
+              <span>Sommaire · restantes / total</span>
+              <ChevronDown className={`w-4 h-4 transition-transform ${ouvert ? 'rotate-180' : ''}`} />
+            </span>
+          </button>
+          {ouvert && (
+            <ul className="mt-1.5 -mx-1.5 max-h-[45vh] overflow-y-auto min-[1100px]:max-h-none">
+              {groupes.map((x, i) => {
+                const p = g(x), on = x.id === actif || x.thematique === actif;
+                const et = p?.total && p.acquises >= p.total ? 'fini' : p?.acquises || p?.faites ? 'cours' : 'afaire';
+                const q = p?.questions || 0, reste = Math.max(0, q - (p?.faites || 0));
+                return (
+                  <li key={x.id}>
+                    <button onClick={() => { if (!on) onChoisir(x); if (!large) setOuvert(false); }}
+                      className={`w-full flex items-center gap-2.5 px-1.5 py-2 rounded-lg text-left ${on ? 'bg-indigo-50' : 'hover:bg-gray-50'}`}>
+                      <span className={`w-6 h-6 rounded-full grid place-items-center text-[11px] font-black flex-shrink-0 ${et === 'fini' ? 'bg-emerald-500 text-white' : et === 'cours' ? 'bg-white text-indigo-700 border-2 border-indigo-500' : 'bg-white text-gray-500 border-2 border-gray-300'}`}>{et === 'fini' ? '✓' : i + 1}</span>
+                      <span className={`flex-1 min-w-0 text-[13.5px] leading-snug ${on ? 'font-bold text-indigo-800' : 'font-semibold text-gray-800'}`}>{x.label}</span>
+                      <span className="text-[11.5px] text-gray-500 whitespace-nowrap" title="Questions restantes sur le total">{nfr(reste)} / {nfr(q)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </aside>
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col min-[1100px]:bg-white min-[1100px]:border min-[1100px]:border-gray-200 min-[1100px]:rounded-[18px] min-[1100px]:overflow-hidden min-[1100px]:mb-4">
+        {children}
+      </div>
+    </div>
+  );
+}
 function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths }) {
   const g = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
   const lancer = (x) => { const [niveauId] = classeConseilleeDe(progress, x); return x.matiere === 'francais' ? onLancerFrancais(x.id, niveauId) : onLancerMaths(x.thematique, niveauId); };
@@ -8129,6 +8181,18 @@ function AppContent({ authUser }) {
     else { setShowBanqueView(false); setAutoResumeBanque(false); lancerMathsParcours(x.thematique, niveauId); }
   };
   const seanceCtx = useSeance(authUser?.id || storage.get('crpe_user_id'), tuteurProgress, lancerGroupe);
+  const fermerMaths = () => { setShowMathBanqueView(false); setMathPreset(null); const uid = authUser?.id || storage.get('crpe_user_id'); if (uid) refreshFreeQsCount(uid); };
+  const fermerFrancais = () => {
+    setShowBanqueView(false);
+    setAutoResumeBanque(false);
+    const uid = authUser?.id || storage.get('crpe_user_id');
+    if (uid) {
+      fetchLastActiveSession(uid).then(row => setBanqueSession(row ?? null));
+      refreshFreeQsCount(uid);
+    } else {
+      setBanqueSession(null);
+    }
+  };
 
   const handleModeSelect = (modeId) => {
     setFrancaisMode(modeId);
@@ -8240,21 +8304,23 @@ function AppContent({ authUser }) {
       <SideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />
       <TopBar progress={tuteurProgress} />
       <div
-        className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${activeTab === 'parcours' && !showMathBanqueView && !showBanqueView && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : 'min-[1100px]:max-w-[900px]'}`}
+        className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${showMathBanqueView || showBanqueView ? 'min-[1100px]:max-w-[1240px]' : activeTab === 'parcours' && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : 'min-[1100px]:max-w-[900px]'}`}
       >
         <SeanceBarre progress={tuteurProgress} />
         <SeancePause />
         {showMathBanqueView ? (
+          <AvecSommaire matiere="maths" actif={mathPreset?.thematique} progress={tuteurProgress} onChoisir={lancerGroupe} onBack={fermerMaths}>
           <MathBanqueView
             key={mathPreset ? `${mathPreset.thematique}-${mathPreset.classeId}` : 'libre'}
             initialThematique={mathPreset?.thematique}
             initialClasseId={mathPreset?.classeId}
-            onBack={() => { setShowMathBanqueView(false); setMathPreset(null); const uid = authUser?.id || storage.get('crpe_user_id'); if (uid) refreshFreeQsCount(uid); }}
+            onBack={fermerMaths}
             authUser={authUser}
             isLocked={isLockedMaths}
             onQuestionAnswered={(uid) => { refreshFreeQsCount(uid); noterJourOffre7(); }}
             progress={tuteurProgress}
           />
+          </AvecSommaire>
         ) : showTopicPicker ? (
           <SubjectPickerView
             onSelect={handleTopicSelect}
@@ -8270,6 +8336,7 @@ function AppContent({ authUser }) {
             }}
           />
         ) : showBanqueView ? (
+          <AvecSommaire matiere="francais" actif={francaisTopic} progress={tuteurProgress} onChoisir={lancerGroupe} onBack={fermerFrancais}>
           <BanqueQuestionsView
             key={`${francaisTopic}-${sessionNiveau}`}
             topic={francaisTopic}
@@ -8277,20 +8344,11 @@ function AppContent({ authUser }) {
             isLocked={isLockedFrancais}
             progress={tuteurProgress}
             onQuestionAnswered={(uid) => { refreshFreeQsCount(uid); noterJourOffre7(); }}
-            onBack={() => {
-              setShowBanqueView(false);
-              setAutoResumeBanque(false);
-              const uid = authUser?.id || storage.get('crpe_user_id');
-              if (uid) {
-                fetchLastActiveSession(uid).then(row => setBanqueSession(row ?? null));
-                refreshFreeQsCount(uid);
-              } else {
-                setBanqueSession(null);
-              }
-            }}
+            onBack={fermerFrancais}
             autoResume={autoResumeBanque}
             resumeRow={autoResumeBanque ? banqueSession : null}
           />
+          </AvecSommaire>
         ) : (
           <>
             {activeTab === 'chat' && chatMatiere && (
