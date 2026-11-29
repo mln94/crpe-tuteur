@@ -6502,6 +6502,17 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
               <p className="m-0 mb-4 text-gray-300 text-[15px] leading-relaxed">
                 Votre parcours vers le CRPE, par étapes de {PARCOURS_JOURS} jours : un groupe de notions de français et un groupe de notions de maths, puis deux sujets blancs (français et maths) sur les notions vues.
               </p>
+              {/* Semaine offerte, dans le bandeau (comme le Quiz CRPE) */}
+              {offre7?.active ? (
+                <div className="mt-1 mb-3 px-[13px] py-[9px] rounded-xl bg-orange-400/20 border border-orange-400/45 text-orange-200 text-sm leading-snug">
+                  🎁 <b className="text-white">Semaine offerte :</b> accès complet jusqu'au {offre7DateFin(offre7.fin)} inclus
+                </div>
+              ) : offre7?.dispo ? (
+                <div className="mt-1 mb-3 px-[13px] py-[9px] rounded-xl bg-orange-400/20 border border-orange-400/45 text-orange-200 text-sm leading-snug">
+                  🎁 <b className="text-white">Une semaine d'accès complet vous est offerte</b>, sans limite de questions. Elle démarre quand vous cliquez :
+                  <Offre7Bouton className="block mt-2.5 w-full min-h-[44px] rounded-xl bg-orange-400 hover:bg-orange-300 text-[#1f1147] text-[15px] font-extrabold disabled:opacity-60 disabled:cursor-wait" />
+                </div>
+              ) : null}
               <div className="flex flex-wrap gap-2 items-center mb-[18px]">
                 {(debut
                   ? [termine ? '🎉 Parcours terminé' : `🗓️ Étape ${etapeCourante + 1} sur ${nbEtapes} · jour ${jourDansEtape} / ${PARCOURS_JOURS}`, ...(termine ? [] : [`📝 Sujets blancs le ${dateCourte(dateEtape(etapeCourante, true))}`])]
@@ -6531,13 +6542,6 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
             </div>
           </section>
 
-          {/* Semaine offerte en cours */}
-          {offre7?.active && (
-            <div className="mt-4 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              🎁 <b>Semaine offerte :</b> accès complet à PassCRPE jusqu'au <b>{offre7DateFin(offre7.fin)}</b> inclus. Profitez-en pour avancer dans votre parcours !
-            </div>
-          )}
-
           {/* Essai gratuit */}
           {!isPaid && (
             <div className={`mt-4 rounded-2xl border px-4 py-3 ${isLocked ? 'border-indigo-200 bg-indigo-50' : 'border-gray-200 bg-white'}`}>
@@ -6555,12 +6559,7 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
                 </button>
               </div>
               {isLocked && <p className="text-[11px] text-gray-500 mt-2">Vos {FREE_QUESTION_LIMIT} questions gratuites sont utilisées · Accès illimité pour continuer votre parcours.</p>}
-              {offre7?.dispo && (
-                <div className="mt-3 pt-3 border-t border-indigo-100 flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <p className="m-0 text-xs text-gray-600 flex-1 min-w-[220px]">🎁 <b className="text-gray-800">Une semaine d'accès complet vous est offerte</b>, sans limite de questions. Elle démarre quand vous cliquez.</p>
-                  <Offre7Bouton className="rounded-xl bg-amber-500 hover:bg-amber-600 text-white px-3.5 py-2 text-xs font-extrabold disabled:opacity-60" />
-                </div>
-              )}
+
             </div>
           )}
 
