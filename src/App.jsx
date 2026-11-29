@@ -6922,7 +6922,7 @@ function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths }) {
                           <span className="block h-1 rounded-full bg-gray-100 overflow-hidden mt-1 max-w-[220px]"><i className={`block h-full ${etat === 'fini' ? 'bg-emerald-500' : 'bg-indigo-500'}`} style={{ width: `${pct}%` }} /></span>
                         </span>
                         <span className="text-xs text-gray-500 whitespace-nowrap">{nfr(p?.acquises || 0)} / {nfr(p?.total || 0)}</span>
-                        <span className="text-xs font-extrabold text-indigo-700 whitespace-nowrap">S'entraîner →</span>
+                        <span className="text-xs font-extrabold text-indigo-700 whitespace-nowrap">Commencer une session d'entraînement →</span>
                       </button>
                     </li>
                   );
@@ -7160,7 +7160,7 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
                           titre={`${fr ? '✍️' : '🔢'} ${x.label}`}
                           cote={<>
                             <span className={`text-xs font-extrabold px-[11px] py-[5px] rounded-full whitespace-nowrap ${BADGE[et]}`}>{et === 'fini' ? 'Terminé' : et === 'cours' ? `En cours · ${pct} %` : 'À faire'}</span>
-                            <button onClick={() => lancer(x, classeConseillee(x)[0])} className={btn(etat === 'cours' && prochain && prochain.id === x.id)}>S'entraîner</button>
+                            <button onClick={() => lancer(x, classeConseillee(x)[0])} className={btn(etat === 'cours' && prochain && prochain.id === x.id)}>Commencer une session d'entraînement</button>
                           </>}
                         >
                           <p className="m-0 text-sm text-gray-600 leading-relaxed"><b className="text-gray-800">{nfr(p?.questions || 0)} questions</b> · {nfr(p?.acquises || 0)} notions maîtrisées sur {nfr(p?.total || 0)}{p?.enCours ? ` · ${nfr(p.enCours)} en cours` : ''}</p>
@@ -7413,7 +7413,7 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
                           onClick={() => (mat === 'francais' ? onLancerFrancais(topicId, niveauId) : onLancerMaths(t.th, niveauId))}
                           className={`px-3 py-1.5 rounded-lg text-xs font-bold text-white ${mat === 'francais' ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}
                         >
-                          S'entraîner · {classe}
+                          Commencer une session d'entraînement · {classe}
                         </button>
                       ))}
                     </div>

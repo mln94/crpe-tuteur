@@ -2233,7 +2233,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           '<p><b>' + nf(it.q) + ' questions</b> · ' + nf(it.mai) + ' notions maîtrisées sur ' + nf(it.tot) + (it.enc ? ' · ' + nf(it.enc) + ' en cours' : '') + '</p>' +
           '<span class="meta"><b>' + (it.ns ? nf(it.ns) + ' série' + (it.ns > 1 ? 's' : '') + ' faite' + (it.ns > 1 ? 's' : '') : 'Aucune série faite') + '</b>' + (it.reu ? ' · réussite <b>' + it.reu.v + ' %</b> ' + it.reu.src : '') + '</span>' +
           '<div class="barre"><i style="width:' + it.pct + '%"></i></div></div>' +
-          '<div class="cote"><span class="pc-badge ' + it.etat + '">' + etiquette[it.etat] + (it.etat === 'cours' ? ' · ' + it.pct + ' %' : '') + '</span><button type="button" class="pc-btn' + (it === M.prochain ? ' plein' : '') + '" data-pc-quiz="' + it.k + '">' + 'Lancer une série' + '</button></div></div>';
+          '<div class="cote"><span class="pc-badge ' + it.etat + '">' + etiquette[it.etat] + (it.etat === 'cours' ? ' · ' + it.pct + ' %' : '') + '</span><button type="button" class="pc-btn' + (it === M.prochain ? ' plein' : '') + '" data-pc-quiz="' + it.k + '">' + 'Commencer une session d’entraînement' + '</button></div></div>';
       }).join('') + '</div>';
     }).join('') + '</section>';
 
@@ -2246,7 +2246,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           (x.n ? '<p><b>' + nf(x.n) + ' questions</b> des sujets officiels · ' + nf(x.f) + ' faites · ' + nf(x.ok) + ' réussies</p>' : '<p>' + vide + '</p>') +
           '<div class="barre"><i style="width:' + x.pct + '%"></i></div></div>' +
           '<div class="cote"><span class="pc-badge ' + (x.etat === 'ferme' ? 'afaire' : x.etat) + '">' + (x.etat === 'ferme' ? 'Bientôt' : etiquette[x.etat]) + '</span>' +
-          (x.n ? '<button type="button" class="pc-btn" data-pc-sujets="' + x.k + '">' + 'Lancer une série' + '</button>' : '<button type="button" class="pc-btn" disabled>🔒</button>') + '</div></div>';
+          (x.n ? '<button type="button" class="pc-btn" data-pc-sujets="' + x.k + '">' + 'Commencer une session d’entraînement' + '</button>' : '<button type="button" class="pc-btn" disabled>🔒</button>') + '</div></div>';
       }).join('') + '</div></section>';
 
     // Section 3 : admission (à venir)
