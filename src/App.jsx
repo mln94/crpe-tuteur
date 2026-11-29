@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, createContext, useContext } from 'react';
 import {
   GraduationCap, Calculator, BookMarked, Home, MessageCircle,
   BookOpen, Send, Loader2, RotateCcw, ChevronRight, ChevronDown,
@@ -912,7 +912,12 @@ async function fetchNotionsBanque() {
   const index = new Map();
   rowsFr.forEach(r => { if (r.objectif) index.set(`francais|${r.objectif}`, { matiere: 'francais', objectif: r.objectif, thematique: r.thematique, classe: r.niveau, sous_categorie: r.sous_categorie }); });
   rowsMa.forEach(r => { if (r.objectif_apprentissage) index.set(`maths|${r.objectif_apprentissage}`, { matiere: 'maths', objectif: r.objectif_apprentissage, thematique: r.thematique, classe: r.classe, sous_categorie: r.sous_categorie }); });
+  // Nombre de questions de la banque par groupe de notions (matière + thème)
+  const questions = {};
+  rowsFr.forEach(r => { if (r.objectif) questions[`francais|${r.thematique}`] = (questions[`francais|${r.thematique}`] || 0) + 1; });
+  rowsMa.forEach(r => { if (r.objectif_apprentissage) questions[`maths|${r.thematique}`] = (questions[`maths|${r.thematique}`] || 0) + 1; });
   const res = {
+    questions,
     francais: new Set(rowsFr.map(r => r.objectif).filter(Boolean)),
     maths:    new Set(rowsMa.map(r => r.objectif_apprentissage).filter(Boolean)),
     index,
@@ -925,7 +930,7 @@ async function fetchTuteurProgress(userId) {
   if (!SUPABASE_URL || !SUPABASE_KEY || !userId) return null;
   try {
     const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
-    const params = new URLSearchParams({ user_id: `eq.${userId}`, select: 'objectif,tentative,note_globale,note_crpe,created_at' });
+    const params = new URLSearchParams({ user_id: `eq.${userId}`, select: 'id,id_question_completee,objectif,tentative,note_globale,note_crpe,created_at' });
     const [banque, fr, ma] = await Promise.all([
       fetchNotionsBanque(),
       fetch(`${SUPABASE_URL}/rest/v1/reponses_utilisateurs_francais?${params}`, { headers }).then(r => (r.ok ? r.json() : [])),
@@ -934,7 +939,8 @@ async function fetchTuteurProgress(userId) {
     const note = (r) => r.note_globale ?? r.note_crpe ?? null;
     // Groupes de notions (matière + thème), et par classe : notions au total et acquises
     const groupes = {};
-    const groupe = (cle) => (groupes[cle] ||= { total: 0, acquises: 0, parClasse: {} });
+    // Par groupe : questions de la banque, notions (total, acquises, travaillées), questions faites (1re tentative) et leurs notes
+    const groupe = (cle) => (groupes[cle] ||= { total: 0, acquises: 0, parClasse: {}, questions: banque.questions?.[cle] || 0, travaillees: new Set(), vues: new Set(), sommeNotes: 0, nbNotes: 0 });
     banque.index.forEach((v) => {
       const g = groupe(`${v.matiere}|${v.thematique}`); g.total++;
       const c = (g.parClasse[v.classe] ||= { total: 0, acquises: 0 }); c.total++;
@@ -946,6 +952,15 @@ async function fetchTuteurProgress(userId) {
         if (!r.objectif || !set.has(r.objectif)) return;
         const n = note(r);
         best.set(r.objectif, Math.max(best.get(r.objectif) ?? -1, n ?? -1));
+        const vg = banque.index.get(`${matiere}|${r.objectif}`);
+        if (vg) {
+          const gg = groupe(`${vg.matiere}|${vg.thematique}`);
+          gg.travaillees.add(r.objectif);
+          // Question faite : la question de la banque (id_question_completee), comptée une seule fois quelle que soit la tentative
+          if (r.id_question_completee != null) gg.vues.add(String(r.id_question_completee));
+          else if ((r.tentative ?? 1) === 1) gg.vues.add(`r${r.id}`);
+          if ((r.tentative ?? 1) === 1 && n != null) { gg.sommeNotes += n; gg.nbNotes++; }
+        }
         const d = (notions[`${matiere}|${r.objectif}`] ||= { best: null, derniere: null, derniereAt: null, reponses: 0 });
         d.reponses++;
         if (n != null && (d.best == null || n > d.best)) d.best = n;
@@ -964,6 +979,15 @@ async function fetchTuteurProgress(userId) {
     const rowsFr = Array.isArray(fr) ? fr : [], rowsMa = Array.isArray(ma) ? ma : [];
     const francais = parMatiere(rowsFr, banque.francais, 'francais');
     const maths    = parMatiere(rowsMa, banque.maths, 'maths');
+    Object.values(groupes).forEach(g => {
+      g.enCours = Math.max(0, g.travaillees.size - g.acquises);
+      g.moyenne = g.nbNotes ? Math.round(g.sommeNotes / g.nbNotes * 10) / 10 : null;
+      g.faites = Math.min(g.vues.size, g.questions || g.vues.size);
+      delete g.travaillees; delete g.vues;
+    });
+    // Questions de la banque pas encore faites (barre du haut)
+    const questionsBanque = Object.values(groupes).reduce((a, g) => a + (g.questions || 0), 0);
+    const questionsRestantes = Object.values(groupes).reduce((a, g) => a + Math.max(0, (g.questions || 0) - g.faites), 0);
     const toutes = [...rowsFr, ...rowsMa];
     const premieres = toutes.filter(r => (r.tentative ?? 1) === 1);
     const notes = premieres.map(note).filter(n => n != null);
@@ -980,6 +1004,7 @@ async function fetchTuteurProgress(userId) {
       total: francais.total + maths.total,
       acquises: francais.acquises + maths.acquises,
       questions: premieres.length, moyenne, serie, nbNotes: notes.length,
+      questionsBanque, questionsRestantes,
     };
   } catch {
     return null;
@@ -2002,6 +2027,81 @@ function SyntheseModal({ content, loading, onClose }) {
 }
 
 // ---------------------------------------------------------------------------
+// Semaine offerte (comme le Quiz CRPE) : accès complet 7 jours à partir du clic d'activation, une fois par compte.
+// Lien de l'email : /app?offre=7jours (mémorisé, puis activé une fois connecté) ou bouton « Profiter de ma semaine offerte ».
+// ---------------------------------------------------------------------------
+const OFFRE7_JOURS = 7;
+const OFFRE7_CLE = 'crpe_offre7';
+const Offre7Context = createContext(null);
+try {
+  if (/[?&]offre=7jours(&|$)/.test(window.location.search)) {
+    localStorage.setItem(OFFRE7_CLE, String(Date.now()));
+    const q = window.location.search.replace(/([?&])offre=7jours(&|$)/, (m, a, b) => (b ? a : ''));
+    window.history.replaceState(null, '', window.location.pathname + (q === '?' ? '' : q) + window.location.hash);
+  }
+} catch { /* navigation privée */ }
+const offre7EnAttente = () => { try { const t = +localStorage.getItem(OFFRE7_CLE); return !!t && Date.now() - t < OFFRE7_JOURS * 864e5; } catch { return false; } };
+const offre7Fin = (debut) => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + OFFRE7_JOURS * 864e5 : null; };
+const offre7DateFin = (fin) => new Date(fin - 1).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+async function fetchOffre7() {
+  try {
+    const { data, error } = await sbClient.from('profils_utilisateurs').select('passcrpe_offre7_activee_at').limit(1).maybeSingle();
+    if (error) throw error;
+    return data?.passcrpe_offre7_activee_at || null;
+  } catch {
+    return undefined; // indisponible
+  }
+}
+async function appelOffre7(chemin) {
+  const { data } = await sbClient.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw Object.assign(new Error('Connexion requise.'), { status: 401 });
+  const res = await fetch(chemin, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: '{}' });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(json.error || 'Erreur'), { status: res.status });
+  return json;
+}
+
+function Offre7Fenetre({ resultat, onClose }) {
+  const fin = resultat.fin ? Date.parse(resultat.fin) : null;
+  const terminee = resultat.active === false;
+  const titre = terminee ? 'Votre semaine offerte est terminée' : resultat.deja ? 'Votre semaine offerte est déjà activée' : 'Votre semaine offerte est activée !';
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" role="dialog" aria-modal="true" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl px-6 py-7 text-center">
+        <div className="text-4xl mb-2">🎁</div>
+        <h2 className="text-lg font-bold text-gray-900 mb-2">{titre}</h2>
+        <p className="text-sm text-gray-600 leading-relaxed">
+          {terminee
+            ? <>Elle s'est terminée le {fin ? offre7DateFin(fin) : '–'}. Vous gardez vos {FREE_QUESTION_LIMIT} questions d'essai pour continuer.</>
+            : <>Accès complet à PassCRPE, sans limite de questions, en français et en maths, jusqu'au <b>{fin ? offre7DateFin(fin) : '–'}</b> inclus. Suivez votre parcours : chaque jour, votre objectif vous attend.</>}
+        </p>
+        <button onClick={onClose} autoFocus className="mt-5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-6 py-3 text-sm font-extrabold">
+          {terminee ? 'Continuer' : 'C’est parti →'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Bouton « Profiter de ma semaine offerte » (affiché seulement si l'offre n'a jamais été activée et que le compte n'a pas payé)
+function Offre7Bouton({ className = '', onActive }) {
+  const o = useContext(Offre7Context);
+  const [encours, setEncours] = useState(false);
+  if (!o?.dispo) return null;
+  return (
+    <button
+      disabled={encours}
+      onClick={async () => { setEncours(true); const ok = await o.activer(); setEncours(false); if (ok) onActive?.(); }}
+      className={className || 'w-full rounded-xl bg-amber-500 hover:bg-amber-600 text-white px-4 py-3 text-sm font-extrabold disabled:opacity-60'}
+    >
+      {encours ? 'Activation…' : '🎁 Profiter de ma semaine offerte →'}
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // PaywallModal — shown after FREE_QUESTION_LIMIT questions
 // ---------------------------------------------------------------------------
 const FREE_QUESTION_LIMIT = 10;
@@ -2017,6 +2117,7 @@ const CRPE_PRICE_LABEL    = '360,00 € TTC'; // doit rester aligné avec CRPE_P
 const CRPE_PRICE_LABEL_HT = '299,00 € HT';
 
 function PaywallModal({ questionsUsed, onUnlock, onClose }) {
+  const offre7 = useContext(Offre7Context);
   const paypalContainerRef = useRef(null);
   const paypalCardContainerRef = useRef(null);
   const [paying, setPaying] = useState(false);
@@ -2143,6 +2244,15 @@ function PaywallModal({ questionsUsed, onUnlock, onClose }) {
         </div>
 
         <div className="px-5 py-5 space-y-4">
+
+          {/* Semaine offerte, si elle n'a pas encore été utilisée */}
+          {offre7?.dispo && (
+            <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3.5">
+              <p className="text-sm font-bold text-amber-800">🎁 Une semaine d'accès complet vous est offerte</p>
+              <p className="text-xs text-amber-900/80 mt-1 mb-3 leading-relaxed">Sans limite de questions, en français et en maths, pendant 7 jours. Elle démarre au moment où vous cliquez.</p>
+              <Offre7Bouton onActive={() => (onUnlock ? onUnlock() : onClose?.())} />
+            </div>
+          )}
 
           {/* Ce que vous obtenez */}
           <div>
@@ -6287,6 +6397,7 @@ const ajouterJours = (iso, n) => { const d = new Date(`${iso}T00:00:00`); d.setD
 const dateCourte = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
 function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isPaid = true, isLocked = false, freeQsFrancais = 0, freeQsMaths = 0, onPaymentConfirmed }) {
+  const offre7 = useContext(Offre7Context);
   const [showPaywall, setShowPaywall] = useState(false);
   const [debut, setDebut] = useState(() => authUser?.user_metadata?.parcours_passcrpe_debut || null);
   const [enregistrement, setEnregistrement] = useState(false);
@@ -6420,6 +6531,13 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
             </div>
           </section>
 
+          {/* Semaine offerte en cours */}
+          {offre7?.active && (
+            <div className="mt-4 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              🎁 <b>Semaine offerte :</b> accès complet à PassCRPE jusqu'au <b>{offre7DateFin(offre7.fin)}</b> inclus. Profitez-en pour avancer dans votre parcours !
+            </div>
+          )}
+
           {/* Essai gratuit */}
           {!isPaid && (
             <div className={`mt-4 rounded-2xl border px-4 py-3 ${isLocked ? 'border-indigo-200 bg-indigo-50' : 'border-gray-200 bg-white'}`}>
@@ -6437,6 +6555,12 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
                 </button>
               </div>
               {isLocked && <p className="text-[11px] text-gray-500 mt-2">Vos {FREE_QUESTION_LIMIT} questions gratuites sont utilisées · Accès illimité pour continuer votre parcours.</p>}
+              {offre7?.dispo && (
+                <div className="mt-3 pt-3 border-t border-indigo-100 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <p className="m-0 text-xs text-gray-600 flex-1 min-w-[220px]">🎁 <b className="text-gray-800">Une semaine d'accès complet vous est offerte</b>, sans limite de questions. Elle démarre quand vous cliquez.</p>
+                  <Offre7Bouton className="rounded-xl bg-amber-500 hover:bg-amber-600 text-white px-3.5 py-2 text-xs font-extrabold disabled:opacity-60" />
+                </div>
+              )}
             </div>
           )}
 
@@ -6486,7 +6610,8 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
                             <button onClick={() => lancer(x, classeConseillee(x)[0])} className={btn(etat === 'cours' && prochain && prochain.id === x.id)}>S'entraîner</button>
                           </>}
                         >
-                          <p className="m-0 text-sm text-gray-600 leading-relaxed"><b className="text-gray-800">{p ? p.acquises : 0} notions acquises</b> sur {p ? p.total : '–'}, en 5e, 4e et 3e.</p>
+                          <p className="m-0 text-sm text-gray-600 leading-relaxed"><b className="text-gray-800">{nfr(p?.questions || 0)} questions</b> · {nfr(p?.acquises || 0)} notions maîtrisées sur {nfr(p?.total || 0)}{p?.enCours ? ` · ${nfr(p.enCours)} en cours` : ''}</p>
+                          <span className="block mt-1 text-[13px] text-gray-500"><b className="text-gray-700">{p?.faites ? `${nfr(p.faites)} question${p.faites > 1 ? 's' : ''} faite${p.faites > 1 ? 's' : ''}` : 'Aucune question faite'}</b>{p?.moyenne != null ? <> · note moyenne <b className="text-gray-700">{String(p.moyenne).replace('.', ',')}/10</b></> : null}</span>
                           <div className="h-1.5 max-w-[300px] rounded-full bg-gray-100 overflow-hidden mt-3"><i className={`block h-full rounded-full ${et === 'cours' ? 'bg-indigo-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} /></div>
                           <div className="flex flex-wrap gap-1.5 mt-2.5">
                             {PARCOURS_CLASSES.map(([niveauId, classe]) => {
@@ -6878,6 +7003,7 @@ function TopBar({ progress }) {
       </span>
       <span className="whitespace-nowrap flex-shrink-0" title={titreJauge}>
         {p ? `${nfr(p.acquises)} / ${nfr(p.total)} notions` : '– notions'}
+        {p?.questionsBanque ? <span title={`Questions de la banque pas encore faites : ${nfr(p.questionsRestantes)} sur ${nfr(p.questionsBanque)}`}>{` · ${nfr(p.questionsRestantes)} question${p.questionsRestantes > 1 ? 's' : ''} restante${p.questionsRestantes > 1 ? 's' : ''}`}</span> : null}
       </span>
       <div
         className="flex-[0_1_auto] min-w-0 ml-1 pl-3 pr-[18px] border-l border-gray-200 flex flex-nowrap items-center gap-[5px] overflow-x-auto text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -7245,7 +7371,45 @@ function AppContent({ authUser }) {
   const [unreadSupport, setUnreadSupport] = useState(0);
 
   // isPaid : DB prioritaire, fallback localStorage si DB indisponible
-  const isPaidApp        = dbPaid !== null ? dbPaid : storage.get('crpe_paid') === true;
+  const isPaidReel       = dbPaid !== null ? dbPaid : storage.get('crpe_paid') === true;
+  // Semaine offerte : pendant 7 jours, accès complet comme un compte payé
+  const [offre7Debut, setOffre7Debut] = useState(undefined); // undefined = chargement, null = jamais activée
+  const [offre7Resultat, setOffre7Resultat] = useState(null);
+  const offre7FinMs = offre7Fin(offre7Debut);
+  const offre7Active = !isPaidReel && !!offre7FinMs && offre7FinMs > Date.now();
+  const isPaidApp        = isPaidReel || offre7Active;
+  const activerOffre7 = async () => {
+    try {
+      const d = await appelOffre7('/api/passcrpe/offre-7-jours');
+      try { localStorage.removeItem(OFFRE7_CLE); } catch { /* rien */ }
+      if (d.paye) { refreshPaidStatus(); return true; }
+      if (d.debut) setOffre7Debut(d.debut);
+      setOffre7Resultat(d);
+      return d.active !== false;
+    } catch {
+      return false;
+    }
+  };
+  const offre7Ctx = {
+    dispo: !isPaidReel && dbPaid !== null && offre7Debut === null,
+    active: offre7Active, fin: offre7FinMs, activer: activerOffre7,
+  };
+  // Un jour d'utilisation de plus pendant la semaine offerte (une fois par jour, après une réponse)
+  const noterJourOffre7 = () => {
+    if (!offre7Active) return;
+    const cle = `crpe_offre7_jour_${new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' })}`;
+    if (storage.get(cle)) return;
+    storage.set(cle, true);
+    appelOffre7('/api/passcrpe/offre-7-jours/jour').catch(() => storage.set(cle, null));
+  };
+  useEffect(() => {
+    fetchOffre7().then(d => {
+      if (d === undefined) return;
+      setOffre7Debut(d);
+      // Lien de l'email (?offre=7jours) : activation (ou rappel de la date de fin) une fois connecté
+      if (offre7EnAttente()) activerOffre7();
+    });
+  }, []);
   const freeQsFrancais   = dbFreeQsUsed?.francais ?? 0;
   const freeQsMaths      = dbFreeQsUsed?.maths    ?? 0;
   const isLockedFrancais = dbFreeQsUsed !== null && !isPaidApp && freeQsFrancais >= FREE_QUESTION_LIMIT;
@@ -7490,7 +7654,9 @@ function AppContent({ authUser }) {
   );
 
   return (
+    <Offre7Context.Provider value={offre7Ctx}>
     <div className="bg-gray-50 flex flex-col overflow-hidden min-[1100px]:pl-[232px]" style={{ height: '100dvh' }}>
+      {offre7Resultat && <Offre7Fenetre resultat={offre7Resultat} onClose={() => setOffre7Resultat(null)} />}
       <SiteHeader authUser={authUser} profile={profile} onSupport={() => handleTabChange('support')} />
       <SideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />
       <TopBar progress={tuteurProgress} />
@@ -7505,7 +7671,7 @@ function AppContent({ authUser }) {
             onBack={() => { setShowMathBanqueView(false); setMathPreset(null); const uid = authUser?.id || storage.get('crpe_user_id'); if (uid) refreshFreeQsCount(uid); }}
             authUser={authUser}
             isLocked={isLockedMaths}
-            onQuestionAnswered={(uid) => refreshFreeQsCount(uid)}
+            onQuestionAnswered={(uid) => { refreshFreeQsCount(uid); noterJourOffre7(); }}
           />
         ) : showTopicPicker ? (
           <SubjectPickerView
@@ -7526,7 +7692,7 @@ function AppContent({ authUser }) {
             topic={francaisTopic}
             niveau={sessionNiveau}
             isLocked={isLockedFrancais}
-            onQuestionAnswered={(uid) => refreshFreeQsCount(uid)}
+            onQuestionAnswered={(uid) => { refreshFreeQsCount(uid); noterJourOffre7(); }}
             onBack={() => {
               setShowBanqueView(false);
               setAutoResumeBanque(false);
@@ -7591,6 +7757,7 @@ function AppContent({ authUser }) {
       </div>
       <BottomNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} />
     </div>
+    </Offre7Context.Provider>
   );
 }
 

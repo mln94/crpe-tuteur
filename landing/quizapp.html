@@ -2124,10 +2124,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     var sc = document.getElementById('qz-side-compte');
     if (sc) sc.innerHTML = '<div class="id"><span class="av">' + esc((nom[0] || '?').toUpperCase()) + '</span><span><strong>' + esc(nom) + '</strong><small>Candidat(e) · ' + (cc === 'bac5' ? 'Bac+5' : 'Bac+3') + '</small></span></div>' +
       '<div class="liens"><a href="/espace">🏠 Mon espace</a><a href="/app">🤖 PassCRPE</a></div>';
-    var tot = 0, mai = 0;
-    ((coque.resume && coque.resume.matieres) || []).forEach(function (x) { if (MATIERES.some(function (y) { return y[0] === x.matiere; })) { tot += x.total; mai += x.maitrisees; } });
+    var tot = 0, mai = 0, qTot = 0, qVues = 0;
+    ((coque.resume && coque.resume.matieres) || []).forEach(function (x) { if (MATIERES.some(function (y) { return y[0] === x.matiere; })) { tot += x.total; mai += x.maitrisees; qTot += +x.questions || 0; qVues += +x.questions_vues || 0; } });
     var j = document.getElementById('qz-tb-jauge'); if (j) j.style.width = (tot ? Math.round(mai / tot * 100) : 0) + '%';
-    var t = document.getElementById('qz-tb-txt'); if (t) t.textContent = nf(mai) + ' / ' + nf(tot) + ' notions';
+    // Notions maîtrisées, puis questions restantes (jamais vues) dans les matières de l'écrit
+    var qRest = Math.max(0, qTot - qVues);
+    var t = document.getElementById('qz-tb-txt'); if (t) { t.textContent = nf(mai) + ' / ' + nf(tot) + ' notions' + (qTot ? ' · ' + nf(qRest) + ' question' + (qRest > 1 ? 's' : '') + ' restante' + (qRest > 1 ? 's' : '') : '');
+      t.title = 'Notions maîtrisées : ' + nf(mai) + ' sur ' + nf(tot) + (qTot ? ' · questions pas encore vues : ' + nf(qRest) + ' sur ' + nf(qTot) : ''); }
     // Jours d'affilée : séries faites aujourd'hui (ou hier) et les jours précédents sans interruption
     var jours = {}, q = 0;
     (coque.series || []).forEach(function (x) { var d = new Date(x.created_at); jours[d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate()] = 1; q += x.total || 0; });

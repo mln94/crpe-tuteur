@@ -1385,6 +1385,61 @@ app.post('/api/quiz/offre-7-jours', async (req, res) => {
   } catch (err) { console.error('[quiz/offre-7-jours]', err.message); res.status(500).json({ error: 'L’offre n’a pas pu être activée. Réessayez dans quelques instants.' }); }
 });
 
+/* ── PassCRPE : semaine offerte (comme le Quiz CRPE) ──
+   Accès complet et illimité à PassCRPE pendant 7 jours à partir du clic d'activation (lien de l'email /app?offre=7jours
+   ou bouton « Profiter de ma semaine offerte »), une seule fois par compte. Ensuite : retour aux questions d'essai.
+   Supabase : profils_utilisateurs.passcrpe_offre7_activee_at, passcrpe_offre7_jours (jours avec au moins une réponse).
+   Klaviyo : passcrpe_7_days_offer (true au clic), passcrpe_7_days_offer_debut / _fin, passcrpe_7_days_offer_jours_utilises,
+   passcrpe_7_days_offer_derniere_utilisation. ── */
+const passOffre7Fin = debut => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + SEMAINE_ESSAI_JOURS * 86400000 : null; };
+async function passOffre7Profil(userId) {
+  const { data, error } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, passcrpe_offre7_activee_at, passcrpe_offre7_jours').eq('user_id', userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data || {};
+}
+app.post('/api/passcrpe/offre-7-jours', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Connexion requise.', code: 'connexion' });
+    const p = await passOffre7Profil(user.id);
+    if (p.crpe_paid === true) return res.json({ paye: true });
+    if (p.passcrpe_offre7_activee_at) {
+      const fin = passOffre7Fin(p.passcrpe_offre7_activee_at);
+      return res.json({ deja: true, debut: p.passcrpe_offre7_activee_at, fin: new Date(fin).toISOString(), active: fin > Date.now() });
+    }
+    const maintenant = new Date().toISOString();
+    const { error } = await supabaseAdmin.from('profils_utilisateurs').upsert({ user_id: user.id, passcrpe_offre7_activee_at: maintenant }, { onConflict: 'user_id' });
+    if (error) throw new Error(error.message);
+    const fin = new Date(passOffre7Fin(maintenant)).toISOString();
+    if (user.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
+      try { await klaviyoSetProperties(user.email, { passcrpe_7_days_offer: true, passcrpe_7_days_offer_debut: dateKlaviyo(maintenant), passcrpe_7_days_offer_fin: dateKlaviyo(fin), passcrpe_7_days_offer_jours_utilises: 0 }); }
+      catch (e) { console.error('[Klaviyo passcrpe offre7]', e.message); }
+    }
+    res.json({ active: true, debut: maintenant, fin });
+  } catch (err) { console.error('[passcrpe/offre-7-jours]', err.message); res.status(500).json({ error: 'L’offre n’a pas pu être activée. Réessayez dans quelques instants.' }); }
+});
+// Un jour d'utilisation de plus pendant la semaine offerte (appelé après une réponse ; une fois par jour de Paris)
+app.post('/api/passcrpe/offre-7-jours/jour', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Connexion requise.' });
+    const p = await passOffre7Profil(user.id);
+    const fin = passOffre7Fin(p.passcrpe_offre7_activee_at);
+    if (p.crpe_paid === true || !fin || fin <= Date.now()) return res.json({ ok: true, ignore: true });
+    const jours = Array.isArray(p.passcrpe_offre7_jours) ? p.passcrpe_offre7_jours : [];
+    const jour = jourParis();
+    if (jours.includes(jour)) return res.json({ ok: true, jours: jours.length });
+    const nouveaux = [...jours, jour];
+    const { error } = await supabaseAdmin.from('profils_utilisateurs').update({ passcrpe_offre7_jours: nouveaux }).eq('user_id', user.id);
+    if (error) throw new Error(error.message);
+    if (user.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
+      try { await klaviyoSetProperties(user.email, { passcrpe_7_days_offer_jours_utilises: nouveaux.length, passcrpe_7_days_offer_derniere_utilisation: dateKlaviyo(new Date().toISOString()) }); }
+      catch (e) { console.error('[Klaviyo passcrpe offre7]', e.message); }
+    }
+    res.json({ ok: true, jours: nouveaux.length });
+  } catch (err) { console.error('[passcrpe/offre-7-jours/jour]', err.message); res.status(500).json({ error: 'Erreur.' }); }
+});
+
 app.post('/api/quiz/reponse', async (req, res) => {
   const id = Number(req.body?.id);
   const reponse = req.body?.reponse ?? req.body?.choix ?? '';
