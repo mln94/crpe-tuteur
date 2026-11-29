@@ -7365,39 +7365,57 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
     pas_vue:  `🎉 Vous avez déjà travaillé toutes les notions de ${nomMat}. Bravo !`,
   }[filtre];
 
+  // Format du Quiz CRPE (Mes notions), aux couleurs de PassCRPE
+  const carte = 'bg-white border-[1.5px] border-gray-200 rounded-[20px] p-5 sm:p-7 shadow-[0_8px_30px_rgba(0,0,0,.04)]';
   const Pill = ({ on, onClick, children }) => (
-    <button onClick={onClick} className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${on ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-gray-400'}`}>{children}</button>
+    <button onClick={onClick} aria-pressed={on} className={`flex-shrink-0 min-h-[44px] px-4 rounded-full border-[1.5px] text-sm font-bold whitespace-nowrap transition-colors ${on ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 bg-white text-gray-700 hover:border-indigo-300'}`}>{children}</button>
   );
   const Stat = ({ n, label, couleur }) => (
-    <div className="flex-1 min-w-[110px] rounded-xl bg-gray-50 px-3 py-2.5">
-      <b className={`block text-xl font-black ${couleur}`}>{n}</b>
-      <span className="text-xs text-gray-500">{label}</span>
+    <div className="rounded-xl bg-gray-50 px-2 py-3 text-center">
+      <b className="block text-[19px] sm:text-[22px] font-black text-gray-900">{n}</b>
+      <span className={`text-xs font-bold ${couleur}`}>{label}</span>
     </div>
   );
+  const CHIP = { pas_vue: 'bg-gray-100 text-gray-600', a_revoir: 'bg-orange-100 text-orange-700', en_cours: 'bg-blue-100 text-blue-700', acquise: 'bg-green-100 text-green-700' };
+  const BOUTON = { pas_vue: 'Découvrir', a_revoir: 'Réviser', en_cours: 'Continuer', acquise: 'Revoir' };
+  const ilya = (iso) => {
+    if (!iso) return '';
+    const a = new Date(iso), b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0);
+    const j = Math.round((b - a) / 86400000);
+    return j <= 0 ? 'aujourd’hui' : j === 1 ? 'hier' : `il y a ${j} jours`;
+  };
+  // Lance le thème d'une notion, à sa classe
+  const lancerNotion = (x) => {
+    const niveauId = (PARCOURS_CLASSES.find(([, c]) => c === x.classe) || PARCOURS_CLASSES[0])[0];
+    if (x.matiere === 'francais') { const t = topicDeThematique(x.thematique); if (t) onLancerFrancais(t, niveauId); }
+    else onLancerMaths(x.thematique, niveauId);
+  };
+  const lancable = (x) => x.matiere === 'maths' || !!topicDeThematique(x.thematique);
+  const choisirMat = (m) => { setMat(m); setOuverts({}); };
 
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
-      <h1 className="text-2xl font-bold text-gray-900">Suivi de mes notions acquises</h1>
-      <p className="text-sm text-gray-500 mt-1 leading-relaxed">
+      <h1 className="text-[26px] sm:text-[34px] font-black text-gray-900 tracking-tight mb-1.5">Suivi de mes notions acquises</h1>
+      <p className="text-[15px] text-gray-500 leading-relaxed mb-[18px]">
         Suivez votre progression notion par notion. Chaque notion correspond à un objectif du programme du cycle 4.
-        Elle est <b className="text-gray-700">acquise</b> dès qu'une de vos réponses obtient au moins {NOTION_ACQUISE}/10, et passe <b className="text-gray-700">à revoir</b> si votre dernière réponse obtient moins de {NOTION_A_REVOIR}/10.
+        Une notion est acquise dès qu'une de vos réponses obtient au moins {NOTION_ACQUISE}/10. Tant qu'elle n'est pas acquise, une réponse sous {NOTION_A_REVOIR}/10 la fait passer en « À revoir ».
       </p>
 
-      {/* Progression globale */}
-      <section className="mt-5 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-bold text-gray-900">Ma progression globale</h2>
-        <div className="flex flex-wrap gap-2 mt-3">
-          <Stat n={<>{tot.acquise} <small className="text-xs font-bold text-gray-400">/ {tot.total}</small></>} label={tot.acquise > 1 ? 'notions acquises' : 'notion acquise'} couleur="text-emerald-600" />
-          <Stat n={tot.en_cours} label="en cours" couleur="text-indigo-600" />
-          <Stat n={tot.a_revoir} label="à revoir" couleur="text-orange-600" />
+      {/* Ma progression globale */}
+      <section className={`${carte} mb-4`}>
+        <h2 className="text-xl font-black text-gray-900 mb-1">Ma progression globale</h2>
+        <div className="grid grid-cols-3 gap-2.5 mt-3 mb-4">
+          <Stat n={<>{nfr(tot.acquise)} <small className="text-sm font-bold text-gray-400">/ {nfr(tot.total)}</small></>} label={tot.acquise > 1 ? 'notions acquises' : 'notion acquise'} couleur="text-green-700" />
+          <Stat n={nfr(tot.en_cours)} label={tot.en_cours > 1 ? 'notions en cours' : 'notion en cours'} couleur="text-blue-700" />
+          <Stat n={nfr(tot.a_revoir)} label={tot.a_revoir > 1 ? 'notions à revoir' : 'notion à revoir'} couleur="text-orange-700" />
         </div>
-        <div className="grid grid-cols-2 gap-3 mt-4">
-          {[['francais', 'Français', 'bg-indigo-500'], ['maths', 'Maths', 'bg-emerald-500']].map(([m, label, couleur]) => {
+        <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+          {[['francais', 'Français'], ['maths', 'Mathématiques']].map(([m, label]) => {
             const c = parMat[m], pct = c.total ? Math.round(c.acquise / c.total * 100) : 0;
             return (
               <div key={m}>
-                <div className="flex justify-between text-xs mb-1"><b className="text-gray-700">{label}</b><span className="text-gray-500">{c.acquise} / {c.total} · {pct} %</span></div>
-                <span className="block h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className={`block h-full ${couleur}`} style={{ width: `${pct}%` }} /></span>
+                <div className="flex justify-between gap-2 text-[13px] sm:text-sm font-extrabold text-gray-900 mb-1.5">{label}<span className="text-indigo-800 whitespace-nowrap">{pct} %</span></div>
+                <div className="h-2 rounded-lg bg-indigo-50 overflow-hidden" role="img" aria-label={`${label} : ${c.acquise} notions acquises sur ${c.total}`}><span className="block h-full rounded-lg bg-indigo-800" style={{ width: `${pct}%` }} /></div>
               </div>
             );
           })}
@@ -7405,95 +7423,93 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
       </section>
 
       {/* À revoir en priorité */}
-      <section className="mt-4 rounded-2xl border border-orange-100 bg-orange-50/40 p-4">
-        <h2 className="text-sm font-bold text-gray-900">À revoir en priorité</h2>
-        {aRevoir.length ? (
-          <div className="mt-2 flex flex-col divide-y divide-orange-100">
-            {aRevoir.map(x => (
-              <div key={`${x.matiere}|${x.objectif}`} className="py-2 flex items-start gap-2.5">
-                <span className={`mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${x.matiere === 'francais' ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700'}`}>{x.matiere === 'francais' ? 'Fr' : 'Ma'}</span>
-                <span className="flex-1 text-sm text-gray-700 leading-snug">{x.objectif}</span>
-                <span className="text-xs text-gray-400 whitespace-nowrap">{x.d?.derniere != null ? `${x.d.derniere}/10` : ''}</span>
-              </div>
-            ))}
+      <section className={`${carte} mb-4 !bg-orange-50 !border-orange-200`}>
+        <div className="flex justify-between items-start gap-4 flex-wrap">
+          <div className="flex-[1_1_320px]">
+            <h2 className="text-xl font-black text-gray-900 mb-1">À revoir en priorité</h2>
+            <p className="text-sm text-gray-600">{aRevoir.length ? 'Les notions où votre dernière réponse a obtenu moins de ' + NOTION_A_REVOIR + '/10, toutes matières confondues.' : tot.acquise + tot.en_cours ? 'Aucune notion à revoir pour le moment.' : 'Vous n’avez encore répondu à aucune question : vos notions à retravailler apparaîtront ici.'}</p>
           </div>
-        ) : (
-          <p className="mt-1 text-sm text-gray-500">{tot.acquise + tot.en_cours ? '🎉 Aucune notion à revoir : toutes les notions travaillées sont en cours ou acquises.' : 'Lancez une première série pour commencer à suivre vos notions.'}</p>
-        )}
+          {aRevoir.length > 0 && lancable(aRevoir[0]) && (
+            <button onClick={() => lancerNotion(aRevoir[0])} className={`${BTN_SERIE} w-full sm:w-fit justify-center`}>Réviser {aRevoir.length > 1 ? `ces ${aRevoir.length} notions` : 'cette notion'}</button>
+          )}
+        </div>
+        {aRevoir.length ? (
+          <div className="grid gap-2 mt-3.5">
+            {aRevoir.map(x => {
+              const q = ilya(x.d?.derniereAt);
+              return (
+                <div key={`${x.matiere}|${x.objectif}`} className="grid grid-cols-1 sm:grid-cols-[130px_1fr_auto] gap-0.5 sm:gap-3 items-center bg-white rounded-xl px-3.5 py-3 text-[14.5px] font-bold text-gray-900">
+                  <span className="text-[12.5px] font-extrabold text-orange-700">{x.matiere === 'francais' ? 'Français' : 'Mathématiques'}</span>
+                  <span>{x.objectif}</span>
+                  <span className="text-[12.5px] font-medium text-gray-500 whitespace-nowrap">{x.d?.derniere != null ? `${x.d.derniere}/10` : ''}{q ? ` · ${q}` : ''}</span>
+                </div>
+              );
+            })}
+          </div>
+        ) : tot.acquise + tot.en_cours ? (
+          <p className="mt-2.5 text-[15px] font-semibold text-green-800">🎉 Bravo : toutes les notions que vous avez travaillées sont en cours ou acquises. Continuez vos séries pour en découvrir de nouvelles.</p>
+        ) : null}
       </section>
 
       {/* Détail par matière */}
-      <h2 className="text-base font-bold text-gray-900 mt-6">Détail par matière</h2>
-      <div className="flex flex-wrap items-center gap-2 mt-3">
-        <Pill on={mat === 'francais'} onClick={() => { setMat('francais'); setOuverts({}); }}>Français</Pill>
-        <Pill on={mat === 'maths'} onClick={() => { setMat('maths'); setOuverts({}); }}>Maths</Pill>
+      <h2 className="text-xl font-black text-gray-900 mt-6 mb-3">Détail par matière</h2>
+      <div className="sm:hidden mb-3">
+        <label htmlFor="nt-mat" className="block text-xs font-extrabold uppercase tracking-wide text-gray-500 mb-1.5">Matière</label>
+        <select id="nt-mat" value={mat} onChange={e => choisirMat(e.target.value)} className="w-full min-h-[44px] rounded-xl border-[1.5px] border-gray-200 bg-white px-3 text-[15px] font-semibold text-gray-800">
+          <option value="francais">Français</option><option value="maths">Mathématiques</option>
+        </select>
       </div>
-      <div className="flex flex-wrap items-center gap-2 mt-2.5">
-        <span className="text-[11px] font-extrabold uppercase tracking-wide text-gray-400 mr-1">Afficher</span>
-        {FILTRES_NOTIONS.map(([id, label]) => <Pill key={id || 'toutes'} on={filtre === id} onClick={() => { setFiltre(id); setOuverts({}); }}>{label}</Pill>)}
+      <div className="hidden sm:flex gap-2 overflow-x-auto pb-1.5 mb-2">
+        <Pill on={mat === 'francais'} onClick={() => choisirMat('francais')}>Français</Pill>
+        <Pill on={mat === 'maths'} onClick={() => choisirMat('maths')}>Mathématiques</Pill>
+      </div>
+      <div className="flex items-center gap-2.5">
+        <span className="hidden sm:inline text-xs font-extrabold uppercase tracking-wide text-gray-500 flex-shrink-0">Afficher</span>
+        <div className="flex gap-2 overflow-x-auto pb-1.5">
+          {FILTRES_NOTIONS.map(([id, label]) => <Pill key={id || 'toutes'} on={filtre === id} onClick={() => { setFiltre(id); setOuverts({}); }}>{label}</Pill>)}
+        </div>
       </div>
 
-      <div className="mt-4 flex flex-col gap-2.5">
+      <div className="grid gap-3 mt-2">
         {filtre && !visibles.length ? (
-          <div className="rounded-2xl border border-gray-100 bg-white p-4 text-sm text-gray-600">
-            <p>{vide}</p>
-            <button onClick={() => setFiltre('')} className="mt-3 px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-600 hover:border-gray-400">Voir toutes les notions</button>
+          <div className={carte}>
+            <p className="text-sm text-gray-600">{vide}</p>
+            <button onClick={() => setFiltre('')} className="mt-3 min-h-[44px] px-4 rounded-[10px] border-[1.5px] border-indigo-300 bg-white text-sm font-extrabold text-indigo-700 hover:bg-indigo-50">Voir toutes les notions</button>
           </div>
         ) : visibles.map((t, i) => {
           const ouvert = estOuvert(t.th, i);
           const pct = t.c.total ? Math.round(t.c.acquise / t.c.total * 100) : 0;
           const liste = filtre ? t.liste.filter(x => x.statut === filtre) : t.liste;
-          const topicId = mat === 'francais' ? topicDeThematique(t.th) : null;
-          const lancable = mat === 'maths' || !!topicId;
           return (
-            <div key={t.th} className="rounded-2xl border border-gray-100 bg-white overflow-hidden">
-              <button onClick={() => setOuverts(o => ({ ...o, [t.th]: !ouvert }))} className="w-full px-4 py-3 flex items-center gap-3 text-left hover:bg-gray-50">
-                <span className="flex-1 min-w-0">
-                  <b className="block text-sm text-gray-900">{t.th}</b>
-                  <small className="text-xs text-gray-500">{t.c.acquise} / {t.c.total} notion{t.c.total > 1 ? 's' : ''} acquise{t.c.acquise > 1 ? 's' : ''}{t.c.a_revoir ? ` · ${t.c.a_revoir} à revoir` : ''}</small>
+            <div key={t.th} className="bg-white border-[1.5px] border-gray-200 rounded-2xl overflow-hidden">
+              <button onClick={() => setOuverts(o => ({ ...o, [t.th]: !ouvert }))} aria-expanded={ouvert}
+                className={`w-full min-h-[44px] grid grid-cols-[1fr_24px] sm:grid-cols-[1fr_200px_24px] gap-x-4 gap-y-2 items-center px-4 sm:px-[18px] py-3.5 text-left hover:bg-gray-50 ${ouvert ? 'border-b border-gray-100' : ''}`}>
+                <span>
+                  <b className="block text-base font-extrabold text-gray-900 leading-tight">{t.th}</b>
+                  <small className="block text-[13px] text-gray-500 mt-0.5">{t.c.acquise} / {t.c.total} notion{t.c.total > 1 ? 's' : ''} acquise{t.c.acquise > 1 ? 's' : ''}</small>
                 </span>
-                <span className="w-24 h-1.5 rounded-full bg-gray-100 overflow-hidden flex-shrink-0"><i className={`block h-full ${mat === 'francais' ? 'bg-indigo-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} /></span>
-                {ouvert ? <ChevronUp className="w-4 h-4 text-gray-300" /> : <ChevronDown className="w-4 h-4 text-gray-300" />}
+                <span className="h-2 rounded-lg bg-gray-100 overflow-hidden col-start-1 row-start-2 sm:col-start-2 sm:row-start-1" aria-hidden="true"><span className="block h-full rounded-lg bg-green-600" style={{ width: `${pct}%` }} /></span>
+                <ChevronDown className={`w-5 h-5 text-gray-500 transition-transform row-start-1 col-start-2 sm:col-start-3 ${ouvert ? 'rotate-180' : ''}`} />
               </button>
-              {ouvert && (
-                <div className="border-t border-gray-50 px-4 py-3">
-                  {lancable && (
-                    <div className="flex flex-wrap gap-2 mb-3">
-                      {PARCOURS_CLASSES.map(([niveauId, classe]) => (
-                        <button
-                          key={niveauId}
-                          onClick={() => (mat === 'francais' ? onLancerFrancais(topicId, niveauId) : onLancerMaths(t.th, niveauId))}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold text-white ${mat === 'francais' ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}
-                        >
-                          Commencer l'entraînement · {classe}
-                        </button>
-                      ))}
+              {ouvert && (liste.length ? liste.map(x => {
+                const q = ilya(x.d?.derniereAt);
+                const meta = [x.classe ? `Programme de ${x.classe}` : 'Cycle 4', x.sous_categorie, q ? `${x.statut === 'a_revoir' ? 'erreur' : 'revue'} ${q}` : ''].filter(Boolean).join(' · ');
+                return (
+                  <div key={x.objectif} className="grid grid-cols-[1fr_auto] sm:grid-cols-[120px_1fr_auto_auto] gap-x-3 sm:gap-x-4 gap-y-2 items-center px-4 sm:px-[18px] py-3.5 border-b border-gray-100 last:border-b-0">
+                    <span className={`justify-self-start text-xs font-extrabold px-3 py-1 rounded-full whitespace-nowrap ${CHIP[x.statut]}`}>{STATUTS_NOTION[x.statut].label}</span>
+                    <div className="col-span-2 sm:col-span-1 row-start-2 sm:row-start-auto">
+                      <b className="block text-[15px] font-extrabold text-gray-900 leading-snug">{x.objectif}</b>
+                      <small className="block text-[12.5px] text-gray-500 mt-0.5">{meta}</small>
                     </div>
-                  )}
-                  {liste.length ? (
-                    <ul className="flex flex-col divide-y divide-gray-50">
-                      {liste.map(x => {
-                        const s = STATUTS_NOTION[x.statut];
-                        return (
-                          <li key={x.objectif} className="py-2.5 flex items-start gap-2.5">
-                            <span className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${s.pastille}`} />
-                            <span className="flex-1 min-w-0">
-                              <span className="block text-sm text-gray-800 leading-snug">{x.objectif}</span>
-                              <span className="block text-[11px] text-gray-400 mt-0.5">{x.classe}{x.sous_categorie ? ` · ${x.sous_categorie}` : ''}</span>
-                            </span>
-                            <span className="flex flex-col items-end gap-1 flex-shrink-0">
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${s.chip}`}>{s.label}</span>
-                              {x.d?.best != null && <span className="text-[10px] text-gray-400">meilleure note {x.d.best}/10</span>}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="text-sm text-gray-500">Aucune notion « {FILTRES_NOTIONS.find(f => f[0] === filtre)?.[1].toLowerCase()} » dans ce thème.</p>
-                  )}
-                </div>
-              )}
+                    <span className="col-start-2 row-start-1 sm:col-start-auto sm:row-start-auto text-[13px] font-extrabold text-gray-700 whitespace-nowrap" title="Meilleure note">{x.d?.best != null ? <>⭐ {x.d.best}/10</> : <span className="text-gray-300">–/10</span>}</span>
+                    {lancable(x) ? (
+                      <button onClick={() => lancerNotion(x)} className="justify-self-start min-h-[44px] min-w-[104px] px-4 rounded-[10px] border-[1.5px] border-indigo-300 bg-white text-sm font-extrabold text-indigo-700 hover:bg-indigo-50 hover:border-indigo-500">{BOUTON[x.statut]}</button>
+                    ) : <span />}
+                  </div>
+                );
+              }) : (
+                <p className="px-[18px] py-4 text-sm text-gray-500">Aucune notion « {FILTRES_NOTIONS.find(f => f[0] === filtre)?.[1].toLowerCase()} » dans ce thème.</p>
+              ))}
             </div>
           );
         })}
