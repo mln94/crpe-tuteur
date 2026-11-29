@@ -3,7 +3,7 @@ import {
   GraduationCap, Calculator, BookMarked, Home, MessageCircle,
   BookOpen, Send, Loader2, RotateCcw, ChevronRight, ChevronDown,
   ChevronUp, Trash2, X, AlertCircle, ChevronLeft, PenLine, AlignLeft, ListChecks,
-  BarChart2, User, Lightbulb, ClipboardList, HelpCircle, CheckCircle2, Lock,
+  BarChart2, User, Lightbulb, ClipboardList, HelpCircle, CheckCircle2, Lock, Timer,
 } from 'lucide-react';
 // Outils de réponse (droite graduée, repère, tableau) partagés avec l'Entraîneur : définit window.OutilsReponse
 import '../landing/outils-reponse.js';
@@ -989,6 +989,11 @@ async function fetchTuteurProgress(userId) {
     const questionsBanque = Object.values(groupes).reduce((a, g) => a + (g.questions || 0), 0);
     const questionsRestantes = Object.values(groupes).reduce((a, g) => a + Math.max(0, (g.questions || 0) - g.faites), 0);
     const toutes = [...rowsFr, ...rowsMa];
+    // Réponses datées (objectif du jour, rapports de séance) : at, note, tentative, matière, objectif
+    const reponses = [
+      ...rowsFr.map(r => ({ at: r.created_at, note: note(r), t: r.tentative ?? 1, m: 'francais', obj: r.objectif })),
+      ...rowsMa.map(r => ({ at: r.created_at, note: note(r), t: r.tentative ?? 1, m: 'maths', obj: r.objectif })),
+    ].filter(r => r.at).sort((a, b) => (a.at < b.at ? -1 : 1));
     const premieres = toutes.filter(r => (r.tentative ?? 1) === 1);
     const notes = premieres.map(note).filter(n => n != null);
     const moyenne = notes.length ? Math.round(notes.reduce((a, b) => a + b, 0) / notes.length * 10) / 10 : null;
@@ -1004,7 +1009,7 @@ async function fetchTuteurProgress(userId) {
       total: francais.total + maths.total,
       acquises: francais.acquises + maths.acquises,
       questions: premieres.length, moyenne, serie, nbNotes: notes.length,
-      questionsBanque, questionsRestantes,
+      questionsBanque, questionsRestantes, reponses,
     };
   } catch {
     return null;
@@ -6345,6 +6350,8 @@ function SiteHeader({ authUser, profile, onSupport }) {
 function BottomNav({ active, onChange, unreadSupport = 0 }) {
   const tabs = [
     { id: 'parcours', label: 'Parcours',  icon: ListChecks    },
+    { id: 'seances', label: 'Séances',    icon: Timer         },
+    { id: 'epreuves', label: 'Épreuves',  icon: ClipboardList },
     { id: 'notions', label: 'Notions',    icon: CheckCircle2  },
     { id: 'chat',    label: 'Reprendre',  icon: RotateCcw     },
     { id: 'history', label: 'Historique', icon: BookOpen      },
@@ -6354,12 +6361,12 @@ function BottomNav({ active, onChange, unreadSupport = 0 }) {
   ];
   return (
     <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40 min-[1100px]:hidden">
-      <div className="flex max-w-3xl mx-auto">
+      <div className="flex max-w-3xl mx-auto overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => onChange(id)}
-            className={`flex-1 flex flex-col items-center gap-1 py-3 text-xs font-medium transition-all ${
+            className={`flex-1 min-w-[64px] flex flex-col items-center gap-1 py-3 text-xs font-medium transition-all ${
               active === id ? 'text-indigo-600' : 'text-gray-400 hover:text-gray-600'
             }`}
           >
@@ -6395,6 +6402,455 @@ const PARCOURS_CLASSES = [['5eme', '5e'], ['4eme', '4e'], ['3eme', '3e']];
 const jourLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const ajouterJours = (iso, n) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() + n); return d; };
 const dateCourte = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+
+// Groupes de notions du parcours (ceux qu'on peut lancer) : matière, id, libellé, thème de la banque
+const groupesDe = (e) => [
+  ...e.francais.map(id => ({ matiere: 'francais', id, label: FRANCAIS_TOPICS.find(t => t.id === id)?.label || id, thematique: TOPIC_TO_THEMATIQUE[id] })),
+  ...e.maths.map(th => ({ matiere: 'maths', id: th, label: th, thematique: th })),
+];
+const GROUPES_PARCOURS = PARCOURS_ETAPES.flatMap(groupesDe);
+const libelleCourt = (label) => label.split(' et ')[0].split(',')[0];
+// Classe conseillée d'un groupe : la première (5e → 3e) qui a encore des notions à acquérir
+const classeConseilleeDe = (progress, x) => {
+  const p = progress?.groupes?.[`${x.matiere}|${x.thematique}`];
+  return PARCOURS_CLASSES.find(([, c]) => { const pc = p?.parClasse?.[c]; return !pc || pc.acquises < pc.total; }) || PARCOURS_CLASSES[0];
+};
+
+// ---------------------------------------------------------------------------
+// Objectif du jour (comme le Quiz CRPE) : au moins OBJ_PCT % des notions du parcours acquises d'ici le 28 février 2027
+// (fin de l'étape 1, avant les écrits du 30 mars). Une notion est acquise par un exercice réussi (au moins NOTION_ACQUISE/10,
+// en réécrivant jusqu'à MAX_TENTATIVES fois) : il faut donc au moins un exercice par notion restante, réparti sur les jours restants.
+// ---------------------------------------------------------------------------
+const OBJ_PCT = 70, FIN_ETAPE1 = '2027-02-28', DATE_ECRITS = '2027-03-30';
+const SEANCE_MIN = 20, SEANCE_PAR_JOUR = 2;
+const minuitLocal = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+function objectifJour(progress) {
+  const tot = GROUPES_PARCOURS.reduce((a, x) => a + (progress?.groupes?.[`${x.matiere}|${x.thematique}`]?.total || 0), 0);
+  const acq = GROUPES_PARCOURS.reduce((a, x) => a + (progress?.groupes?.[`${x.matiere}|${x.thematique}`]?.acquises || 0), 0);
+  const m = minuitLocal();
+  const faitesAuj = (progress?.reponses || []).filter(r => r.t === 1 && Date.parse(r.at) >= m).length;
+  const objN = Math.ceil(tot * OBJ_PCT / 100), resteN = Math.max(0, objN - acq);
+  const jFin = joursAvant(FIN_ETAPE1) >= 0 ? joursAvant(FIN_ETAPE1) + 1 : joursAvant(DATE_ECRITS); // jours restants, aujourd'hui compris
+  const j = Math.max(1, jFin);
+  return {
+    tot, acq, objN, resteN, faitesAuj, joursRestants: Math.max(0, jFin),
+    parJour: jFin > 0 ? Math.ceil(resteN / j) : 0,
+    parJour100: jFin > 0 ? Math.ceil(Math.max(0, tot - acq) / j) : 0,
+  };
+}
+const parSeance = (parJour) => Math.ceil((parJour || 0) / SEANCE_PAR_JOUR);
+const pluriel = (n, mot) => `${nfr(n)} ${mot}${n > 1 ? 's' : ''}`;
+
+// ---------------------------------------------------------------------------
+// Séances de 20 minutes chronométrées (comme le Quiz CRPE). La séance est gardée dans ce navigateur, par compte :
+// le chrono tourne sur l'heure réelle, même en changeant d'écran, jusqu'à la fin ; seule la pause l'arrête.
+// Une séance d'un autre jour repart de zéro. Chaque séance porte sur un groupe de notions du parcours, en alternant
+// français et maths. Exercices comptés à partir des réponses enregistrées (1re tentative) depuis le début de la séance.
+// ---------------------------------------------------------------------------
+const SeanceContext = createContext(null);
+const lireJSON = (k, def = null) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? def; } catch { return def; } };
+const ecrireJSON = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* navigation privée */ } };
+const cleSeance = (uid) => `passcrpe_seance:${uid || ''}`;
+const cleSeancesJour = (uid) => `passcrpe_seances:${uid || ''}:${jourLocal()}`;
+const seanceChrono = (S) => {
+  if (S.ecoule) return 'Temps écoulé';
+  const r = Math.max(0, Math.ceil(((S.pause || Date.now()) < S.fin ? S.fin - (S.pause || Date.now()) : 0) / 1000));
+  return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`;
+};
+const seancePct = (S) => Math.min(100, Math.max(0, ((S.pause || Date.now()) - S.debut) / (S.fin - S.debut) * 100));
+const seanceTitre = (S) => (S.numero ? `Séance ${S.numero} / ${SEANCE_PAR_JOUR}` : 'Séance bonus');
+// Bilan d'une séance à partir des réponses enregistrées entre son début et sa fin
+function seanceBilan(S, progress) {
+  const debut = S.debutReel, fin = (S.termineeA || Date.now()) + 15000;
+  const toutes = progress?.reponses || [];
+  const reps = toutes.filter(r => { const t = Date.parse(r.at); return t >= debut && t <= fin; });
+  const exos = reps.filter(r => r.t === 1);
+  const notes = exos.map(r => r.note).filter(n => n != null);
+  // Notions acquises pendant la séance : au moins NOTION_ACQUISE/10 pendant la séance, jamais atteint avant
+  const avant = new Set(toutes.filter(r => Date.parse(r.at) < debut && (r.note ?? 0) >= NOTION_ACQUISE).map(r => `${r.m}|${r.obj}`));
+  const acquises = new Set(reps.filter(r => (r.note ?? 0) >= NOTION_ACQUISE && !avant.has(`${r.m}|${r.obj}`)).map(r => `${r.m}|${r.obj}`));
+  return {
+    exos: exos.length, reecritures: reps.length - exos.length, acquises: acquises.size,
+    moyenne: notes.length ? Math.round(notes.reduce((a, b) => a + b, 0) / notes.length * 10) / 10 : null,
+  };
+}
+// Groupe de la séance : matière différente du dernier groupe travaillé, premier groupe du parcours pas encore terminé
+function choisirGroupeSeance(progress, derniereMatiere) {
+  const pasFini = (x) => { const p = progress?.groupes?.[`${x.matiere}|${x.thematique}`]; return !p || !p.total || p.acquises < p.total; };
+  const cand = GROUPES_PARCOURS.filter(pasFini);
+  const liste = cand.length ? cand : GROUPES_PARCOURS;
+  return liste.find(x => x.matiere !== derniereMatiere) || liste[0];
+}
+
+function useSeance(uid, progress, lancerGroupe) {
+  const [seance, setSeanceEtat] = useState(() => lireJSON(cleSeance(uid)));
+  const [rapport, setRapport] = useState(null);
+  const [, setTic] = useState(0);
+  const setSeance = (s) => { ecrireJSON(cleSeance(uid), s); setSeanceEtat(s); };
+  const faitesJour = () => lireJSON(cleSeancesJour(uid), []);
+
+  // Séance d'un autre jour : effacée ; chrono : un rendu par seconde, fin automatique à l'heure prévue
+  useEffect(() => {
+    if (!seance) return undefined;
+    if (seance.jour !== jourLocal()) { setSeance(null); return undefined; }
+    const id = setInterval(() => {
+      setTic(t => t + 1);
+      setSeanceEtat(S => {
+        if (!S || S.pause || S.ecoule || Date.now() < S.fin) return S;
+        const s = { ...S, ecoule: true };
+        ecrireJSON(cleSeance(uid), s);
+        return s;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [seance?.debutReel, seance?.jour]);
+
+  const lancer = () => {
+    if (seance) { if (seance.ecoule) terminer(); else continuer(); return; }
+    const O = objectifJour(progress), faites = faitesJour();
+    const restant = Math.max(0, O.parJour - O.faitesAuj), nRest = Math.max(1, SEANCE_PAR_JOUR - faites.length);
+    const g = choisirGroupeSeance(progress, faites[faites.length - 1]?.matiere);
+    const maintenant = Date.now();
+    const s = {
+      jour: jourLocal(), debutReel: maintenant, debut: maintenant, fin: maintenant + SEANCE_MIN * 60000, pause: 0, ecoule: false,
+      numero: restant > 0 && faites.length < SEANCE_PAR_JOUR ? faites.length + 1 : 0,
+      objectif: restant > 0 ? Math.ceil(restant / nRest) : 0, objJour: O.parJour, groupe: g, groupes: [g],
+    };
+    setSeance(s);
+    lancerGroupe(g);
+  };
+  const continuer = () => { if (seance?.pause) basculerPause(); if (seance?.groupe) lancerGroupe(seance.groupe); };
+  // Changer de matière : groupe suivant, dans l'autre matière
+  const changer = () => {
+    if (!seance) return;
+    const g = choisirGroupeSeance(progress, seance.groupe?.matiere);
+    setSeance({ ...seance, groupe: g, groupes: [...(seance.groupes || []), g] });
+    lancerGroupe(g);
+  };
+  // Pause : le chrono s'arrête ; à la reprise, la fin de la séance est décalée d'autant
+  const basculerPause = () => {
+    if (!seance || seance.ecoule) return;
+    if (seance.pause) { const dt = Date.now() - seance.pause; setSeance({ ...seance, debut: seance.debut + dt, fin: seance.fin + dt, pause: 0 }); }
+    else setSeance({ ...seance, pause: Date.now() });
+  };
+  const terminer = () => {
+    if (!seance) return;
+    const S = { ...seance, termineeA: Date.now(), pause: 0 };
+    ecrireJSON(cleSeancesJour(uid), [...faitesJour(), { numero: S.numero, debutReel: S.debutReel, termineeA: S.termineeA, matiere: S.groupe?.matiere, groupes: (S.groupes || []).map(x => x.label), objectif: S.objectif }]);
+    setSeance(null);
+    setRapport(S);
+  };
+  return { seance, rapport, fermerRapport: () => setRapport(null), lancer, continuer, changer, basculerPause, terminer, faitesJour };
+}
+
+// Bandeau de la séance en cours, au-dessus de tous les écrans (chrono, objectif, pause, changer de matière, terminer)
+function SeanceBarre({ progress }) {
+  const sc = useContext(SeanceContext);
+  const S = sc?.seance;
+  if (!S) return null;
+  const b = seanceBilan(S, progress);
+  const fin = !S.ecoule && !S.pause && S.fin - Date.now() < 60000;
+  return (
+    <div className="flex-shrink-0 mx-3 min-[1100px]:mx-0 mt-2 mb-1 rounded-2xl border border-orange-200 bg-orange-50 px-3.5 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <b className="text-sm text-gray-900">▶️ {seanceTitre(S)}</b>
+        <span className={`font-extrabold text-[17px] tabular-nums rounded-[10px] px-2.5 py-0.5 border-[1.5px] ${S.ecoule || fin ? 'text-red-700 bg-red-50 border-red-300' : 'text-gray-900 bg-white border-orange-300'}`}>
+          {S.pause ? '⏸ ' : '⏱ '}{seanceChrono(S)}
+        </span>
+        <span className="text-[13px] text-gray-700">
+          {S.objectif
+            ? <>{b.exos >= S.objectif ? '✅' : '🎯'} <b>{nfr(b.exos)} / {nfr(S.objectif)}</b> exercice{S.objectif > 1 ? 's' : ''}</>
+            : <>⭐ <b>{pluriel(b.exos, 'exercice')}</b> (objectif du jour atteint)</>}
+          {S.groupe ? <span className="text-gray-500"> · {S.groupe.matiere === 'francais' ? '✍️' : '🔢'} {libelleCourt(S.groupe.label)}</span> : null}
+        </span>
+        <span className="ml-auto flex flex-wrap gap-1.5">
+          {S.ecoule ? (
+            <button onClick={sc.terminer} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-extrabold hover:bg-indigo-700">Voir le rapport de séance →</button>
+          ) : (
+            <>
+              <button onClick={sc.basculerPause} className="px-3 py-1.5 rounded-lg border border-orange-300 bg-white text-xs font-bold text-gray-800 hover:border-orange-500">{S.pause ? '▶️ Reprendre' : '⏸ Pause'}</button>
+              <button onClick={sc.changer} className="px-3 py-1.5 rounded-lg border border-orange-300 bg-white text-xs font-bold text-gray-800 hover:border-orange-500">🔀 Autre matière</button>
+              <button onClick={sc.terminer} className="px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:text-gray-800">Terminer</button>
+            </>
+          )}
+        </span>
+      </div>
+      <div className="h-1.5 rounded-full bg-orange-100 overflow-hidden mt-2"><i className="block h-full bg-orange-400" style={{ width: `${seancePct(S)}%` }} /></div>
+    </div>
+  );
+}
+
+// Écran de pause : les exercices sont masqués tant que la séance est en pause
+function SeancePause() {
+  const sc = useContext(SeanceContext);
+  if (!sc?.seance?.pause) return null;
+  return (
+    <div className="absolute inset-0 z-30 bg-gray-50/95 backdrop-blur-sm grid place-items-center px-6 text-center">
+      <div>
+        <p className="text-4xl mb-2">⏸</p>
+        <p className="text-lg font-bold text-gray-900">Séance en pause</p>
+        <p className="text-sm text-gray-500 mt-1 mb-4">Le chrono est arrêté. Reprenez quand vous voulez, aujourd'hui (la séance repart de zéro après minuit).</p>
+        <button onClick={sc.basculerPause} className="px-5 py-3 rounded-xl bg-indigo-600 text-white font-extrabold hover:bg-indigo-700">▶️ Reprendre la séance</button>
+      </div>
+    </div>
+  );
+}
+
+// Rapport de fin de séance
+function SeanceRapport({ progress, onSuivante }) {
+  const sc = useContext(SeanceContext);
+  const S = sc?.rapport;
+  if (!S) return null;
+  const b = seanceBilan(S, progress), O = objectifJour(progress);
+  const duree = Math.max(1, Math.round((S.termineeA - S.debut) / 60000)); // debut est décalé de la durée des pauses
+  const cases = [
+    ['✍️', nfr(b.exos), `exercice${b.exos > 1 ? 's' : ''} fait${b.exos > 1 ? 's' : ''}`],
+    ['🔁', nfr(b.reecritures), `réécriture${b.reecritures > 1 ? 's' : ''}`],
+    ['📊', b.moyenne != null ? `${String(b.moyenne).replace('.', ',')}/10` : '–', 'note moyenne (1re tentative)'],
+    ['✅', nfr(b.acquises), `notion${b.acquises > 1 ? 's' : ''} acquise${b.acquises > 1 ? 's' : ''}`],
+  ];
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center px-4" onClick={sc.fermerRapport}>
+      <div className="w-full max-w-md bg-white rounded-2xl p-6 shadow-xl" onClick={e => e.stopPropagation()}>
+        <p className="text-xs font-extrabold text-orange-600">Rapport de séance</p>
+        <h3 className="text-xl font-bold text-gray-900 mt-1">{seanceTitre(S)} · {Math.min(duree, SEANCE_MIN)} min</h3>
+        <p className="text-sm text-gray-500 mt-1">{(S.groupes || []).map(x => libelleCourt(x.label)).filter((v, i, a) => a.indexOf(v) === i).join(' · ')}</p>
+        <div className="grid grid-cols-2 gap-2.5 mt-4">
+          {cases.map(([ic, v, l]) => (
+            <div key={l} className="rounded-xl border border-gray-200 px-3 py-2.5">
+              <div className="text-lg font-black text-gray-900">{ic} {v}</div>
+              <div className="text-xs text-gray-500">{l}</div>
+            </div>
+          ))}
+        </div>
+        <p className="text-sm text-gray-700 mt-4">
+          {S.objectif ? (b.exos >= S.objectif ? `✅ Objectif de la séance atteint (${nfr(S.objectif)} exercice${S.objectif > 1 ? 's' : ''}).` : `🎯 Objectif de la séance : ${nfr(b.exos)} / ${nfr(S.objectif)} exercices.`) : '⭐ Séance bonus : l\'objectif du jour était déjà atteint.'}
+          {O.parJour ? <> Aujourd'hui : <b>{nfr(O.faitesAuj)} / {nfr(O.parJour)}</b> exercices.</> : null}
+        </p>
+        <div className="flex flex-wrap gap-2 mt-5">
+          <button onClick={() => { sc.fermerRapport(); onSuivante?.(); }} className="flex-1 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-extrabold hover:bg-indigo-700">
+            ▶️ {O.parJour && O.faitesAuj < O.parJour && sc.faitesJour().length < SEANCE_PAR_JOUR ? `Lancer la séance ${sc.faitesJour().length + 1} / ${SEANCE_PAR_JOUR}` : 'Lancer une séance bonus'}
+          </button>
+          <button onClick={sc.fermerRapport} className="px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 hover:border-gray-400">Fermer</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Repères : exercices par séance pour acquérir 70 % puis 100 % des notions d'ici le 28 février
+function SeanceReperes({ O, clair = false }) {
+  const finTxt = new Date(`${FIN_ETAPE1}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const p70 = parSeance(O.parJour), p100 = parSeance(O.parJour100);
+  return (
+    <small className={`block text-xs leading-snug ${clair ? 'text-gray-300' : 'text-gray-500'}`}>
+      {p70 ? <><b className={clair ? 'text-white' : 'text-gray-800'}>{pluriel(p70, 'exercice')} par séance</b> pour acquérir {OBJ_PCT} % des notions d'ici le {finTxt}</> : `✅ ${OBJ_PCT} % des notions déjà acquises`}
+      {' · '}
+      {p100 ? <><b className={clair ? 'text-white' : 'text-gray-800'}>{pluriel(p100, 'exercice')} par séance</b> pour les acquérir toutes (100 %)</> : '🎉 toutes les notions acquises'}
+    </small>
+  );
+}
+
+// Encart séance du bandeau de « Mon parcours » : séance en cours, ou bouton pour en lancer une
+function SeanceHero({ progress }) {
+  const sc = useContext(SeanceContext);
+  if (!sc) return null;
+  const S = sc.seance, O = objectifJour(progress), faites = sc.faitesJour().length;
+  if (!S) {
+    return (
+      <div className="flex flex-col gap-2 mb-1">
+        <button onClick={sc.lancer} className="self-start inline-flex gap-2.5 items-center bg-orange-400 hover:bg-orange-300 text-[#1f1147] rounded-xl px-5 py-3.5 font-extrabold text-[15px]">
+          ▶️ {O.parJour && O.faitesAuj < O.parJour && faites < SEANCE_PAR_JOUR ? `Lancer la séance ${faites + 1} / ${SEANCE_PAR_JOUR}` : 'Lancer une séance bonus'} · {SEANCE_MIN} min
+        </button>
+        {O.tot ? <SeanceReperes O={O} clair /> : null}
+      </div>
+    );
+  }
+  const b = seanceBilan(S, progress);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-3.5 py-3 rounded-[14px] bg-white/10 border border-white/15 mb-1">
+      <b className="text-white">▶️ {seanceTitre(S)} {S.ecoule ? 'terminée' : 'en cours'}</b>
+      <span className="font-extrabold tabular-nums bg-orange-50 text-gray-900 border-[1.5px] border-orange-300 rounded-[10px] px-2 py-0.5">{S.pause ? '⏸ ' : '⏱ '}{seanceChrono(S)}</span>
+      <span className="text-[13px] text-gray-200">{S.objectif ? <>🎯 <b className="text-white">{nfr(b.exos)} / {nfr(S.objectif)}</b> exercices</> : <>⭐ {pluriel(b.exos, 'exercice')}</>}</span>
+      <span className="flex gap-2">
+        {S.ecoule
+          ? <button onClick={sc.terminer} className="rounded-xl bg-orange-400 hover:bg-orange-300 text-[#1f1147] px-4 py-2 text-sm font-extrabold">Voir le rapport →</button>
+          : <>
+              <button onClick={sc.continuer} className="rounded-xl bg-orange-400 hover:bg-orange-300 text-[#1f1147] px-4 py-2 text-sm font-extrabold">Continuer la séance →</button>
+              <button onClick={sc.basculerPause} className="rounded-xl border-[1.5px] border-white/40 text-white px-3 py-2 text-sm font-bold">{S.pause ? '▶️ Reprendre' : '⏸ Pause'}</button>
+            </>}
+      </span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SeancesView — onglet « Séances » (comme le Quiz CRPE) : séances du jour, objectif du jour, séance en cours ou nouvelle
+// ---------------------------------------------------------------------------
+function SeancesView({ progress }) {
+  const sc = useContext(SeanceContext);
+  const O = objectifJour(progress), S = sc?.seance, faites = sc?.faitesJour() || [];
+  const pctJ = O.parJour ? Math.min(100, Math.round(O.faitesAuj / O.parJour * 100)) : 100;
+  const finTxt = new Date(`${FIN_ETAPE1}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const carte = 'bg-white border border-gray-200 rounded-[18px] px-5 py-[18px] mb-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]';
+  return (
+    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+      <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Séances</h1>
+      <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">
+        Une séance dure {SEANCE_MIN} minutes chronométrées : des exercices d'un groupe de notions du parcours, en alternant français et maths, corrigés et notés par l'IA, avec jusqu'à {MAX_TENTATIVES} tentatives pour parfaire votre réponse. Objectif : {SEANCE_PAR_JOUR} séances par jour.
+      </p>
+
+      <div className={`${carte} grid min-[700px]:grid-cols-2 gap-4`}>
+        <div>
+          <span className="text-xs font-extrabold text-rose-600">Aujourd'hui</span>
+          <p className="text-gray-700 mt-1"><b className="text-2xl text-gray-900">{Math.min(faites.length, SEANCE_PAR_JOUR)} / {SEANCE_PAR_JOUR}</b> séances terminées{faites.length > SEANCE_PAR_JOUR ? ` (+ ${faites.length - SEANCE_PAR_JOUR} bonus)` : ''}</p>
+        </div>
+        <div>
+          <p className="text-sm text-gray-700">
+            {!O.tot ? 'Chargement de votre progression…'
+              : O.parJour ? <>{O.faitesAuj >= O.parJour ? '✅ Objectif du jour atteint : ' : '🎯 Objectif du jour : '}<b>{nfr(O.faitesAuj)} / {nfr(O.parJour)}</b> exercices</>
+              : `🎉 Objectif de ${OBJ_PCT} % des notions atteint`}
+          </p>
+          <div className="h-2 rounded-full bg-gray-100 overflow-hidden mt-2"><i className="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${pctJ}%` }} /></div>
+        </div>
+      </div>
+
+      {S ? (
+        <div className={carte}>
+          <h2 className="text-lg font-bold text-gray-900">▶️ {seanceTitre(S)} {S.ecoule ? 'terminée' : 'en cours'}</h2>
+          <p className="text-sm text-gray-500 mt-1">Chrono : <b className="text-gray-900 tabular-nums">{seanceChrono(S)}</b>{S.groupe ? ` · ${libelleCourt(S.groupe.label)}` : ''}</p>
+          <div className="flex flex-wrap gap-2 mt-4">
+            {S.ecoule
+              ? <button onClick={sc.terminer} className="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-extrabold hover:bg-indigo-700">Voir le rapport de séance →</button>
+              : <>
+                  <button onClick={sc.continuer} className="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-extrabold hover:bg-indigo-700">Continuer la séance →</button>
+                  <button onClick={sc.basculerPause} className="px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-700">{S.pause ? '▶️ Reprendre' : '⏸ Pause'}</button>
+                  <button onClick={sc.terminer} className="px-4 py-2.5 rounded-xl text-sm font-bold text-gray-500 hover:text-gray-800">Terminer la séance</button>
+                </>}
+          </div>
+        </div>
+      ) : (
+        <div className={carte}>
+          <h2 className="text-lg font-bold text-gray-900">Nouvelle séance</h2>
+          <p className="text-sm text-gray-600 mt-1 mb-2">
+            {O.parJour && O.faitesAuj < O.parJour
+              ? <>Il vous reste <b>{pluriel(O.parJour - O.faitesAuj, 'exercice')}</b> pour atteindre l'objectif du jour.</>
+              : "L'objectif du jour est atteint : une séance de plus fait encore progresser vos notions."}
+          </p>
+          {O.tot ? <SeanceReperes O={O} /> : null}
+          <button onClick={sc?.lancer} className="mt-4 px-5 py-3 rounded-xl bg-indigo-600 text-white font-extrabold hover:bg-indigo-700">
+            ▶️ {O.parJour && O.faitesAuj < O.parJour && faites.length < SEANCE_PAR_JOUR ? `Lancer la séance ${faites.length + 1} / ${SEANCE_PAR_JOUR}` : 'Lancer une séance bonus'} · {SEANCE_MIN} min
+          </button>
+        </div>
+      )}
+
+      {faites.length > 0 && (
+        <div className={carte}>
+          <h2 className="text-base font-bold text-gray-900 mb-2">Séances terminées aujourd'hui</h2>
+          <ul className="divide-y divide-gray-100">
+            {faites.map((f, i) => {
+              const b = seanceBilan(f, progress);
+              return (
+                <li key={i} className="py-2.5 flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-700">
+                  <b className="text-gray-900">{f.numero ? `Séance ${f.numero}` : 'Séance bonus'}</b>
+                  <span className="text-gray-500">{(f.groupes || []).map(libelleCourt).filter((v, k, a) => a.indexOf(v) === k).join(' · ')}</span>
+                  <span className="ml-auto">{pluriel(b.exos, 'exercice')}{b.moyenne != null ? ` · ${String(b.moyenne).replace('.', ',')}/10` : ''}{b.acquises ? ` · ${pluriel(b.acquises, 'notion')} acquise${b.acquises > 1 ? 's' : ''}` : ''}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      <div className={carte}>
+        <h2 className="text-base font-bold text-gray-900 mb-1.5">Comment l'objectif est calculé</h2>
+        <p className="text-sm text-gray-600 leading-relaxed">
+          Le parcours compte <b>{nfr(O.tot)} notions</b> (français et maths, de la 5e à la 3e) ; vous en avez acquis <b>{nfr(O.acq)}</b>. Pour être prêt(e) le <b>{finTxt}</b>, un mois avant les écrits, l'objectif est d'en acquérir au moins <b>{OBJ_PCT} %</b>, soit {nfr(O.objN)}. Une notion est acquise par un exercice réussi (au moins {NOTION_ACQUISE}/10) : il reste <b>{pluriel(O.resteN, 'notion')}</b> à acquérir en {pluriel(O.joursRestants, 'jour')}, soit <b>au moins {pluriel(O.parJour, 'exercice')} par jour</b>, partagés entre les {SEANCE_PAR_JOUR} séances. Pour acquérir toutes les notions : {pluriel(O.parJour100, 'exercice')} par jour.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// EpreuvesView — onglet « Épreuves » (comme le menu du Quiz CRPE) : le parcours organisé par épreuve du concours.
+// Étape 1 · Admissibilité : les notions de chaque épreuve écrite ; étape 2 · épreuves passées et étape 3 · admission : à venir.
+// ---------------------------------------------------------------------------
+const GROUPES_FRANCAIS = GROUPES_PARCOURS.filter(x => x.matiere === 'francais');
+const GROUPES_MATHS = GROUPES_PARCOURS.filter(x => x.matiere === 'maths');
+function epreuvesEcrit(concours) {
+  if (/Bac\+3/.test(concours || '')) return [
+    { nom: 'Épreuve 1 · Français et mathématiques', date: 'Mar. 30 mars 2027 · 13 h-17 h', groupes: [...GROUPES_FRANCAIS, ...GROUPES_MATHS] },
+  ];
+  return [
+    { nom: 'Épreuve de français', date: 'Mar. 30 mars 2027 · 14 h-17 h', groupes: GROUPES_FRANCAIS },
+    { nom: 'Épreuve de mathématiques', date: 'Mer. 31 mars 2027 · 9 h-12 h', groupes: GROUPES_MATHS },
+  ];
+}
+function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths }) {
+  const g = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
+  const lancer = (x) => { const [niveauId] = classeConseilleeDe(progress, x); return x.matiere === 'francais' ? onLancerFrancais(x.id, niveauId) : onLancerMaths(x.thematique, niveauId); };
+  const somme = (gs) => gs.reduce((a, x) => { const p = g(x); return { total: a.total + (p?.total || 0), acquises: a.acquises + (p?.acquises || 0) }; }, { total: 0, acquises: 0 });
+  const carte = 'bg-white border border-gray-200 rounded-[18px] px-5 py-[18px] mb-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]';
+  const eps = epreuvesEcrit(profile?.concours);
+  const tout = somme(GROUPES_PARCOURS), pctTout = tout.total ? Math.round(tout.acquises / tout.total * 100) : 0;
+  return (
+    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+      <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Épreuves</h1>
+      <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">Votre préparation organisée par épreuve du concours{profile?.concours ? ` (${profile.concours.replace('Concours externe et externe spécial — ', 'externe ')})` : ''} : les notions de chaque épreuve écrite, puis les épreuves passées et l'admission.</p>
+
+      <section className={carte}>
+        <span className="text-xs font-extrabold text-rose-600">Étape 1 · Admissibilité</span>
+        <h2 className="text-lg font-bold text-gray-900 mt-0.5">Les notions de l'écrit</h2>
+        <div className="h-[7px] rounded-full bg-gray-100 overflow-hidden my-2 max-w-md"><i className="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${pctTout}%` }} /></div>
+        <p className="text-[13px] text-gray-500 mb-2"><b className="text-gray-800">{nfr(tout.acquises)} / {nfr(tout.total)}</b> notions acquises · objectif {OBJ_PCT} % d'ici le 28 février</p>
+        {eps.map(ep => {
+          const t = somme(ep.groupes);
+          return (
+            <div key={ep.nom} className="mt-4">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-gray-100 pb-1.5 mb-1">
+                <h3 className="text-[15px] font-bold text-gray-900">{ep.nom}</h3>
+                <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2 py-0.5">📅 {ep.date}</span>
+                <span className="ml-auto text-xs text-gray-500">{nfr(t.acquises)} / {nfr(t.total)} notions</span>
+              </div>
+              <ul>
+                {ep.groupes.map((x, i) => {
+                  const p = g(x), pct = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
+                  const etat = p?.total && p.acquises >= p.total ? 'fini' : p?.acquises || p?.faites ? 'cours' : 'afaire';
+                  return (
+                    <li key={x.id}>
+                      <button onClick={() => lancer(x)} className="w-full flex items-center gap-3 py-2 px-1.5 rounded-lg text-left hover:bg-indigo-50/60">
+                        <span className={`w-7 h-7 rounded-full grid place-items-center text-xs font-black flex-shrink-0 ${etat === 'fini' ? 'bg-emerald-500 text-white' : etat === 'cours' ? 'bg-white text-indigo-700 border-2 border-indigo-500' : 'bg-white text-gray-500 border-2 border-gray-300'}`}>{etat === 'fini' ? '✓' : i + 1}</span>
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-sm font-semibold text-gray-900 truncate">{x.matiere === 'francais' ? '✍️' : '🔢'} {x.label}</span>
+                          <span className="block h-1 rounded-full bg-gray-100 overflow-hidden mt-1 max-w-[220px]"><i className={`block h-full ${etat === 'fini' ? 'bg-emerald-500' : 'bg-indigo-500'}`} style={{ width: `${pct}%` }} /></span>
+                        </span>
+                        <span className="text-xs text-gray-500 whitespace-nowrap">{nfr(p?.acquises || 0)} / {nfr(p?.total || 0)}</span>
+                        <span className="text-xs font-extrabold text-indigo-700 whitespace-nowrap">S'entraîner →</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </section>
+
+      <section className={`${carte} opacity-80`}>
+        <span className="text-xs font-extrabold text-rose-600">Étape 2 · Épreuves passées · Bientôt</span>
+        <h2 className="text-lg font-bold text-gray-900 mt-0.5">Les sujets officiels</h2>
+        <p className="text-sm text-gray-500 mt-1">Les questions des sujets des sessions précédentes, à rédiger et corrigées comme le jour du concours. En mars, après l'étape 1.</p>
+      </section>
+
+      <section className={`${carte} opacity-80`}>
+        <span className="text-xs font-extrabold text-rose-600">Étape 3 · Admission · À venir</span>
+        <h2 className="text-lg font-bold text-gray-900 mt-0.5">L'oral</h2>
+        <p className="text-sm text-gray-500 mt-1">La préparation de l'épreuve de leçon et de l'entretien avec le jury, d'avril à mi-mai.</p>
+      </section>
+    </div>
+  );
+}
 
 function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isPaid = true, isLocked = false, freeQsFrancais = 0, freeQsMaths = 0, onPaymentConfirmed }) {
   const offre7 = useContext(Offre7Context);
@@ -6435,11 +6891,10 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
   };
 
   const cur = totauxEtape(PARCOURS_ETAPES[etapeCourante]);
-  const joursRestants = Math.max(1, PARCOURS_JOURS - jourDansEtape + 1);
-  const parJour = Math.ceil(Math.max(0, cur.total - cur.acquises) / joursRestants);
   const pctEtape = cur.total ? Math.round(cur.acquises / cur.total * 100) : 0;
   const prochain = groupesEtape(PARCOURS_ETAPES[etapeCourante]).find(x => { const p = g(x.matiere, x.thematique); return !p || p.acquises < p.total; });
   const jEcrits = joursAvant('2027-03-30');
+  const oj = objectifJour(progress);
   const prenom = (authUser?.user_metadata?.prenom || '').trim();
   const aujourdhui = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const dateEtape = (i, fin) => ajouterJours(debut, i * PARCOURS_JOURS + (fin ? PARCOURS_JOURS - 1 : 0));
@@ -6495,9 +6950,11 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
               <h2 className="mt-1.5 mb-2 text-[26px] min-[700px]:text-[30px] font-bold tracking-tight">{prenom ? `Bonjour ${prenom} 👋` : 'Mon parcours 👋'}</h2>
               <div className="flex flex-wrap gap-x-[18px] gap-y-1.5 mb-2.5 text-amber-200 text-sm font-semibold">
                 <span>📆 {aujourdhui.charAt(0).toUpperCase() + aujourdhui.slice(1)}</span>
-                {debut && !termine && (cur.total > cur.acquises
-                  ? <span>🎯 Objectif du jour : <b className="text-white">environ {parJour} notion{parJour > 1 ? 's' : ''} à acquérir</b></span>
-                  : <span>✅ Toutes les notions de l'étape sont acquises</span>)}
+                {oj.tot > 0 && (!oj.parJour
+                  ? <span>🎉 Objectif de {OBJ_PCT} % des notions atteint</span>
+                  : oj.faitesAuj >= oj.parJour
+                    ? <span>✅ Objectif du jour atteint : <b className="text-white">{nfr(oj.faitesAuj)} / {nfr(oj.parJour)} exercices</b></span>
+                    : <span>🎯 Objectif du jour : <b className="text-white">{nfr(oj.faitesAuj)} / {nfr(oj.parJour)} exercices</b> · encore {nfr(oj.parJour - oj.faitesAuj)}</span>)}
               </div>
               <p className="m-0 mb-4 text-gray-300 text-[15px] leading-relaxed">
                 Votre parcours vers le CRPE, par étapes de {PARCOURS_JOURS} jours : un groupe de notions de français et un groupe de notions de maths, puis deux sujets blancs (français et maths) sur les notions vues.
@@ -6513,6 +6970,7 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
                   <Offre7Bouton className="block mt-2.5 w-full min-h-[44px] rounded-xl bg-orange-400 hover:bg-orange-300 text-[#1f1147] text-[15px] font-extrabold disabled:opacity-60 disabled:cursor-wait" />
                 </div>
               ) : null}
+              <div className="mb-4"><SeanceHero progress={progress} /></div>
               <div className="flex flex-wrap gap-2 items-center mb-[18px]">
                 {(debut
                   ? [termine ? '🎉 Parcours terminé' : `🗓️ Étape ${etapeCourante + 1} sur ${nbEtapes} · jour ${jourDansEtape} / ${PARCOURS_JOURS}`, ...(termine ? [] : [`📝 Sujets blancs le ${dateCourte(dateEtape(etapeCourante, true))}`])]
@@ -6903,6 +7361,8 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
 function SideNav({ active, onChange, unreadSupport = 0, authUser, profile }) {
   const tabs = [
     { id: 'parcours', label: 'Mon parcours', icon: ListChecks },
+    { id: 'seances', label: 'Séances',      icon: Timer },
+    { id: 'epreuves', label: 'Épreuves',    icon: ClipboardList },
     { id: 'notions', label: 'Notions acquises', icon: CheckCircle2 },
     { id: 'chat',    label: 'Reprendre',  icon: RotateCcw  },
     { id: 'history', label: 'Historique', icon: BookOpen   },
@@ -6989,6 +7449,8 @@ const nfr = (n) => Number(n).toLocaleString('fr-FR');
 
 function TopBar({ progress }) {
   const p = progress;
+  const sc = useContext(SeanceContext);
+  const oj = objectifJour(p);
   const pct = p && p.total ? Math.round(p.acquises / p.total * 100) : 0;
   const titreJauge = p
     ? `Notions acquises (au moins ${NOTION_ACQUISE}/10 sur l'objectif) · Français : ${p.francais.acquises} / ${p.francais.total} · Maths : ${p.maths.acquises} / ${p.maths.total}`
@@ -7031,6 +7493,16 @@ function TopBar({ progress }) {
         })}
       </div>
       <span className="ml-auto flex gap-2">
+        {sc?.seance && (
+          <button onClick={sc.seance.ecoule ? sc.terminer : sc.continuer} className={`${pill} !bg-orange-50 !border-orange-300 !text-orange-800`} title="Séance en cours : cliquer pour continuer">
+            {sc.seance.ecoule ? '📋 Rapport de séance prêt' : `${sc.seance.pause ? '⏸' : '▶️'} ${seanceChrono(sc.seance)}`}
+          </button>
+        )}
+        {oj.parJour > 0 && (
+          <span className={pill} title={`Objectif du jour pour acquérir ${OBJ_PCT} % des notions d'ici le 28 février : exercices faits aujourd'hui (1re tentative)`}>
+            🎯 {nfr(oj.faitesAuj)} / {nfr(oj.parJour)} exos
+          </span>
+        )}
         <span
           className={`${pill} !bg-indigo-50 !border-indigo-200 !text-indigo-800`}
           title={p?.nbNotes ? `Moyenne de tes ${p.nbNotes} réponses corrigées (1re tentative), français et maths` : 'Pas encore de réponse corrigée'}
@@ -7552,6 +8024,16 @@ function AppContent({ authUser }) {
     setShowMathBanqueView(true);
   };
 
+  // Séances de 20 minutes : lancent un groupe de notions du parcours à la classe conseillée
+  const lancerGroupe = (x) => {
+    const [niveauId] = classeConseilleeDe(tuteurProgress, x);
+    setShowTopicPicker(false);
+    setShowClassPicker(false);
+    if (x.matiere === 'francais') { setShowMathBanqueView(false); setMathPreset(null); lancerFrancaisParcours(x.id, niveauId); }
+    else { setShowBanqueView(false); setAutoResumeBanque(false); lancerMathsParcours(x.thematique, niveauId); }
+  };
+  const seanceCtx = useSeance(authUser?.id || storage.get('crpe_user_id'), tuteurProgress, lancerGroupe);
+
   const handleModeSelect = (modeId) => {
     setFrancaisMode(modeId);
     setShowModePicker(false);
@@ -7654,14 +8136,18 @@ function AppContent({ authUser }) {
 
   return (
     <Offre7Context.Provider value={offre7Ctx}>
+    <SeanceContext.Provider value={seanceCtx}>
     <div className="bg-gray-50 flex flex-col overflow-hidden min-[1100px]:pl-[232px]" style={{ height: '100dvh' }}>
+      <SeanceRapport progress={tuteurProgress} onSuivante={seanceCtx.lancer} />
       {offre7Resultat && <Offre7Fenetre resultat={offre7Resultat} onClose={() => setOffre7Resultat(null)} />}
       <SiteHeader authUser={authUser} profile={profile} onSupport={() => handleTabChange('support')} />
       <SideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />
       <TopBar progress={tuteurProgress} />
       <div
-        className={`flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${activeTab === 'parcours' && !showMathBanqueView && !showBanqueView && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : 'min-[1100px]:max-w-[900px]'}`}
+        className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${activeTab === 'parcours' && !showMathBanqueView && !showBanqueView && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : 'min-[1100px]:max-w-[900px]'}`}
       >
+        <SeanceBarre progress={tuteurProgress} />
+        <SeancePause />
         {showMathBanqueView ? (
           <MathBanqueView
             key={mathPreset ? `${mathPreset.thematique}-${mathPreset.classeId}` : 'libre'}
@@ -7688,6 +8174,7 @@ function AppContent({ authUser }) {
           />
         ) : showBanqueView ? (
           <BanqueQuestionsView
+            key={`${francaisTopic}-${sessionNiveau}`}
             topic={francaisTopic}
             niveau={sessionNiveau}
             isLocked={isLockedFrancais}
@@ -7734,6 +8221,15 @@ function AppContent({ authUser }) {
                 onLancerMaths={lancerMathsParcours}
               />
             )}
+            {activeTab === 'seances' && <SeancesView progress={tuteurProgress} />}
+            {activeTab === 'epreuves' && (
+              <EpreuvesView
+                progress={tuteurProgress}
+                profile={profile}
+                onLancerFrancais={lancerFrancaisParcours}
+                onLancerMaths={lancerMathsParcours}
+              />
+            )}
             {activeTab === 'notions' && (
               <NotionsView
                 progress={tuteurProgress}
@@ -7756,6 +8252,7 @@ function AppContent({ authUser }) {
       </div>
       <BottomNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} />
     </div>
+    </SeanceContext.Provider>
     </Offre7Context.Provider>
   );
 }
