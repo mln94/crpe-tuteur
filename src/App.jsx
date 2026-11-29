@@ -7368,7 +7368,7 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
   // Format du Quiz CRPE (Mes notions), aux couleurs de PassCRPE
   const carte = 'bg-white border-[1.5px] border-gray-200 rounded-[20px] p-5 sm:p-7 shadow-[0_8px_30px_rgba(0,0,0,.04)]';
   const Pill = ({ on, onClick, children }) => (
-    <button onClick={onClick} aria-pressed={on} className={`flex-shrink-0 min-h-[44px] px-4 rounded-full border-[1.5px] text-sm font-bold whitespace-nowrap transition-colors ${on ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 bg-white text-gray-700 hover:border-indigo-300'}`}>{children}</button>
+    <button onClick={onClick} aria-pressed={on} className={`min-h-[40px] px-3.5 sm:min-h-[44px] sm:px-4 rounded-full border-[1.5px] text-sm font-bold whitespace-nowrap transition-colors ${on ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-200 bg-white text-gray-700 hover:border-indigo-300'}`}>{children}</button>
   );
   const Stat = ({ n, label, couleur }) => (
     <div className="rounded-xl bg-gray-50 px-2 py-3 text-center">
@@ -7459,13 +7459,13 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
           <option value="francais">Français</option><option value="maths">Mathématiques</option>
         </select>
       </div>
-      <div className="hidden sm:flex gap-2 overflow-x-auto pb-1.5 mb-2">
+      <div className="hidden sm:flex flex-wrap gap-2 mb-2">
         <Pill on={mat === 'francais'} onClick={() => choisirMat('francais')}>Français</Pill>
         <Pill on={mat === 'maths'} onClick={() => choisirMat('maths')}>Mathématiques</Pill>
       </div>
       <div className="flex items-center gap-2.5">
         <span className="hidden sm:inline text-xs font-extrabold uppercase tracking-wide text-gray-500 flex-shrink-0">Afficher</span>
-        <div className="flex gap-2 overflow-x-auto pb-1.5">
+        <div className="flex flex-wrap gap-2 pb-1.5">
           {FILTRES_NOTIONS.map(([id, label]) => <Pill key={id || 'toutes'} on={filtre === id} onClick={() => { setFiltre(id); setOuverts({}); }}>{label}</Pill>)}
         </div>
       </div>
