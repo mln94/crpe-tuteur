@@ -7394,7 +7394,7 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
   const choisirMat = (m) => { setMat(m); setOuverts({}); };
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 pt-6 pb-24 min-w-0">
       <h1 className="text-[26px] sm:text-[34px] font-black text-gray-900 tracking-tight mb-1.5">Suivi de mes notions acquises</h1>
       <p className="text-[15px] text-gray-500 leading-relaxed mb-[18px]">
         Suivez votre progression notion par notion. Chaque notion correspond à un objectif du programme du cycle 4.
@@ -7438,9 +7438,9 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
             {aRevoir.map(x => {
               const q = ilya(x.d?.derniereAt);
               return (
-                <div key={`${x.matiere}|${x.objectif}`} className="grid grid-cols-1 sm:grid-cols-[130px_1fr_auto] gap-0.5 sm:gap-3 items-center bg-white rounded-xl px-3.5 py-3 text-[14.5px] font-bold text-gray-900">
+                <div key={`${x.matiere}|${x.objectif}`} className="grid grid-cols-1 sm:grid-cols-[130px_minmax(0,1fr)_auto] gap-0.5 sm:gap-3 items-center bg-white rounded-xl px-3.5 py-3 text-[14.5px] font-bold text-gray-900">
                   <span className="text-[12.5px] font-extrabold text-orange-700">{x.matiere === 'francais' ? 'Français' : 'Mathématiques'}</span>
-                  <span>{x.objectif}</span>
+                  <span className="min-w-0 break-words">{x.objectif}</span>
                   <span className="text-[12.5px] font-medium text-gray-500 whitespace-nowrap">{x.d?.derniere != null ? `${x.d.derniere}/10` : ''}{q ? ` · ${q}` : ''}</span>
                 </div>
               );
@@ -7465,7 +7465,7 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
       </div>
       <div className="flex items-center gap-2.5">
         <span className="hidden sm:inline text-xs font-extrabold uppercase tracking-wide text-gray-500 flex-shrink-0">Afficher</span>
-        <div className="flex flex-wrap gap-2 pb-1.5">
+        <div className="flex flex-wrap gap-2 pb-1.5 min-w-0">
           {FILTRES_NOTIONS.map(([id, label]) => <Pill key={id || 'toutes'} on={filtre === id} onClick={() => { setFiltre(id); setOuverts({}); }}>{label}</Pill>)}
         </div>
       </div>
@@ -7483,9 +7483,9 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
           return (
             <div key={t.th} className="bg-white border-[1.5px] border-gray-200 rounded-2xl overflow-hidden">
               <button onClick={() => setOuverts(o => ({ ...o, [t.th]: !ouvert }))} aria-expanded={ouvert}
-                className={`w-full min-h-[44px] grid grid-cols-[1fr_24px] sm:grid-cols-[1fr_200px_24px] gap-x-4 gap-y-2 items-center px-4 sm:px-[18px] py-3.5 text-left hover:bg-gray-50 ${ouvert ? 'border-b border-gray-100' : ''}`}>
-                <span>
-                  <b className="block text-base font-extrabold text-gray-900 leading-tight">{t.th}</b>
+                className={`w-full min-h-[44px] grid grid-cols-[minmax(0,1fr)_24px] sm:grid-cols-[minmax(0,1fr)_200px_24px] gap-x-4 gap-y-2 items-center px-4 sm:px-[18px] py-3.5 text-left hover:bg-gray-50 ${ouvert ? 'border-b border-gray-100' : ''}`}>
+                <span className="min-w-0">
+                  <b className="block text-base font-extrabold text-gray-900 leading-tight break-words">{t.th}</b>
                   <small className="block text-[13px] text-gray-500 mt-0.5">{t.c.acquise} / {t.c.total} notion{t.c.total > 1 ? 's' : ''} acquise{t.c.acquise > 1 ? 's' : ''}</small>
                 </span>
                 <span className="h-2 rounded-lg bg-gray-100 overflow-hidden col-start-1 row-start-2 sm:col-start-2 sm:row-start-1" aria-hidden="true"><span className="block h-full rounded-lg bg-green-600" style={{ width: `${pct}%` }} /></span>
@@ -7495,11 +7495,11 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
                 const q = ilya(x.d?.derniereAt);
                 const meta = [x.classe ? `Programme de ${x.classe}` : 'Cycle 4', x.sous_categorie, q ? `${x.statut === 'a_revoir' ? 'erreur' : 'revue'} ${q}` : ''].filter(Boolean).join(' · ');
                 return (
-                  <div key={x.objectif} className="grid grid-cols-[1fr_auto] sm:grid-cols-[120px_1fr_auto_auto] gap-x-3 sm:gap-x-4 gap-y-2 items-center px-4 sm:px-[18px] py-3.5 border-b border-gray-100 last:border-b-0">
+                  <div key={x.objectif} className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[120px_minmax(0,1fr)_auto_auto] gap-x-3 sm:gap-x-4 gap-y-2 items-center px-4 sm:px-[18px] py-3.5 border-b border-gray-100 last:border-b-0">
                     <span className={`justify-self-start text-xs font-extrabold px-3 py-1 rounded-full whitespace-nowrap ${CHIP[x.statut]}`}>{STATUTS_NOTION[x.statut].label}</span>
-                    <div className="col-span-2 sm:col-span-1 row-start-2 sm:row-start-auto">
-                      <b className="block text-[15px] font-extrabold text-gray-900 leading-snug">{x.objectif}</b>
-                      <small className="block text-[12.5px] text-gray-500 mt-0.5">{meta}</small>
+                    <div className="min-w-0 col-span-2 sm:col-span-1 row-start-2 sm:row-start-auto">
+                      <b className="block text-[15px] font-extrabold text-gray-900 leading-snug break-words">{x.objectif}</b>
+                      <small className="block text-[12.5px] text-gray-500 mt-0.5 break-words">{meta}</small>
                     </div>
                     <span className="col-start-2 row-start-1 sm:col-start-auto sm:row-start-auto text-[13px] font-extrabold text-gray-700 whitespace-nowrap" title="Meilleure note">{x.d?.best != null ? <>⭐ {x.d.best}/10</> : <span className="text-gray-300">–/10</span>}</span>
                     {lancable(x) ? (
