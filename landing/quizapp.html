@@ -2114,7 +2114,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       coque.user = u; dessinerCoque();
       return Promise.all([
         SB.rpc('quiz_notions_resume').then(function (x) { return x.error ? null : x.data; }, function () { return null; }),
-        SB.from('quiz_series').select('created_at, total, score').eq('user_id', u.id).order('created_at', { ascending: false }).limit(1000).then(function (x) { return x.error ? [] : (x.data || []); }, function () { return []; })
+        SB.from('quiz_series').select('created_at, total, score').eq('user_id', u.id).order('created_at', { ascending: false }).limit(1000).then(function (x) { return x.error ? [] : (x.data || []); }, function () { return []; }),
+        domainesCharges ? null : chargerDomaines()  // totaux limités aux matières des domaines choisis
       ]).then(function (d) { coque.resume = d[0]; coque.series = d[1]; dessinerCoque(); });
     }).catch(function () {});
   }
@@ -2594,6 +2595,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     root.innerHTML = '<div class="quiz-card"><p>Chargement de vos notions…</p></div>';
     SB.auth.getSession().then(function (r) {
       if (!r.data.session) return connexion();
+      if (!domainesCharges && !mesNotions.dom) { mesNotions.dom = 1; return chargerDomaines().then(mesNotions); }
       // Compte relu à chaque ouverture : compteur des questions gratuites du jour à jour (essai)
       return api('/api/quiz/compte').then(function (c) { var premier = !compte; compte = c; return premier ? adopterProgression() : null; }).then(function () {
         return synchroniser();
@@ -2606,8 +2608,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   }
   function afficherNotions(d) {
     var mats = {}, tot = { total: 0, maitrisees: 0, en_cours: 0, a_revoir: 0 };
-    (d.matieres || []).forEach(function (m) { mats[m.matiere] = m; ['total', 'maitrisees', 'en_cours', 'a_revoir'].forEach(function (k) { tot[k] += m[k] || 0; }); });
-    nt.revoir = d.revoir || [];
+    // Seulement les matières des domaines choisis (comme la barre du haut et le bilan global)
+    (d.matieres || []).filter(function (m) { return MATIERES.some(function (x) { return x[0] === m.matiere; }); }).forEach(function (m) { mats[m.matiere] = m; ['total', 'maitrisees', 'en_cours', 'a_revoir'].forEach(function (k) { tot[k] += m[k] || 0; }); });
+    nt.revoir = (d.revoir || []).filter(function (x) { return MATIERES.some(function (m) { return m[0] === x.matiere; }); });
     var pct = function (m) { return m && m.total ? Math.round(m.maitrisees / m.total * 100) : 0; };
     var parMat = MATIERES.slice().sort(function (a, b) { return pct(mats[b[0]]) - pct(mats[a[0]]); }).map(function (m) {
       var x = mats[m[0]], p = pct(x);
