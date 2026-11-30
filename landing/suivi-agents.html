@@ -252,7 +252,8 @@ function rendreEtats() {
   const artErr = articles.filter(x => x.statut && x.statut !== 'OK' && !/attente|préparation/.test(x.statut)).length;
   $('etats').innerHTML =
     '<div class="etat"><div class="etat-tete"><h3>Veille Facebook</h3>' + (actifs.length ? '<span class="puce cours">' + actifs.length + ' passage(s) en cours ou en attente</span>' : '<span class="puce ok">Planifiée chaque jour à 9h30</span>') + '</div>' +
-    '<dl><dt>Dernier passage</dt><dd>' + (dernier ? dateJour(dernier.jour) + ' · <span class="puce ' + RUN[dernier.statut][0] + '">' + RUN[dernier.statut][1] + '</span>' : '—') + '</dd>' +
+    '<dl><dt>Dernier passage</dt><dd>' + (dernier ? (dernier.fin || dernier.debut ? dateHeure(dernier.fin || dernier.debut) + ' · ' : '') + '<span class="puce ' + RUN[dernier.statut][0] + '">' + RUN[dernier.statut][1] + '</span>' +
+      '<br><small style="color:var(--muted);font-weight:500">Posts lus : ceux du ' + dateJour(dernier.jour) + '</small>' : '—') + '</dd>' +
     '<dt>À répondre · dernier passage</dt><dd>' + aRepondre + '</dd>' +
     '<dt>À répondre · jours précédents</dt><dd>' + aRepondreAvant + '</dd>' +
     '<dt>Mac (exécuteur)</dt><dd>' + (poller ? 'vu ' + ilya(poller) : 'jamais vu') + '</dd></dl>' +
