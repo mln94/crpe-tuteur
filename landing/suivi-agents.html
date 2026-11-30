@@ -253,7 +253,8 @@ function rendreEtats() {
   $('etats').innerHTML =
     '<div class="etat"><div class="etat-tete"><h3>Veille Facebook</h3>' + (actifs.length ? '<span class="puce cours">' + actifs.length + ' passage(s) en cours ou en attente</span>' : '<span class="puce ok">Planifiée chaque jour à 9h30</span>') + '</div>' +
     '<dl><dt>Dernier passage</dt><dd>' + (dernier ? dateJour(dernier.jour) + ' · <span class="puce ' + RUN[dernier.statut][0] + '">' + RUN[dernier.statut][1] + '</span>' : '—') + '</dd>' +
-    '<dt>Messages à répondre</dt><dd>' + aRepondre + (aRepondreAvant ? ' <small style="color:var(--muted);font-weight:500">(+ ' + aRepondreAvant + ' des jours précédents)</small>' : '') + '</dd>' +
+    '<dt>À répondre · dernier passage</dt><dd>' + aRepondre + '</dd>' +
+    '<dt>À répondre · jours précédents</dt><dd>' + aRepondreAvant + '</dd>' +
     '<dt>Mac (exécuteur)</dt><dd>' + (poller ? 'vu ' + ilya(poller) : 'jamais vu') + '</dd></dl>' +
     (macMuet ? '<div class="alerte">Le Mac ne s\'est pas manifesté depuis plus de 15 minutes : il est éteint, en veille, ou le programme est arrêté. Les relances attendront qu\'il revienne.</div>' : '') + '</div>' +
     '<div class="etat"><div class="etat-tete"><h3>Agent blog</h3>' + (artErr ? '<span class="puce err">' + artErr + ' en erreur</span>' : '<span class="puce ok">Lundi, mercredi, vendredi</span>') + '</div>' +
