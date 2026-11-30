@@ -4376,32 +4376,6 @@ ${tentative < MAX_TENTATIVES
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-white flex-shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <button onClick={onBack} className="text-gray-400 hover:text-gray-600 transition-colors flex-shrink-0">
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <div className="flex flex-col min-w-0">
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full self-start bg-emerald-100 text-emerald-700">
-              Mathématiques
-            </span>
-            <p className="text-xs text-gray-400 mt-1 truncate">
-              {ex?.thematique}
-              <span className="mx-1 text-gray-300">·</span>
-              {ex?.classe}
-              <span className="mx-1 text-gray-300">·</span>
-              <span className="font-medium text-gray-500">Cycle 4</span>
-              <span className="mx-1 text-gray-300">·</span>
-              <span className="font-semibold text-emerald-600">{difficulte}</span>
-            </p>
-          </div>
-        </div>
-        <button onClick={restartSession} className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 transition-colors flex-shrink-0 ml-3">
-          <RotateCcw className="w-3 h-3" /> Nouvelle session
-        </button>
-      </div>
-
       {/* Chat area */}
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-2">
         <SerieEntete matiere="maths" thematique={selectedThematique} classe={NIVEAU_TO_CLASSE[selectedClasseId]} progress={progress} couleur="emerald"
@@ -5299,37 +5273,6 @@ ${tentative < MAX_TENTATIVES
           )}
         </div>
       )}
-
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-white flex-shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <button onClick={onBack} className="text-gray-400 hover:text-gray-600 transition-colors flex-shrink-0">
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <div className="flex flex-col min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full self-start bg-indigo-100 text-indigo-700">
-                Français
-              </span>
-            </div>
-            <p className="text-xs text-gray-400 mt-1 truncate">
-              {topicLabel}
-              <span className="ml-1 text-gray-300">·</span>
-              <span className="ml-1">{niveauLabel}</span>
-              <span className="ml-1 text-gray-300">·</span>
-              <span className="ml-1 font-medium text-gray-500">Cycle 4</span>
-              <span className="ml-1 text-gray-300">·</span>
-              <span className="ml-1 font-semibold text-indigo-600">{difficulte}</span>
-            </p>
-          </div>
-        </div>
-        <button
-          onClick={restartSession}
-          className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 transition-colors flex-shrink-0 ml-3"
-        >
-          <RotateCcw className="w-3 h-3" /> Nouvelle session
-        </button>
-      </div>
 
       {/* Chat area */}
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-2">
@@ -6885,7 +6828,7 @@ function epreuvesEcrit(concours) {
 }
 // Écran d'exercice organisé comme le Quiz CRPE : à gauche le sommaire des thèmes de la matière (restantes / total),
 // au milieu l'en-tête du thème puis le bloc où l'on répond.
-function AvecSommaire({ matiere, actif, progress, onChoisir, onBack, children }) {
+function AvecSommaire({ matiere, actif, progress, onChoisir, onBack, niveau, onNiveau, children }) {
   const groupes = matiere === 'francais' ? GROUPES_FRANCAIS : GROUPES_MATHS;
   const g = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
   const tot = groupes.reduce((a, x) => a + (g(x)?.total || 0), 0), acq = groupes.reduce((a, x) => a + (g(x)?.acquises || 0), 0);
@@ -6908,6 +6851,19 @@ function AvecSommaire({ matiere, actif, progress, onChoisir, onBack, children })
               <ChevronDown className={`w-4 h-4 transition-transform ${ouvert ? 'rotate-180' : ''}`} />
             </span>
           </button>
+          {niveau && onNiveau && (
+            <div className="mt-3">
+              <span className="block text-[11.5px] font-bold uppercase tracking-wide text-gray-400 mb-1.5">Niveau de classe</span>
+              <div className="grid grid-cols-3 gap-1 p-1 bg-gray-100 rounded-xl">
+                {NIVEAUX.map(n => (
+                  <button key={n.id} onClick={() => { if (n.id !== niveau) onNiveau(n.id); }} title={n.description}
+                    className={`py-1.5 rounded-lg text-[13px] font-bold transition-colors ${n.id === niveau ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
+                    {n.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {ouvert && (
             <ul className="mt-1.5 -mx-1.5 max-h-[45vh] overflow-y-auto min-[1100px]:max-h-none">
               {groupes.map((x, i) => {
@@ -8325,7 +8281,8 @@ function AppContent({ authUser }) {
         <SeanceBarre progress={tuteurProgress} />
         <SeancePause />
         {showMathBanqueView ? (
-          <AvecSommaire matiere="maths" actif={mathPreset?.thematique} progress={tuteurProgress} onChoisir={lancerGroupe} onBack={fermerMaths}>
+          <AvecSommaire matiere="maths" actif={mathPreset?.thematique} progress={tuteurProgress} onChoisir={lancerGroupe} onBack={fermerMaths}
+            niveau={mathPreset?.classeId} onNiveau={(id) => setMathPreset(p => ({ ...p, classeId: id }))}>
           <MathBanqueView
             key={mathPreset ? `${mathPreset.thematique}-${mathPreset.classeId}` : 'libre'}
             initialThematique={mathPreset?.thematique}
@@ -8352,7 +8309,8 @@ function AppContent({ authUser }) {
             }}
           />
         ) : showBanqueView ? (
-          <AvecSommaire matiere="francais" actif={francaisTopic} progress={tuteurProgress} onChoisir={lancerGroupe} onBack={fermerFrancais}>
+          <AvecSommaire matiere="francais" actif={francaisTopic} progress={tuteurProgress} onChoisir={lancerGroupe} onBack={fermerFrancais}
+            niveau={sessionNiveau} onNiveau={(id) => { setAutoResumeBanque(false); setSessionNiveau(id); }}>
           <BanqueQuestionsView
             key={`${francaisTopic}-${sessionNiveau}`}
             topic={francaisTopic}
