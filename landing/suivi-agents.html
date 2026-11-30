@@ -241,7 +241,9 @@ function rendreEtats() {
   const veille = runs.filter(x => x.agent === 'veille_facebook');
   const dernier = veille.find(x => x.statut === 'ok' || x.statut === 'erreur');
   const actifs = veille.filter(x => x.statut === 'en_attente' || x.statut === 'en_cours');
-  const aRepondre = messages.filter(x => x.statut === 'À répondre').length;
+  // Messages à répondre du dernier passage (le même chiffre que sur la carte du jour) ; les plus anciens à part
+  const aRepondre = dernier ? messages.filter(x => x.statut === 'À répondre' && x.jour === dernier.jour).length : 0;
+  const aRepondreAvant = messages.filter(x => x.statut === 'À répondre' && (!dernier || x.jour !== dernier.jour)).length;
   const poller = etat.poller_dernier_passage?.valeur;
   const macMuet = !poller || (Date.now() - new Date(poller)) > 15 * 6e4;
   const pub = (etat.publieur_launchd?.valeur || '');
@@ -251,7 +253,7 @@ function rendreEtats() {
   $('etats').innerHTML =
     '<div class="etat"><div class="etat-tete"><h3>Veille Facebook</h3>' + (actifs.length ? '<span class="puce cours">' + actifs.length + ' passage(s) en cours ou en attente</span>' : '<span class="puce ok">Planifiée chaque jour à 9h30</span>') + '</div>' +
     '<dl><dt>Dernier passage</dt><dd>' + (dernier ? dateJour(dernier.jour) + ' · <span class="puce ' + RUN[dernier.statut][0] + '">' + RUN[dernier.statut][1] + '</span>' : '—') + '</dd>' +
-    '<dt>Messages à répondre</dt><dd>' + aRepondre + '</dd>' +
+    '<dt>Messages à répondre</dt><dd>' + aRepondre + (aRepondreAvant ? ' <small style="color:var(--muted);font-weight:500">(+ ' + aRepondreAvant + ' des jours précédents)</small>' : '') + '</dd>' +
     '<dt>Mac (exécuteur)</dt><dd>' + (poller ? 'vu ' + ilya(poller) : 'jamais vu') + '</dd></dl>' +
     (macMuet ? '<div class="alerte">Le Mac ne s\'est pas manifesté depuis plus de 15 minutes : il est éteint, en veille, ou le programme est arrêté. Les relances attendront qu\'il revienne.</div>' : '') + '</div>' +
     '<div class="etat"><div class="etat-tete"><h3>Agent blog</h3>' + (artErr ? '<span class="puce err">' + artErr + ' en erreur</span>' : '<span class="puce ok">Lundi, mercredi, vendredi</span>') + '</div>' +
