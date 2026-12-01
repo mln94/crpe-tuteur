@@ -1968,23 +1968,38 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     if (isNaN(debut) || debut > auj) debut = new Date(auj);
     if (debut > fin || !themes.length) return null;
     var jours = Math.round((fin - debut) / 864e5) + 1, P = Math.max(1, Math.ceil(jours / QUINZAINE));
+    if (P > 1 && jours - (P - 1) * QUINZAINE < 8) P--;  // fin de moins de 8 jours : rattachée à la quinzaine précédente
     var periodes = [];
     for (var k = 0; k < P; k++) {
       var a = new Date(debut); a.setDate(a.getDate() + k * QUINZAINE);
-      var b = new Date(a); b.setDate(b.getDate() + QUINZAINE - 1); if (b > fin) b = new Date(fin);
+      var b = new Date(a); b.setDate(b.getDate() + QUINZAINE - 1); if (b > fin || k === P - 1) b = new Date(fin);
       periodes.push({ n: k + 1, debut: a, fin: b, themes: [], q: 0, reste: 0 });
     }
-    var tot = themes.reduce(function (x, t) { return x + (t.q || 0); }, 0) || themes.length, cum = 0;
-    themes.forEach(function (t) {
-      var poids = tot === themes.length ? 1 : (t.q || 0), k = Math.min(P - 1, Math.floor((cum + poids / 2) / tot * P));
-      cum += poids; var pe = periodes[k]; pe.themes.push(t); pe.q += t.q || 0; pe.reste += t.reste || 0;
-    });
+    decouper(themes.map(function (t) { return t.q || 0; }), P).forEach(function (k, i) { var t = themes[i], pe = periodes[k]; pe.themes.push(t); pe.q += t.q || 0; pe.reste += t.reste || 0; });
     var ki = periodes.findIndex(function (pe) { return auj >= pe.debut && auj <= pe.fin; });
     if (ki < 0) ki = auj < periodes[0].debut ? 0 : P - 1;
     var resteDu = periodes.slice(0, ki + 1).reduce(function (x, pe) { return x + pe.reste; }, 0);
     var joursQ = Math.max(1, Math.round((periodes[ki].fin - auj) / 864e5) + 1);
     periodes.forEach(function (pe, k) { pe.etat = k < ki ? 'passee' : k === ki ? 'cours' : 'avenir'; });
     return { debut: debut, fin: fin, periodes: periodes, k: ki, resteDu: resteDu, joursQ: joursQ, parJour: Math.ceil(resteDu / joursQ) };
+  }
+  // Découpe les thèmes (dans l'ordre) en P quinzaines consécutives, au nombre de questions le plus égal possible
+  // (programmation dynamique : la quinzaine la plus chargée est la plus légère possible). Moins de thèmes que de quinzaines :
+  // un thème toutes les quelques quinzaines, les autres servent aux révisions.
+  function decouper(poids, P) {
+    var n = poids.length, i, j, k;
+    if (n <= P) return poids.map(function (x, i) { return Math.floor(i * P / n); });
+    if (poids.every(function (x) { return !x; })) poids = poids.map(function () { return 1; });
+    var pre = [0]; poids.forEach(function (x) { pre.push(pre[pre.length - 1] + x); });
+    var best = [], choix = [];
+    for (k = 0; k <= P; k++) { best.push([]); choix.push([]); for (i = 0; i <= n; i++) best[k].push(Infinity); }
+    best[0][0] = 0;
+    for (k = 1; k <= P; k++) for (i = k; i <= n - (P - k); i++) for (j = k - 1; j < i; j++) {
+      var v = Math.max(best[k - 1][j], pre[i] - pre[j]); if (v < best[k][i]) { best[k][i] = v; choix[k][i] = j; }
+    }
+    var res = new Array(n); i = n;
+    for (k = P; k >= 1; k--) { j = choix[k][i]; for (var x = j; x < i; x++) res[x] = k - 1; i = j; }
+    return res;
   }
   function appliquerTestsPlan(plan) {
     if (!plan) return;

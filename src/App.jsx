@@ -6468,6 +6468,56 @@ const classeConseilleeDe = (progress, x) => {
 const OBJ_PCT = 70, FIN_ETAPE1 = '2027-02-28', DATE_ECRITS = '2027-03-30';
 const SEANCE_MIN = 20, SEANCE_PAR_JOUR = 2;
 const minuitLocal = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+// Calendrier par quinzaines (comme le Quiz CRPE) : de la date de départ (inscription, ou « Recommencer le parcours ») au 28 février,
+// les groupes de notions du parcours, dans l'ordre des étapes, sont répartis sur les quinzaines selon leur nombre de questions :
+// moins il reste de temps, plus une quinzaine en contient. Exercices du jour : questions pas encore faites des groupes de la
+// quinzaine en cours (et des précédentes), divisées par les jours qui restent dans la quinzaine (aujourd'hui compris).
+const QUINZAINE = 15;
+let DEBUT_PLAN = null; // jour de départ du parcours (AAAA-MM-JJ), fixé par l'application
+const setDebutPlan = (iso) => { DEBUT_PLAN = iso || null; };
+// Découpe les groupes (dans l'ordre) en P quinzaines consécutives, au nombre de questions le plus égal possible
+// (programmation dynamique). Moins de groupes que de quinzaines : un groupe toutes les quelques quinzaines, les autres pour réviser.
+function decouperQuinzaines(poids, P) {
+  const n = poids.length;
+  if (n <= P) return poids.map((_, i) => Math.floor(i * P / n));
+  if (poids.every(x => !x)) poids = poids.map(() => 1);
+  const pre = [0]; poids.forEach(x => pre.push(pre[pre.length - 1] + x));
+  const best = Array.from({ length: P + 1 }, () => Array(n + 1).fill(Infinity)), choix = Array.from({ length: P + 1 }, () => Array(n + 1).fill(0));
+  best[0][0] = 0;
+  for (let k = 1; k <= P; k++) for (let i = k; i <= n - (P - k); i++) for (let j = k - 1; j < i; j++) {
+    const v = Math.max(best[k - 1][j], pre[i] - pre[j]); if (v < best[k][i]) { best[k][i] = v; choix[k][i] = j; }
+  }
+  const res = Array(n); let i = n;
+  for (let k = P; k >= 1; k--) { const j = choix[k][i]; for (let x = j; x < i; x++) res[x] = k - 1; i = j; }
+  return res;
+}
+function planQuinzaines(progress, debutIso = DEBUT_PLAN, finIso = FIN_ETAPE1) {
+  const auj = new Date(`${jourLocal()}T00:00:00`);
+  const fin = new Date(`${finIso}T00:00:00`);
+  let debut = debutIso ? new Date(`${debutIso}T00:00:00`) : new Date(auj);
+  if (Number.isNaN(debut.getTime()) || debut > auj) debut = new Date(auj);
+  if (debut > fin) return null;
+  const themes = GROUPES_PARCOURS.map(x => {
+    const p = progress?.groupes?.[`${x.matiere}|${x.thematique}`];
+    const q = p?.questions || 0;
+    return { ...x, q, reste: Math.max(0, q - (p?.faites || 0)) };
+  });
+  const jours = Math.round((fin - debut) / 864e5) + 1;
+  let P = Math.max(1, Math.ceil(jours / QUINZAINE));
+  if (P > 1 && jours - (P - 1) * QUINZAINE < 8) P--; // fin de moins de 8 jours : rattachée à la quinzaine précédente
+  const periodes = Array.from({ length: P }, (_, k) => {
+    const a = new Date(debut); a.setDate(a.getDate() + k * QUINZAINE);
+    let b = new Date(a); b.setDate(b.getDate() + QUINZAINE - 1); if (b > fin || k === P - 1) b = new Date(fin);
+    return { n: k + 1, debut: a, fin: b, groupes: [], q: 0, reste: 0 };
+  });
+  decouperQuinzaines(themes.map(t => t.q), P).forEach((k, i) => { const t = themes[i], pe = periodes[k]; pe.groupes.push(t); pe.q += t.q; pe.reste += t.reste; });
+  let k = periodes.findIndex(pe => auj >= pe.debut && auj <= pe.fin);
+  if (k < 0) k = auj < periodes[0].debut ? 0 : P - 1;
+  const resteDu = periodes.slice(0, k + 1).reduce((a, pe) => a + pe.reste, 0);
+  const joursQ = Math.max(1, Math.round((periodes[k].fin - auj) / 864e5) + 1);
+  periodes.forEach((pe, i) => { pe.etat = i < k ? 'fini' : i === k ? 'cours' : 'afaire'; });
+  return { debut, fin, periodes, k, resteDu, joursQ, parJour: Math.ceil(resteDu / joursQ), jourDansQ: Math.round((auj - periodes[k].debut) / 864e5) + 1 };
+}
 function objectifJour(progress) {
   const tot = GROUPES_PARCOURS.reduce((a, x) => a + (progress?.groupes?.[`${x.matiere}|${x.thematique}`]?.total || 0), 0);
   const acq = GROUPES_PARCOURS.reduce((a, x) => a + (progress?.groupes?.[`${x.matiere}|${x.thematique}`]?.acquises || 0), 0);
@@ -6476,9 +6526,10 @@ function objectifJour(progress) {
   const objN = Math.ceil(tot * OBJ_PCT / 100), resteN = Math.max(0, objN - acq);
   const jFin = joursAvant(FIN_ETAPE1) >= 0 ? joursAvant(FIN_ETAPE1) + 1 : joursAvant(DATE_ECRITS); // jours restants, aujourd'hui compris
   const j = Math.max(1, jFin);
+  const plan = progress?.groupes ? planQuinzaines(progress) : null;
   return {
-    tot, acq, objN, resteN, faitesAuj, joursRestants: Math.max(0, jFin),
-    parJour: jFin > 0 ? Math.ceil(resteN / j) : 0,
+    tot, acq, objN, resteN, faitesAuj, joursRestants: Math.max(0, jFin), plan,
+    parJour: plan ? plan.parJour : jFin > 0 ? Math.ceil(resteN / j) : 0,
     parJour100: jFin > 0 ? Math.ceil(Math.max(0, tot - acq) / j) : 0,
   };
 }
@@ -6688,7 +6739,9 @@ function SeanceReperes({ O, clair = false }) {
   const p70 = parSeance(O.parJour), p100 = parSeance(O.parJour100);
   return (
     <small className={`block text-xs leading-snug ${clair ? 'text-gray-300' : 'text-gray-500'}`}>
-      {p70 ? <><b className={clair ? 'text-white' : 'text-gray-800'}>{pluriel(p70, 'exercice')} par séance</b> pour acquérir {OBJ_PCT} % des notions d'ici le {finTxt}</> : `✅ ${OBJ_PCT} % des notions déjà acquises`}
+      {O.plan
+        ? (p70 ? <><b className={clair ? 'text-white' : 'text-gray-800'}>{pluriel(p70, 'exercice')} par séance</b> pour finir votre quinzaine {O.plan.k + 1} / {O.plan.periodes.length} d'ici le {O.plan.periodes[O.plan.k].fin.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</> : `✅ Quinzaine ${O.plan.k + 1} / ${O.plan.periodes.length} à jour`)
+        : p70 ? <><b className={clair ? 'text-white' : 'text-gray-800'}>{pluriel(p70, 'exercice')} par séance</b> pour acquérir {OBJ_PCT} % des notions d'ici le {finTxt}</> : `✅ ${OBJ_PCT} % des notions déjà acquises`}
       {' · '}
       {p100 ? <><b className={clair ? 'text-white' : 'text-gray-800'}>{pluriel(p100, 'exercice')} par séance</b> pour les acquérir toutes (100 %)</> : '🎉 toutes les notions acquises'}
     </small>
@@ -6758,7 +6811,7 @@ function SeancesView({ progress }) {
         <div className="flex-1 min-w-[220px] max-w-[420px] text-sm text-gray-600">
           {!O.tot ? 'Chargement de votre progression…'
             : O.parJour ? <>{O.faitesAuj >= O.parJour ? '✅ Objectif du jour atteint : ' : '🎯 Objectif du jour : '}<b className="text-gray-900">{nfr(O.faitesAuj)} / {nfr(O.parJour)}</b> exercices</>
-            : `🎉 Objectif de ${OBJ_PCT} % des notions atteint`}
+            : O.plan ? '✅ Votre quinzaine est à jour : tous ses exercices sont faits' : `🎉 Objectif de ${OBJ_PCT} % des notions atteint`}
           {barre(pctJ)}
         </div>
       </div>
@@ -6953,7 +7006,9 @@ function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths }) {
 function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isPaid = true, isLocked = false, freeQsFrancais = 0, freeQsMaths = 0, onPaymentConfirmed }) {
   const offre7 = useContext(Offre7Context);
   const [showPaywall, setShowPaywall] = useState(false);
-  const [debut, setDebut] = useState(() => authUser?.user_metadata?.parcours_passcrpe_debut || null);
+  // Départ du parcours : la date d'inscription, ou le jour où la personne l'a recommencé
+  const [debut, setDebut] = useState(() => authUser?.user_metadata?.parcours_passcrpe_debut || (authUser?.created_at ? jourLocal(new Date(authUser.created_at)) : null));
+  useEffect(() => { setDebutPlan(debut); }, [debut]);
   const [enregistrement, setEnregistrement] = useState(false);
   const [confirmerReset, setConfirmerReset] = useState(false);
   const [replies, setReplies] = useState({}); // étapes repliées / dépliées par la personne
@@ -6968,11 +7023,15 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
     setReplies({});
   };
 
-  const nbEtapes = PARCOURS_ETAPES.length;
+  // Étapes = quinzaines du calendrier, du départ au 28 février (repli : les 4 étapes de 15 jours)
+  const plan = planQuinzaines(progress, debut);
+  const ETAPES = plan ? plan.periodes.map(pe => ({ francais: pe.groupes.filter(x => x.matiere === 'francais').map(x => x.id), maths: pe.groupes.filter(x => x.matiere === 'maths').map(x => x.thematique) })) : PARCOURS_ETAPES;
+  const nbEtapes = ETAPES.length;
   const jour = debut ? Math.max(0, Math.round((new Date(`${jourLocal()}T00:00:00`) - new Date(`${debut}T00:00:00`)) / 864e5)) : null;
-  const termine = jour !== null && jour >= nbEtapes * PARCOURS_JOURS;
-  const etapeCourante = jour === null ? 0 : Math.min(Math.floor(jour / PARCOURS_JOURS), nbEtapes - 1);
-  const jourDansEtape = jour === null ? 0 : (termine ? PARCOURS_JOURS : (jour % PARCOURS_JOURS) + 1);
+  const termine = plan ? new Date(`${jourLocal()}T00:00:00`) > plan.fin : jour !== null && jour >= nbEtapes * PARCOURS_JOURS;
+  const etapeCourante = plan ? plan.k : jour === null ? 0 : Math.min(Math.floor(jour / PARCOURS_JOURS), nbEtapes - 1);
+  const dureeEtape = (i) => (plan ? Math.round((plan.periodes[i].fin - plan.periodes[i].debut) / 864e5) + 1 : PARCOURS_JOURS);
+  const jourDansEtape = plan ? (termine ? dureeEtape(etapeCourante) : plan.jourDansQ) : jour === null ? 0 : (termine ? PARCOURS_JOURS : (jour % PARCOURS_JOURS) + 1);
 
   const g = (matiere, thematique) => progress?.groupes?.[`${matiere}|${thematique}`] || null;
   const groupesEtape = (e) => [
@@ -6980,7 +7039,7 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
     ...e.maths.map(th => ({ matiere: 'maths', id: th, label: th, thematique: th })),
   ];
   const totauxEtape = (e) => groupesEtape(e).reduce((a, x) => { const p = g(x.matiere, x.thematique); return { total: a.total + (p?.total || 0), acquises: a.acquises + (p?.acquises || 0) }; }, { total: 0, acquises: 0 });
-  const titreEtape = (e) => groupesEtape(e).map(x => x.label.split(' et ')[0].split(',')[0]).join(' · ');
+  const titreEtape = (e) => groupesEtape(e).map(x => x.label.split(' et ')[0].split(',')[0]).join(' · ') || 'Révisions et sujets blancs';
   const lancer = (x, niveauId) => (x.matiere === 'francais' ? onLancerFrancais(x.id, niveauId) : onLancerMaths(x.thematique, niveauId));
   // Classe conseillée : la première (5e → 3e) qui a encore des notions à acquérir
   const classeConseillee = (x) => {
@@ -6988,14 +7047,14 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
     return PARCOURS_CLASSES.find(([, c]) => { const pc = p?.parClasse?.[c]; return !pc || pc.acquises < pc.total; }) || PARCOURS_CLASSES[0];
   };
 
-  const cur = totauxEtape(PARCOURS_ETAPES[etapeCourante]);
+  const cur = totauxEtape(ETAPES[etapeCourante]);
   const pctEtape = cur.total ? Math.round(cur.acquises / cur.total * 100) : 0;
-  const prochain = groupesEtape(PARCOURS_ETAPES[etapeCourante]).find(x => { const p = g(x.matiere, x.thematique); return !p || p.acquises < p.total; });
+  const prochain = groupesEtape(ETAPES[etapeCourante]).find(x => { const p = g(x.matiere, x.thematique); return !p || p.acquises < p.total; });
   const jEcrits = joursAvant('2027-03-30');
   const oj = objectifJour(progress);
   const prenom = (authUser?.user_metadata?.prenom || '').trim();
   const aujourdhui = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const dateEtape = (i, fin) => ajouterJours(debut, i * PARCOURS_JOURS + (fin ? PARCOURS_JOURS - 1 : 0));
+  const dateEtape = (i, fin) => (plan ? (fin ? plan.periodes[i].fin : plan.periodes[i].debut) : ajouterJours(debut, i * PARCOURS_JOURS + (fin ? PARCOURS_JOURS - 1 : 0)));
   const etatEtape = (i) => (!debut ? 'afaire' : termine || i < etapeCourante ? 'fini' : i === etapeCourante ? 'cours' : 'afaire');
   const estReplie = (i) => (replies[i] ?? (debut ? i !== etapeCourante : i !== 0));
 
@@ -7049,13 +7108,15 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
               <div className="flex flex-wrap gap-x-[18px] gap-y-1.5 mb-2.5 text-amber-200 text-sm font-semibold">
                 <span>📆 {aujourdhui.charAt(0).toUpperCase() + aujourdhui.slice(1)}</span>
                 {oj.tot > 0 && (!oj.parJour
-                  ? <span>🎉 Objectif de {OBJ_PCT} % des notions atteint</span>
+                  ? <span>{oj.plan ? '✅ Votre quinzaine est à jour : tous ses exercices sont faits' : `🎉 Objectif de ${OBJ_PCT} % des notions atteint`}</span>
                   : oj.faitesAuj >= oj.parJour
                     ? <span>✅ Objectif du jour atteint : <b className="text-white">{nfr(oj.faitesAuj)} / {nfr(oj.parJour)} exercices</b></span>
                     : <span>🎯 Objectif du jour : <b className="text-white">{nfr(oj.faitesAuj)} / {nfr(oj.parJour)} exercices</b> · encore {nfr(oj.parJour - oj.faitesAuj)}</span>)}
               </div>
               <p className="m-0 mb-4 text-gray-300 text-[15px] leading-relaxed">
-                Votre parcours vers le CRPE, par étapes de {PARCOURS_JOURS} jours : un groupe de notions de français et un groupe de notions de maths, puis deux sujets blancs (français et maths) sur les notions vues.
+                {plan
+                  ? <>Votre parcours vers le CRPE, par quinzaines du {dateCourte(plan.debut)} au 28 février : chaque quinzaine a ses groupes de notions de français et de maths, puis deux sujets blancs (français et maths). Moins il reste de temps, plus une quinzaine contient de notions.</>
+                  : <>Votre parcours vers le CRPE, par étapes de {PARCOURS_JOURS} jours : un groupe de notions de français et un groupe de notions de maths, puis deux sujets blancs (français et maths) sur les notions vues.</>}
               </p>
               {/* Semaine offerte, dans le bandeau (comme le Quiz CRPE) */}
               {offre7?.active ? (
@@ -7071,8 +7132,8 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
               <div className="mb-4"><SeanceHero progress={progress} /></div>
               <div className="flex flex-wrap gap-2 items-center mb-[18px]">
                 {(debut
-                  ? [termine ? '🎉 Parcours terminé' : `🗓️ Étape ${etapeCourante + 1} sur ${nbEtapes} · jour ${jourDansEtape} / ${PARCOURS_JOURS}`, ...(termine ? [] : [`📝 Sujets blancs le ${dateCourte(dateEtape(etapeCourante, true))}`])]
-                  : [`🗓️ ${nbEtapes} étapes · ${nbEtapes * PARCOURS_JOURS} jours`, '📝 2 sujets blancs par étape']
+                  ? [termine ? '🎉 Parcours terminé' : `🗓️ Quinzaine ${etapeCourante + 1} sur ${nbEtapes} · jour ${jourDansEtape} / ${dureeEtape(etapeCourante)}`, ...(termine ? [] : [`📝 Sujets blancs le ${dateCourte(dateEtape(etapeCourante, true))}`])]
+                  : [`🗓️ ${nbEtapes} quinzaines`, '📝 2 sujets blancs par quinzaine']
                 ).map(t => <span key={t} className="bg-white/10 border border-white/20 rounded-full px-3 py-[5px] text-[13px] font-semibold">{t}</span>)}
               </div>
               {!debut ? (
@@ -7120,7 +7181,7 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
           )}
 
           {/* ── Une section par étape (comme le Quiz CRPE) ── */}
-          {PARCOURS_ETAPES.map((e, i) => {
+          {ETAPES.map((e, i) => {
             const etat = etatEtape(i), replie = estReplie(i), t = totauxEtape(e);
             let n = 0;
             return (
@@ -7141,7 +7202,7 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
                     {debut ? `Du ${dateCourte(dateEtape(i))} au ${dateCourte(dateEtape(i, true))}` : `${PARCOURS_JOURS} jours`}
                   </em>
                   <p className="m-0 w-full text-gray-500 text-sm">
-                    {etat === 'cours' ? `En cours · jour ${jourDansEtape} sur ${PARCOURS_JOURS} · ` : etat === 'fini' ? 'Terminée · ' : ''}{t.acquises} / {t.total} notions acquises. {PARCOURS_JOURS} jours de pratique, puis deux sujets blancs.
+                    {etat === 'cours' ? `En cours · jour ${jourDansEtape} sur ${dureeEtape(i)} · ` : etat === 'fini' ? 'Terminée · ' : ''}{t.acquises} / {t.total} notions acquises. {dureeEtape(i)} jours de pratique{etat === 'cours' && oj.parJour ? `, soit ${pluriel(oj.parJour, 'exercice')} par jour` : ''}, puis deux sujets blancs.
                   </p>
                 </div>
 
@@ -7218,18 +7279,18 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
         {/* ── Plan du parcours, à droite sur ordinateur (comme le Quiz CRPE) ── */}
         <aside className="hidden min-[1100px]:block sticky top-4">
           <div className="bg-white border border-gray-200 rounded-[20px] px-[18px] py-5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_8px_24px_rgba(16,24,40,.05)]">
-            <h3 className="m-0 mb-1 text-lg font-bold text-gray-900">🧭 Mon parcours en {nbEtapes} étapes</h3>
-            <p className="m-0 mb-4 text-[13px] text-gray-500 leading-relaxed">{PARCOURS_JOURS} jours par étape : un groupe de notions de français, un de maths, puis deux sujets blancs.</p>
+            <h3 className="m-0 mb-1 text-lg font-bold text-gray-900">🧭 Mon parcours en {nbEtapes} quinzaine{nbEtapes > 1 ? 's' : ''}</h3>
+            <p className="m-0 mb-4 text-[13px] text-gray-500 leading-relaxed">{plan ? `Du ${dateCourte(plan.debut)} au 28 février : chaque quinzaine a ses groupes de notions de français et de maths, puis deux sujets blancs.` : `${PARCOURS_JOURS} jours par étape : un groupe de notions de français, un de maths, puis deux sujets blancs.`}</p>
             <div className="relative pl-11">
               <span className="absolute left-[17px] top-[18px] bottom-[18px] w-[3px] rounded bg-gray-200" />
-              {PARCOURS_ETAPES.map((e, i) => {
+              {ETAPES.map((e, i) => {
                 const etat = etatEtape(i), t = totauxEtape(e), pct = t.total ? Math.round(t.acquises / t.total * 100) : 0;
                 return (
                   <div key={i} className="relative pb-5 last:pb-0">
                     <span className={`absolute -left-11 top-0 w-9 h-9 rounded-full grid place-items-center text-[15px] font-black z-[1] ${etat === 'fini' ? 'bg-emerald-500 text-white' : etat === 'cours' ? 'bg-indigo-50 text-indigo-700 border-[3px] border-indigo-500 shadow-[0_0_0_5px_rgba(99,102,241,.14)]' : 'bg-white text-gray-500 border-2 border-gray-300'}`}>
                       {etat === 'fini' ? '✓' : i + 1}
                     </span>
-                    <span className="block text-xs font-extrabold text-rose-600">Étape {i + 1}{etat === 'cours' ? ' · en cours' : ''}</span>
+                    <span className="block text-xs font-extrabold text-rose-600">Quinzaine {i + 1}{etat === 'cours' ? ' · en cours' : ''}</span>
                     <h4 className="mt-0.5 mb-0.5 text-[15px] font-bold text-gray-900 leading-snug">{titreEtape(e)}</h4>
                     <span className={`inline-block mt-1 mb-2 text-[12px] font-bold px-2 py-[3px] rounded-full border ${etat === 'cours' ? 'text-indigo-700 bg-indigo-50 border-indigo-200' : 'text-gray-500 bg-gray-50 border-gray-200'}`}>
                       {debut ? `${dateCourte(dateEtape(i))} → ${dateCourte(dateEtape(i, true))}` : `${PARCOURS_JOURS} jours`}
@@ -7613,7 +7674,7 @@ function TopBar({ progress }) {
           </button>
         )}
         {oj.parJour > 0 && (
-          <span className={pill} title={`Objectif du jour pour acquérir ${OBJ_PCT} % des notions d'ici le 28 février : exercices faits aujourd'hui (1re tentative)`}>
+          <span className={pill} title={`Objectif du jour pour finir votre quinzaine (calendrier jusqu'au 28 février) : exercices faits aujourd'hui (1re tentative)`}>
             🎯 {nfr(oj.faitesAuj)} / {nfr(oj.parJour)} exos
           </span>
         )}
@@ -8146,6 +8207,8 @@ function AppContent({ authUser }) {
     if (x.matiere === 'francais') { setShowMathBanqueView(false); setMathPreset(null); lancerFrancaisParcours(x.id, niveauId); }
     else { setShowBanqueView(false); setAutoResumeBanque(false); lancerMathsParcours(x.thematique, niveauId); }
   };
+  // Départ du calendrier par quinzaines : la date d'inscription, ou le jour où le parcours a été recommencé
+  setDebutPlan(authUser?.user_metadata?.parcours_passcrpe_debut || (authUser?.created_at ? jourLocal(new Date(authUser.created_at)) : null));
   const seanceCtx = useSeance(authUser?.id || storage.get('crpe_user_id'), tuteurProgress, lancerGroupe);
   const fermerMaths = () => { setShowMathBanqueView(false); setMathPreset(null); const uid = authUser?.id || storage.get('crpe_user_id'); if (uid) refreshFreeQsCount(uid); };
   const fermerFrancais = () => {
