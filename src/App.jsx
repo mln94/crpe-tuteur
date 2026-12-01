@@ -4145,46 +4145,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
     setStreamingText('');
     setPhase('correction');
 
-    const prompt = `Tu es un correcteur expert en mathématiques pour le CRPE (cycle 4).
-
-Thématique : ${ex.thematique}
-Sous-catégorie : ${ex.sous_categorie}
-Objectif : ${ex.objectif_apprentissage}
-Niveau : ${ex.classe} — ${niveauExo(ex)}
-
-Énoncé :
-${ex.enonce || ''}
-
-Question :
-${ex.question}
-
-Réponse attendue (ne pas divulguer directement, sert uniquement à évaluer) :
-${ex.reponse_ideale}
-
-Réponse du candidat (tentative ${tentative}) :
-${content}
-
----
-
-Fournis une correction structurée et bienveillante, sans astérisques ni tirets en début de ligne :
-
-Sur le fond : [2-3 phrases : résultat correct ou non, démarche, erreurs de raisonnement ou de calcul]
-
-Sur la forme : [1-2 phrases : rédaction de la démarche, notation, vocabulaire mathématique]
-
-Note calcul : X/10
-Note méthode : X/10
-Note CRPE : X/10
-Note globale : X/10
-
-${tentative < MAX_TENTATIVES
-  ? `Tentative ${tentative} sur ${MAX_TENTATIVES}${tentative === 1 ? ` : vous pouvez réécrire votre réponse jusqu'à ${MAX_TENTATIVES} fois pour la parfaire.` : '.'}
-
-**[N]** **[R]** **[S]** **[D]** **[O]**`
-  : `Vous avez utilisé vos ${MAX_TENTATIVES} tentatives.
-
-**[R]** **[S]** **[D]** **[O]**`
-}`;
+    const prompt = buildMathCorrectionPrompt(ex, content, tentative);
 
     try {
       await streamClaude(
@@ -8508,6 +8469,51 @@ function AdminLogin() {
   );
 }
 
+function buildMathCorrectionPrompt(ex, content, tentative) {
+  return `Tu es un correcteur expert en mathématiques pour le CRPE (cycle 4).
+
+Thématique : ${ex.thematique}
+Sous-catégorie : ${ex.sous_categorie}
+Objectif : ${ex.objectif_apprentissage}
+Niveau : ${ex.classe} — ${niveauExo(ex)}
+
+Énoncé :
+${ex.enonce || ''}
+
+Question :
+${ex.question}
+
+Réponse attendue (ne pas divulguer directement, sert uniquement à évaluer) :
+${ex.reponse_ideale}
+
+Réponse du candidat (tentative ${tentative}) :
+${content}
+
+---
+
+Fournis une correction structurée et bienveillante, sans astérisques ni tirets en début de ligne :
+
+Sur le fond : [2-3 phrases : résultat correct ou non, démarche, erreurs de raisonnement ou de calcul]
+
+Sur la forme : [1-2 phrases : rédaction de la démarche, notation, vocabulaire mathématique]
+
+Note calcul : X/10
+Note méthode : X/10
+Note CRPE : X/10
+Note globale : X/10
+
+${tentative < MAX_TENTATIVES
+  ? `Tentative ${tentative} sur ${MAX_TENTATIVES}${tentative === 1 ? ` : vous pouvez réécrire votre réponse jusqu'à ${MAX_TENTATIVES} fois pour la parfaire.` : '.'}
+
+**[N]** **[R]** **[S]** **[D]** **[O]**`
+  : `Vous avez utilisé vos ${MAX_TENTATIVES} tentatives.
+
+**[R]** **[S]** **[D]** **[O]**`
+}`;
+}
+const MATH_CORRECTEUR_SYSTEM = 'Tu es un correcteur expert en mathématiques cycle 4 pour le CRPE. Sois précis, bienveillant et rigoureux.';
+const FR_CORRECTEUR_SYSTEM = 'Tu es un correcteur expert pour le CRPE. Réponds en français, de manière concise et structurée.';
+
 function AdminQuestionBrowser({ onLogout }) {
   const [tous, setTous]                 = useState([]);
   const [loadingList, setLoadingList]   = useState(false);
@@ -8519,6 +8525,32 @@ function AdminQuestionBrowser({ onLogout }) {
   const [selected, setSelected]         = useState(null);
   const [showIdeale, setShowIdeale]     = useState(true);
   const [demoInsert, setDemoInsert]     = useState('');
+  const [essais, setEssais]             = useState([]);
+  const [saisie, setSaisie]             = useState('');
+  const [correction, setCorrection]     = useState('');
+  const [enCorrection, setEnCorrection] = useState(false);
+
+  useEffect(() => { setEssais([]); setSaisie(''); setCorrection(''); }, [selected]);
+
+  const tester = async () => {
+    const rep = saisie.trim();
+    if (!rep || !selected || enCorrection) return;
+    const tentative = essais.length + 1;
+    const estMaths = selected._m === 'maths';
+    setEnCorrection(true); setCorrection(''); setSaisie('');
+    try {
+      await streamClaude(
+        [{ role: 'user', content: estMaths ? buildMathCorrectionPrompt(selected, rep, tentative) : buildCorrectionPrompt(selected, rep, tentative) }],
+        estMaths ? MATH_CORRECTEUR_SYSTEM : FR_CORRECTEUR_SYSTEM,
+        (chunk) => setCorrection(chunk),
+        (final) => { setEssais(e => [...e, { reponse: rep, correction: final }]); setCorrection(''); setEnCorrection(false); },
+        { source: 'admin_test', matiere: selected._m, exercice_id: selected.id },
+      );
+    } catch (err) {
+      setEssais(e => [...e, { reponse: rep, correction: `Erreur de correction : ${err.message}` }]);
+      setCorrection(''); setEnCorrection(false);
+    }
+  };
 
   const ordreThemes = useMemo(() => [
     ...MATH_THEMATIQUES.map(t => 'maths|' + t.label),
@@ -8704,7 +8736,38 @@ function AdminQuestionBrowser({ onLogout }) {
                 )}
               </div>
             ))
-          ) : (
+          ) : null}
+          {selected && (
+            <div className="mt-6 border-t border-gray-200 pt-4">
+              <p className="text-sm font-semibold text-gray-700 mb-2">🧪 Tester la question</p>
+              {essais.map((e, i) => (
+                <div key={i}>
+                  <ChatBubble msg={{ role: 'user', content: e.reponse }} />
+                  <ChatBubble msg={{ role: 'assistant', content: e.correction }} />
+                </div>
+              ))}
+              {enCorrection && <ChatBubble msg={{ role: 'assistant', content: correction || '…' }} />}
+              <textarea
+                value={saisie}
+                onChange={e => setSaisie(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) tester(); }}
+                rows={5}
+                placeholder="Écrivez une réponse comme un candidat (⌘ + Entrée pour envoyer)"
+                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white"
+              />
+              <div className="flex items-center justify-between mt-2">
+                <span className="text-xs text-gray-400">Tentative {essais.length + 1} · rien n'est enregistré dans la progression</span>
+                <button
+                  onClick={tester}
+                  disabled={!saisie.trim() || enCorrection}
+                  className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 disabled:opacity-40"
+                >
+                  {enCorrection ? 'Correction…' : 'Corriger ma réponse'}
+                </button>
+              </div>
+            </div>
+          )}
+          {!selected && (
             <div className="text-center text-gray-400 text-sm mt-16">
               Choisissez une question dans la liste (filtres en haut à gauche).
             </div>
