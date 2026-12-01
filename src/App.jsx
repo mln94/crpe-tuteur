@@ -6737,15 +6737,15 @@ function SeancesView({ progress }) {
   const pctJ = O.parJour ? Math.min(100, Math.round(O.faitesAuj / O.parJour * 100)) : 100;
   const finTxt = new Date(`${FIN_ETAPE1}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
   // Même format que l'onglet Séances du Quiz CRPE (quiz-card, sc-jour, sc-nouvelle…), aux couleurs de PassCRPE
-  const carte = 'bg-white border-[1.5px] border-gray-200 rounded-[20px] px-4 py-5 sm:p-7 mb-4 shadow-[0_8px_30px_rgba(0,0,0,.04)]';
+  const carte = 'bg-white border border-gray-200 rounded-[20px] px-4 py-5 sm:p-7 leading-normal shadow-[0_8px_30px_rgba(0,0,0,.04)]';
   const btn = 'inline-flex items-center justify-center px-[22px] py-3 rounded-[10px] text-[15px] font-extrabold transition-colors';
   const btnPlein = `${btn} bg-indigo-600 text-white hover:bg-indigo-700`;
   const btnGhost = `${btn} bg-white text-gray-700 border-[1.5px] border-gray-200 hover:bg-gray-50`;
   const barre = (pct, anim) => <div className="h-1 rounded bg-gray-100 overflow-hidden mt-2 mb-1.5"><i className={`block h-full bg-indigo-600 ${anim ? 'transition-[width] duration-1000 ease-linear' : ''}`} style={{ width: `${pct}%` }} /></div>;
   return (
-    <div className="flex-1 overflow-y-auto pb-24 text-gray-700">
-     <div className="max-w-[780px] px-4 sm:px-5 pt-8">
-      <h1 className="text-[26px] sm:text-[34px] font-black text-gray-900 tracking-[-.5px] mb-1.5">Séances</h1>
+    <div className="flex-1 overflow-y-auto pb-24 text-gray-700" style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
+     <div className="max-w-[820px] px-4 pt-6 min-[1100px]:px-0 min-[1100px]:pt-3">
+      <h1 className="text-[26px] sm:text-[34px] leading-[1.15] font-black text-gray-900 tracking-[-.5px] mb-1.5">Séances</h1>
       <p className="text-[15px] leading-[1.6] mb-[18px]">
         Une séance dure {SEANCE_MIN} minutes : des exercices d'un groupe de notions du parcours, en alternant français et maths, corrigés et notés par l'IA, avec jusqu'à {MAX_TENTATIVES} tentatives pour parfaire votre réponse. Objectif : {SEANCE_PAR_JOUR} séances par jour.
       </p>
