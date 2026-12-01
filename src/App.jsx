@@ -4445,7 +4445,8 @@ ${tentative < MAX_TENTATIVES
         <QuickReplies options={options} onSelect={send} />
       )}
 
-      {/* Input */}
+      {/* Input : caché tant que la série n'est pas lancée (le texte d'introduction s'affiche en entier) */}
+      {awaitingStart ? <div className="flex-shrink-0" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }} /> : (
       <div className="px-4 pt-3 min-[1100px]:px-0 flex-shrink-0" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }}>
         {!inputDisabled && ex?.id === 11 && (
           <NumberLineAnswer onInsert={(text) => setInput(prev => (prev ? `${prev}\n\n${text}` : text))} />
@@ -4483,6 +4484,7 @@ ${tentative < MAX_TENTATIVES
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -5358,6 +5360,8 @@ ${tentative < MAX_TENTATIVES
         <QuickReplies options={options} onSelect={send} />
       )}
 
+      {/* Input : caché tant que la série n'est pas lancée (le texte d'introduction s'affiche en entier) */}
+      {awaitingStart ? <div className="flex-shrink-0" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }} /> : (
       <div className="px-4 pt-3 min-[1100px]:px-0 flex-shrink-0" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }}>
         <div className="flex gap-2 items-end">
           <textarea
@@ -5379,6 +5383,7 @@ ${tentative < MAX_TENTATIVES
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }
