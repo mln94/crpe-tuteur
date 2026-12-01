@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, createContext, useContext } from 'react';
+import { useState, useEffect, useRef, createContext, useContext, useMemo } from 'react';
 import {
   GraduationCap, Calculator, BookMarked, Home, MessageCircle,
   BookOpen, Send, Loader2, RotateCcw, ChevronRight, ChevronDown,
@@ -8509,43 +8509,61 @@ function AdminLogin() {
 }
 
 function AdminQuestionBrowser({ onLogout }) {
-  const [matiere, setMatiere]           = useState('maths');
-  const [thematique, setThematique]     = useState(MATH_THEMATIQUES[0].label);
-  const [exercises, setExercises]       = useState([]);
+  const [tous, setTous]                 = useState([]);
   const [loadingList, setLoadingList]   = useState(false);
+  const [fMatiere, setFMatiere]         = useState('');
+  const [fTheme, setFTheme]             = useState('');
+  const [fSousCat, setFSousCat]         = useState('');
+  const [fNiveau, setFNiveau]           = useState('');
+  const [fTexte, setFTexte]             = useState('');
   const [selected, setSelected]         = useState(null);
   const [showIdeale, setShowIdeale]     = useState(true);
   const [demoInsert, setDemoInsert]     = useState('');
 
-  const thematiqueOptions = matiere === 'maths'
-    ? MATH_THEMATIQUES.map(t => t.label)
-    : FRANCAIS_TOPICS.map(t => TOPIC_TO_THEMATIQUE[t.id]);
+  const ordreThemes = useMemo(() => [
+    ...MATH_THEMATIQUES.map(t => 'maths|' + t.label),
+    ...FRANCAIS_TOPICS.map(t => 'francais|' + TOPIC_TO_THEMATIQUE[t.id]),
+  ], []);
 
   useEffect(() => {
-    setThematique(matiere === 'maths' ? MATH_THEMATIQUES[0].label : TOPIC_TO_THEMATIQUE[FRANCAIS_TOPICS[0].id]);
-    setSelected(null);
-    setDemoInsert('');
-  }, [matiere]);
-
-  useEffect(() => {
-    if (!thematique || !SUPABASE_URL || !SUPABASE_KEY) return;
+    if (!SUPABASE_URL || !SUPABASE_KEY) return;
     setLoadingList(true);
-    setSelected(null);
-    setDemoInsert('');
-    const table = matiere === 'maths' ? 'exercices_maths' : 'exercices_francais_v';
-    const orderCol = matiere === 'maths' ? 'classe' : 'niveau';
-    const params = new URLSearchParams({
-      thematique: `eq.${thematique}`,
-      select: '*',
-      order: `${orderCol}.asc,id.asc`,
-    });
-    fetch(`${SUPABASE_URL}/rest/v1/${table}?${params}`, {
+    const charger = (table, m) => fetch(`${SUPABASE_URL}/rest/v1/${table}?select=*&order=id.asc&limit=5000`, {
       headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
-    })
-      .then(r => r.json())
-      .then(data => { setExercises(Array.isArray(data) ? data : []); setLoadingList(false); })
+    }).then(r => r.json()).then(d => (Array.isArray(d) ? d : []).map(x => ({ ...x, _m: m })));
+    Promise.all([charger('exercices_maths', 'maths'), charger('exercices_francais_v', 'francais')])
+      .then(([ma, fr]) => {
+        const rang = (x) => { const i = ordreThemes.indexOf(x._m + '|' + x.thematique); return i < 0 ? 999 : i; };
+        const classe = (x) => String((x._m === 'maths' ? x.classe : x.niveau) || '');
+        const tout = [...ma, ...fr].sort((x, y) => rang(x) - rang(y)
+          || classe(x).localeCompare(classe(y), 'fr', { numeric: true })
+          || String(x.sous_categorie || '').localeCompare(String(y.sous_categorie || ''), 'fr')
+          || niveauExo(x).localeCompare(niveauExo(y))
+          || x.id - y.id);
+        setTous(tout); setLoadingList(false);
+      })
       .catch(() => setLoadingList(false));
-  }, [matiere, thematique]);
+  }, [ordreThemes]);
+
+  const themesDispo = useMemo(() => {
+    const vus = new Set(tous.filter(x => !fMatiere || x._m === fMatiere).map(x => x._m + '|' + x.thematique));
+    return [...vus].sort((a, b) => (ordreThemes.indexOf(a) + 1 || 999) - (ordreThemes.indexOf(b) + 1 || 999));
+  }, [tous, fMatiere, ordreThemes]);
+  const sousCatsDispo = useMemo(() => fTheme
+    ? [...new Set(tous.filter(x => x._m + '|' + x.thematique === fTheme).map(x => x.sous_categorie).filter(Boolean))]
+    : [], [tous, fTheme]);
+
+  const exercises = useMemo(() => {
+    const q = fTexte.trim().toLowerCase();
+    return tous.filter(x => (!fMatiere || x._m === fMatiere)
+      && (!fTheme || x._m + '|' + x.thematique === fTheme)
+      && (!fSousCat || x.sous_categorie === fSousCat)
+      && (!fNiveau || niveauExo(x) === fNiveau)
+      && (!q || String(x.id) === q || [x.question, x.texte_support, x.enonce, x.reponse_ideale].some(t => String(t || '').toLowerCase().includes(q))));
+  }, [tous, fMatiere, fTheme, fSousCat, fNiveau, fTexte]);
+
+  const matiere = selected?._m || 'maths';
+  const selectCls = 'w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white';
 
   const previewMessages = (() => {
     if (!selected) return [];
@@ -8574,25 +8592,41 @@ function AdminQuestionBrowser({ onLogout }) {
           <button onClick={onLogout} className="text-xs text-gray-400 hover:text-gray-600">Déconnexion</button>
         </div>
 
-        <div className="p-4 border-b border-gray-100 space-y-3">
+        <div className="p-4 border-b border-gray-100 space-y-2">
           <div className="flex gap-1 bg-gray-100 rounded-xl p-1">
-            {['maths', 'francais'].map(m => (
+            {[['', 'Tout'], ['maths', 'Mathématiques'], ['francais', 'Français']].map(([m, l]) => (
               <button
-                key={m}
-                onClick={() => setMatiere(m)}
-                className={`flex-1 py-1.5 rounded-lg text-sm font-semibold transition-all ${matiere === m ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                key={m || 'tout'}
+                onClick={() => { setFMatiere(m); setFTheme(''); setFSousCat(''); }}
+                className={`flex-1 py-1.5 rounded-lg text-sm font-semibold transition-all ${fMatiere === m ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
               >
-                {m === 'maths' ? 'Mathématiques' : 'Français'}
+                {l}
               </button>
             ))}
           </div>
-          <select
-            value={thematique}
-            onChange={e => setThematique(e.target.value)}
-            className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm"
-          >
-            {thematiqueOptions.map(t => <option key={t} value={t}>{t}</option>)}
+          <select value={fTheme} onChange={e => { setFTheme(e.target.value); setFSousCat(''); }} className={selectCls}>
+            <option value="">Tous les thèmes</option>
+            {themesDispo.map(t => <option key={t} value={t}>{fMatiere ? t.split('|')[1] : (t.startsWith('maths|') ? 'Maths · ' : 'Français · ') + t.split('|')[1]}</option>)}
           </select>
+          {fTheme && sousCatsDispo.length > 0 && (
+            <select value={fSousCat} onChange={e => setFSousCat(e.target.value)} className={selectCls}>
+              <option value="">Toutes les sous-catégories</option>
+              {sousCatsDispo.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          )}
+          <div className="flex gap-1 bg-gray-100 rounded-xl p-1">
+            {[['', 'Tous niveaux'], ['Facile', 'Facile'], ['Intermédiaire', 'Intermédiaire']].map(([n, l]) => (
+              <button
+                key={n || 'tous'}
+                onClick={() => setFNiveau(n)}
+                className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all ${fNiveau === n ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+          <input value={fTexte} onChange={e => setFTexte(e.target.value)} placeholder="Rechercher (mot ou n° d'exercice)" className={selectCls} />
+          <p className="text-xs text-gray-400">{loadingList ? 'Chargement…' : `${exercises.length} question${exercises.length > 1 ? 's' : ''} sur ${tous.length}`}</p>
         </div>
 
         <div>
@@ -8600,7 +8634,7 @@ function AdminQuestionBrowser({ onLogout }) {
             <div className="p-6 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-indigo-400" /></div>
           )}
           {!loadingList && exercises.length === 0 && (
-            <p className="p-4 text-sm text-gray-400">Aucune question pour ce thème.</p>
+            <p className="p-4 text-sm text-gray-400">Aucune question ne correspond aux filtres.</p>
           )}
           {!loadingList && exercises.map(ex => (
             <button
@@ -8611,12 +8645,15 @@ function AdminQuestionBrowser({ onLogout }) {
               <div className="flex items-center gap-1.5 text-[11px] text-gray-400 mb-0.5">
                 <span className="font-semibold text-indigo-500">#{ex.id}</span>
                 <span>·</span>
-                <span>{matiere === 'maths' ? ex.classe : ex.niveau}</span>
+                <span>{ex._m === 'maths' ? 'Maths' : 'Français'}</span>
+                <span>·</span>
+                <span>{ex._m === 'maths' ? ex.classe : ex.niveau}</span>
+                <span className={`ml-1 px-1.5 rounded-full font-semibold ${niveauExo(ex) === 'Intermédiaire' ? 'bg-violet-100 text-violet-700' : 'bg-gray-100 text-gray-500'}`}>{niveauExo(ex)}</span>
                 {(ex.figure_path || ex.figure_svg) && (ex.figure_masquee
                   ? <span title="Illustration masquée aux candidats" className="opacity-40 line-through">🖼️</span>
                   : <span title="Illustration">🖼️</span>)}
               </div>
-              <p className="text-xs text-gray-500 mb-1">{ex.sous_categorie}</p>
+              <p className="text-xs text-gray-500 mb-1">{ex.thematique}{ex.sous_categorie ? ' › ' + ex.sous_categorie : ''}</p>
               <p className="text-sm text-gray-800 line-clamp-2">{ex.question}</p>
             </button>
           ))}
@@ -8675,7 +8712,7 @@ function AdminQuestionBrowser({ onLogout }) {
             ))
           ) : (
             <div className="text-center text-gray-400 text-sm mt-16">
-              Choisissez une matière, un thème, puis une question.
+              Choisissez une question dans la liste (filtres en haut à gauche).
             </div>
           )}
         </div>
