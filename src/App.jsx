@@ -4258,8 +4258,8 @@ ${tentative < MAX_TENTATIVES
           <ChevronLeft className="w-4 h-4" />Retour
         </button>
         <div className="mb-6">
-          <div className="w-12 h-12 rounded-xl bg-emerald-100 flex items-center justify-center mb-3">
-            <Calculator className="w-6 h-6 text-emerald-600" />
+          <div className="w-12 h-12 rounded-xl bg-indigo-100 flex items-center justify-center mb-3">
+            <Calculator className="w-6 h-6 text-indigo-600" />
           </div>
           <h1 className="text-2xl font-bold text-gray-900">Maths — Banque d'exercices</h1>
           <p className="text-gray-500 text-sm mt-1">Choisissez une thématique à travailler</p>
@@ -4300,7 +4300,7 @@ ${tentative < MAX_TENTATIVES
   if (loadingEx) {
     return (
       <div className="flex-1 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-emerald-500 animate-spin" />
+        <Loader2 className="w-8 h-8 text-indigo-500 animate-spin" />
       </div>
     );
   }
@@ -4309,10 +4309,10 @@ ${tentative < MAX_TENTATIVES
   if (exercises.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center px-4 gap-4 text-center">
-        <GraduationCap className="w-12 h-12 text-emerald-400" />
+        <GraduationCap className="w-12 h-12 text-indigo-400" />
         <h2 className="text-xl font-bold text-gray-800">Aucun exercice disponible</h2>
         <p className="text-gray-500 text-sm">Les exercices pour cette thématique arrivent bientôt.</p>
-        <button onClick={onBack} className="px-5 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 transition-all">
+        <button onClick={onBack} className="px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 transition-all">
           Retour au menu
         </button>
       </div>
@@ -4330,7 +4330,7 @@ ${tentative < MAX_TENTATIVES
         <div className="fixed top-0 right-0 bottom-0 w-96 z-50 flex flex-col shadow-2xl">
           {synthese.open && (
             <div className={`flex flex-col bg-white border-l border-gray-200 transition-all ${synthese.minimized ? 'flex-shrink-0' : 'flex-1 min-h-0'}`}>
-              <div className="flex items-center justify-between px-4 py-3 bg-emerald-600 flex-shrink-0">
+              <div className="flex items-center justify-between px-4 py-3 bg-indigo-600 flex-shrink-0">
                 <div className="flex items-center gap-2">
                   <BookOpen className="w-4 h-4 text-white" />
                   <span className="text-sm font-semibold text-white">Synthèse du cours</span>
@@ -4379,7 +4379,7 @@ ${tentative < MAX_TENTATIVES
 
       {/* Chat area */}
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-2 min-[1100px]:px-0 min-[1100px]:pt-0">
-        <SerieEntete matiere="maths" thematique={selectedThematique} classe={NIVEAU_TO_CLASSE[selectedClasseId]} progress={progress} couleur="emerald"
+        <SerieEntete matiere="maths" thematique={selectedThematique} classe={NIVEAU_TO_CLASSE[selectedClasseId]} progress={progress}
           difficulte={difficulte} onDifficulte={(d) => demarrerSerie(selectedThematique, selectedClasseId, d)} nbFacile={nbParNiveau.Facile} nbInter={nbParNiveau['Intermédiaire']} repondues={reponduesSerie} />
         <div className="bg-white border border-gray-200 rounded-[18px] px-4 py-4 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]">
         {awaitingStart ? (
@@ -4442,7 +4442,7 @@ ${tentative < MAX_TENTATIVES
       )}
 
       {!awaitingStart && !loading && !trialJustEnded && options.length > 0 && (
-        <QuickReplies options={options} onSelect={send} color="emerald" />
+        <QuickReplies options={options} onSelect={send} />
       )}
 
       {/* Input */}
@@ -4472,12 +4472,12 @@ ${tentative < MAX_TENTATIVES
             placeholder={inputDisabled ? '' : 'Votre réponse…'}
             disabled={inputDisabled}
             rows={4}
-            className="flex-1 resize-none bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-transparent disabled:opacity-50 transition-all"
+            className="flex-1 resize-none bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent disabled:opacity-50 transition-all"
           />
           <button
             onClick={() => send(input)}
             disabled={!input.trim() || inputDisabled}
-            className="w-10 h-10 bg-emerald-600 text-white rounded-xl flex items-center justify-center hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex-shrink-0"
+            className="w-10 h-10 bg-indigo-600 text-white rounded-xl flex items-center justify-center hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex-shrink-0"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           </button>
