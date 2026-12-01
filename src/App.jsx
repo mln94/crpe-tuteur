@@ -6737,7 +6737,7 @@ function SeancesView({ progress }) {
   const pctJ = O.parJour ? Math.min(100, Math.round(O.faitesAuj / O.parJour * 100)) : 100;
   const finTxt = new Date(`${FIN_ETAPE1}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
   // Même format que l'onglet Séances du Quiz CRPE (quiz-card, sc-jour, sc-nouvelle…), aux couleurs de PassCRPE
-  const carte = 'bg-white border border-gray-200 rounded-[20px] px-4 py-5 sm:p-7 leading-[normal] [&_*]:leading-[normal] shadow-[0_8px_30px_rgba(0,0,0,.04)]';
+  const carte = 'bg-white border border-gray-200 rounded-[20px] px-4 py-5 sm:p-7 mb-4 leading-[normal] [&_*]:leading-[normal] shadow-[0_8px_30px_rgba(0,0,0,.04)]';
   const btn = 'inline-flex items-center justify-center px-[22px] py-3 rounded-[10px] text-[15px] font-extrabold transition-colors';
   const btnPlein = `${btn} bg-indigo-600 text-white hover:bg-indigo-700`;
   const btnGhost = `${btn} bg-white text-gray-700 border-[1.5px] border-gray-200 hover:bg-gray-50`;
