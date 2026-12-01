@@ -6735,66 +6735,76 @@ function SeancesView({ progress }) {
   const O = objectifJour(progress), S = sc?.seance, faites = sc?.faitesJour() || [];
   const pctJ = O.parJour ? Math.min(100, Math.round(O.faitesAuj / O.parJour * 100)) : 100;
   const finTxt = new Date(`${FIN_ETAPE1}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-  const carte = 'bg-white border border-gray-200 rounded-[18px] px-5 py-[18px] mb-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]';
+  // Même format que l'onglet Séances du Quiz CRPE (quiz-card, sc-jour, sc-nouvelle…), aux couleurs de PassCRPE
+  const carte = 'bg-white border-[1.5px] border-gray-200 rounded-[20px] px-4 py-5 sm:p-7 mb-4 shadow-[0_8px_30px_rgba(0,0,0,.04)]';
+  const btn = 'inline-flex items-center justify-center px-[22px] py-3 rounded-[10px] text-[15px] font-extrabold transition-colors';
+  const btnPlein = `${btn} bg-indigo-600 text-white hover:bg-indigo-700`;
+  const btnGhost = `${btn} bg-white text-gray-700 border-[1.5px] border-gray-200 hover:bg-gray-50`;
+  const barre = (pct, anim) => <div className="h-1 rounded bg-gray-100 overflow-hidden mt-2 mb-1.5"><i className={`block h-full bg-indigo-600 ${anim ? 'transition-[width] duration-1000 ease-linear' : ''}`} style={{ width: `${pct}%` }} /></div>;
   return (
-    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
-      <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Séances</h1>
-      <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">
-        Une séance dure {SEANCE_MIN} minutes chronométrées : des exercices d'un groupe de notions du parcours, en alternant français et maths, corrigés et notés par l'IA, avec jusqu'à {MAX_TENTATIVES} tentatives pour parfaire votre réponse. Objectif : {SEANCE_PAR_JOUR} séances par jour.
+    <div className="flex-1 overflow-y-auto pb-24 text-gray-700">
+     <div className="max-w-[780px] px-4 sm:px-5 pt-8">
+      <h1 className="text-[26px] sm:text-[34px] font-black text-gray-900 tracking-[-.5px] mb-1.5">Séances</h1>
+      <p className="text-[15px] leading-[1.6] mb-[18px]">
+        Une séance dure {SEANCE_MIN} minutes : des exercices d'un groupe de notions du parcours, en alternant français et maths, corrigés et notés par l'IA, avec jusqu'à {MAX_TENTATIVES} tentatives pour parfaire votre réponse. Objectif : {SEANCE_PAR_JOUR} séances par jour.
       </p>
 
-      <div className={`${carte} grid min-[700px]:grid-cols-2 gap-4`}>
-        <div>
-          <span className="text-xs font-extrabold text-rose-600">Aujourd'hui</span>
-          <p className="text-gray-700 mt-1"><b className="text-2xl text-gray-900">{Math.min(faites.length, SEANCE_PAR_JOUR)} / {SEANCE_PAR_JOUR}</b> séances terminées{faites.length > SEANCE_PAR_JOUR ? ` (+ ${faites.length - SEANCE_PAR_JOUR} bonus)` : ''}</p>
+      <div className={`${carte} flex flex-wrap gap-x-7 gap-y-3 items-center justify-between`}>
+        <div className="text-[15px]">
+          <span className="block text-xs font-extrabold uppercase tracking-[.04em] text-gray-500">Aujourd'hui</span>
+          <b className="text-[22px] text-gray-900">{Math.min(faites.length, SEANCE_PAR_JOUR)} / {SEANCE_PAR_JOUR}</b> séances terminées{faites.length > SEANCE_PAR_JOUR ? ` (+ ${faites.length - SEANCE_PAR_JOUR} bonus)` : ''}
         </div>
-        <div>
-          <p className="text-sm text-gray-700">
-            {!O.tot ? 'Chargement de votre progression…'
-              : O.parJour ? <>{O.faitesAuj >= O.parJour ? '✅ Objectif du jour atteint : ' : '🎯 Objectif du jour : '}<b>{nfr(O.faitesAuj)} / {nfr(O.parJour)}</b> exercices</>
-              : `🎉 Objectif de ${OBJ_PCT} % des notions atteint`}
-          </p>
-          <div className="h-2 rounded-full bg-gray-100 overflow-hidden mt-2"><i className="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${pctJ}%` }} /></div>
+        <div className="flex-1 min-w-[220px] max-w-[420px] text-sm text-gray-600">
+          {!O.tot ? 'Chargement de votre progression…'
+            : O.parJour ? <>{O.faitesAuj >= O.parJour ? '✅ Objectif du jour atteint : ' : '🎯 Objectif du jour : '}<b className="text-gray-900">{nfr(O.faitesAuj)} / {nfr(O.parJour)}</b> exercices</>
+            : `🎉 Objectif de ${OBJ_PCT} % des notions atteint`}
+          {barre(pctJ)}
         </div>
       </div>
 
       {S ? (
         <div className={carte}>
-          <h2 className="text-lg font-bold text-gray-900">▶️ {seanceTitre(S)} {S.ecoule ? 'terminée' : 'en cours'}</h2>
-          <p className="text-sm text-gray-500 mt-1">Chrono : <b className="text-gray-900 tabular-nums">{seanceChrono(S)}</b>{S.groupe ? ` · ${libelleCourt(S.groupe.label)}` : ''}</p>
-          <div className="flex flex-wrap gap-2 mt-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="font-extrabold text-indigo-700">▶️ {seanceTitre(S)} {S.ecoule ? 'terminée' : 'en cours'}</span>
+            <span className={`font-extrabold text-lg tabular-nums rounded-[10px] px-2.5 py-1 border-[1.5px] ${S.ecoule ? 'text-red-700 bg-red-50 border-red-300' : 'text-gray-900 bg-indigo-50 border-indigo-300'}`}>{seanceChrono(S)}</span>
+            {S.groupe && <span className="text-sm text-gray-600">{libelleCourt(S.groupe.label)}</span>}
+          </div>
+          {barre(seancePct(S), true)}
+          <div className="flex flex-wrap gap-2.5 mt-5">
             {S.ecoule
-              ? <button onClick={sc.terminer} className="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-extrabold hover:bg-indigo-700">Voir le rapport de séance →</button>
+              ? <button onClick={sc.terminer} className={btnPlein}>Voir le rapport de séance →</button>
               : <>
-                  <button onClick={sc.continuer} className="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-extrabold hover:bg-indigo-700">Continuer la séance →</button>
-                  <button onClick={sc.basculerPause} className="px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-700">{S.pause ? '▶️ Reprendre' : '⏸ Pause'}</button>
-                  <button onClick={sc.terminer} className="px-4 py-2.5 rounded-xl text-sm font-bold text-gray-500 hover:text-gray-800">Terminer la séance</button>
+                  <button onClick={sc.continuer} className={btnPlein}>Continuer la séance →</button>
+                  <button onClick={sc.basculerPause} className={btnGhost}>{S.pause ? '▶️ Reprendre' : '⏸ Pause'}</button>
+                  <button onClick={sc.terminer} className={btnGhost}>Terminer la séance</button>
                 </>}
           </div>
         </div>
       ) : (
         <div className={carte}>
-          <h2 className="text-lg font-bold text-gray-900">Nouvelle séance</h2>
-          <p className="text-sm text-gray-600 mt-1 mb-2">
+          <h2 className="text-xl font-black text-gray-900 leading-tight mb-1.5">Nouvelle séance</h2>
+          <p className="text-[15px] leading-[1.6] text-gray-600 mb-1.5">
             {O.parJour && O.faitesAuj < O.parJour
-              ? <>Il vous reste <b>{pluriel(O.parJour - O.faitesAuj, 'exercice')}</b> pour atteindre l'objectif du jour.</>
+              ? <>Il vous reste <b className="text-gray-900">{pluriel(O.parJour - O.faitesAuj, 'exercice')}</b> pour atteindre l'objectif du jour.</>
               : "L'objectif du jour est atteint : une séance de plus fait encore progresser vos notions."}
           </p>
-          {O.tot ? <SeanceReperes O={O} /> : null}
-          <button onClick={sc?.lancer} className="mt-4 px-5 py-3 rounded-xl bg-indigo-600 text-white font-extrabold hover:bg-indigo-700">
-            ▶️ {O.parJour && O.faitesAuj < O.parJour && faites.length < SEANCE_PAR_JOUR ? `Lancer la séance ${faites.length + 1} / ${SEANCE_PAR_JOUR}` : 'Lancer une séance bonus'} · {SEANCE_MIN} min
-          </button>
+          {O.tot ? <div className="mt-0.5"><SeanceReperes O={O} /></div> : null}
+          <div className="flex flex-wrap gap-2.5 mt-5">
+            <button onClick={sc?.lancer} className={btnPlein}>
+              ▶️ {O.parJour && O.faitesAuj < O.parJour && faites.length < SEANCE_PAR_JOUR ? `Lancer la séance ${faites.length + 1} / ${SEANCE_PAR_JOUR}` : 'Lancer une séance bonus'} · {SEANCE_MIN} min
+            </button>
+          </div>
         </div>
       )}
 
       {faites.length > 0 && (
         <div className={carte}>
-          <h2 className="text-base font-bold text-gray-900 mb-2">Séances terminées aujourd'hui</h2>
+          <h2 className="text-xl font-black text-gray-900 leading-tight mb-2.5">Séances terminées aujourd'hui</h2>
           <ul className="divide-y divide-gray-100">
             {faites.map((f, i) => {
               const b = seanceBilan(f, progress);
               return (
-                <li key={i} className="py-2.5 flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-700">
+                <li key={i} className="py-3 flex flex-wrap gap-x-3 gap-y-1 text-[15px] text-gray-700">
                   <b className="text-gray-900">{f.numero ? `Séance ${f.numero}` : 'Séance bonus'}</b>
                   <span className="text-gray-500">{(f.groupes || []).map(libelleCourt).filter((v, k, a) => a.indexOf(v) === k).join(' · ')}</span>
                   <span className="ml-auto">{pluriel(b.exos, 'exercice')}{b.moyenne != null ? ` · ${String(b.moyenne).replace('.', ',')}/10` : ''}{b.acquises ? ` · ${pluriel(b.acquises, 'notion')} acquise${b.acquises > 1 ? 's' : ''}` : ''}</span>
@@ -6806,11 +6816,12 @@ function SeancesView({ progress }) {
       )}
 
       <div className={carte}>
-        <h2 className="text-base font-bold text-gray-900 mb-1.5">Comment l'objectif est calculé</h2>
-        <p className="text-sm text-gray-600 leading-relaxed">
+        <h2 className="text-xl font-black text-gray-900 leading-tight mb-2.5">Comment l'objectif est calculé</h2>
+        <p className="text-[15px] text-gray-600 leading-[1.6]">
           Le parcours compte <b>{nfr(O.tot)} notions</b> (français et maths, de la 5e à la 3e) ; vous en avez acquis <b>{nfr(O.acq)}</b>. Pour être prêt(e) le <b>{finTxt}</b>, un mois avant les écrits, l'objectif est d'en acquérir au moins <b>{OBJ_PCT} %</b>, soit {nfr(O.objN)}. Une notion est acquise par un exercice réussi (au moins {NOTION_ACQUISE}/10) : il reste <b>{pluriel(O.resteN, 'notion')}</b> à acquérir en {pluriel(O.joursRestants, 'jour')}, soit <b>au moins {pluriel(O.parJour, 'exercice')} par jour</b>, partagés entre les {SEANCE_PAR_JOUR} séances. Pour acquérir toutes les notions : {pluriel(O.parJour100, 'exercice')} par jour.
         </p>
       </div>
+     </div>
     </div>
   );
 }
