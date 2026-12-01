@@ -8533,13 +8533,7 @@ function AdminQuestionBrowser({ onLogout }) {
     }).then(r => r.json()).then(d => (Array.isArray(d) ? d : []).map(x => ({ ...x, _m: m })));
     Promise.all([charger('exercices_maths', 'maths'), charger('exercices_francais_v', 'francais')])
       .then(([ma, fr]) => {
-        const rang = (x) => { const i = ordreThemes.indexOf(x._m + '|' + x.thematique); return i < 0 ? 999 : i; };
-        const classe = (x) => String((x._m === 'maths' ? x.classe : x.niveau) || '');
-        const tout = [...ma, ...fr].sort((x, y) => rang(x) - rang(y)
-          || classe(x).localeCompare(classe(y), 'fr', { numeric: true })
-          || String(x.sous_categorie || '').localeCompare(String(y.sous_categorie || ''), 'fr')
-          || niveauExo(x).localeCompare(niveauExo(y))
-          || x.id - y.id);
+        const tout = [...ma, ...fr].sort((x, y) => x.id - y.id || (x._m === 'maths' ? -1 : 1));
         setTous(tout); setLoadingList(false);
       })
       .catch(() => setLoadingList(false));
