@@ -3104,7 +3104,7 @@ function ChatView({ matiere, profile, sessionKey, onNewSession, onBack, topic, n
                 placeholder="Votre réponse…"
                 disabled={loading || awaitingStart}
                 rows={4}
-                className="flex-1 resize-none border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent disabled:opacity-50 transition-all"
+                className="flex-1 resize-none bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent disabled:opacity-50 transition-all"
               />
               <button
                 onClick={() => send(input)}
@@ -4377,9 +4377,10 @@ ${tentative < MAX_TENTATIVES
       )}
 
       {/* Chat area */}
-      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-2">
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-2 min-[1100px]:px-0 min-[1100px]:pt-0">
         <SerieEntete matiere="maths" thematique={selectedThematique} classe={NIVEAU_TO_CLASSE[selectedClasseId]} progress={progress} couleur="emerald"
           difficulte={difficulte} onDifficulte={(d) => demarrerSerie(selectedThematique, selectedClasseId, d)} nbFacile={nbParNiveau.Facile} nbInter={nbParNiveau['Intermédiaire']} repondues={reponduesSerie} />
+        <div className="bg-white border border-gray-200 rounded-[18px] px-4 py-4 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]">
         {awaitingStart ? (
           <>
             <ChatBubble msg={{
@@ -4428,6 +4429,7 @@ ${tentative < MAX_TENTATIVES
           </>
         )}
         <div ref={bottomRef} />
+        </div>
       </div>
 
       {showPaywallHere && (
@@ -4443,7 +4445,7 @@ ${tentative < MAX_TENTATIVES
       )}
 
       {/* Input */}
-      <div className="px-3 pt-2 border-t border-gray-100 bg-white flex-shrink-0" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }}>
+      <div className="px-4 pt-3 min-[1100px]:px-0 flex-shrink-0" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }}>
         {!inputDisabled && ex?.id === 11 && (
           <NumberLineAnswer onInsert={(text) => setInput(prev => (prev ? `${prev}\n\n${text}` : text))} />
         )}
@@ -4469,7 +4471,7 @@ ${tentative < MAX_TENTATIVES
             placeholder={inputDisabled ? '' : 'Votre réponse…'}
             disabled={inputDisabled}
             rows={4}
-            className="flex-1 resize-none border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-transparent disabled:opacity-50 transition-all"
+            className="flex-1 resize-none bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-transparent disabled:opacity-50 transition-all"
           />
           <button
             onClick={() => send(input)}
@@ -5275,9 +5277,10 @@ ${tentative < MAX_TENTATIVES
       )}
 
       {/* Chat area */}
-      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-2">
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-2 min-[1100px]:px-0 min-[1100px]:pt-0">
         <SerieEntete matiere="francais" thematique={TOPIC_TO_THEMATIQUE[topic] || topicLabel} classe={classe} progress={progress}
           difficulte={difficulte} onDifficulte={changerDifficulte} nbFacile={nbParNiveau.Facile} nbInter={nbParNiveau['Intermédiaire']} repondues={reponduesSerie} />
+        <div className="bg-white border border-gray-200 rounded-[18px] px-4 py-4 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]">
         {awaitingStart ? (
           <>
             <ChatBubble msg={{
@@ -5339,6 +5342,7 @@ ${tentative < MAX_TENTATIVES
           </>
         )}
         <div ref={bottomRef} />
+        </div>
       </div>
 
       {showPaywallHere && (
@@ -5353,7 +5357,7 @@ ${tentative < MAX_TENTATIVES
         <QuickReplies options={options} onSelect={send} />
       )}
 
-      <div className="px-3 pt-2 border-t border-gray-100 bg-white flex-shrink-0" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }}>
+      <div className="px-4 pt-3 min-[1100px]:px-0 flex-shrink-0" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }}>
         <div className="flex gap-2 items-end">
           <textarea
             ref={inputRef}
@@ -5363,7 +5367,7 @@ ${tentative < MAX_TENTATIVES
             placeholder={inputDisabled ? '' : 'Votre réponse…'}
             disabled={inputDisabled}
             rows={4}
-            className="flex-1 resize-none border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent disabled:opacity-50 transition-all"
+            className="flex-1 resize-none bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent disabled:opacity-50 transition-all"
           />
           <button
             onClick={() => send(input)}
@@ -6829,63 +6833,41 @@ function epreuvesEcrit(concours) {
 // Écran d'exercice organisé comme le Quiz CRPE : à gauche le sommaire des thèmes de la matière (restantes / total),
 // au milieu l'en-tête du thème puis le bloc où l'on répond.
 function AvecSommaire({ matiere, actif, progress, onChoisir, onBack, niveau, onNiveau, children }) {
+  // Bloc de gauche : le thème en cours et le choix de la classe (5e, 4e, 3e), pas la liste des thèmes
   const groupes = matiere === 'francais' ? GROUPES_FRANCAIS : GROUPES_MATHS;
-  const g = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
-  const tot = groupes.reduce((a, x) => a + (g(x)?.total || 0), 0), acq = groupes.reduce((a, x) => a + (g(x)?.acquises || 0), 0);
-  const pct = tot ? Math.round(acq / tot * 100) : 0;
-  const large = typeof window !== 'undefined' && window.innerWidth >= 1100;
-  const [ouvert, setOuvert] = useState(large);
+  const x = groupes.find(y => y.id === actif || y.thematique === actif) || null;
+  const p = x ? progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null : null;
+  const pct = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
   const fr = matiere === 'francais';
   return (
     <div className="flex-1 min-h-0 flex flex-col min-[1100px]:flex-row min-[1100px]:gap-5">
-      <aside className="flex-shrink-0 px-4 pt-3 min-[1100px]:px-0 min-[1100px]:pt-0 min-[1100px]:w-[290px] min-[1100px]:overflow-y-auto min-[1100px]:pb-6">
+      <aside className="flex-shrink-0 px-4 pt-3 min-[1100px]:px-0 min-[1100px]:pt-0 min-[1100px]:w-[270px] min-[1100px]:overflow-y-auto min-[1100px]:pb-6">
         <div className="bg-white border border-gray-200 rounded-[18px] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]">
           <button onClick={onBack} className="text-[13px] font-bold text-indigo-700 hover:text-indigo-900">← Mon parcours</button>
-          <button onClick={() => setOuvert(o => !o)} className="block w-full text-left mt-2">
-            <span className="block text-xs font-extrabold text-rose-600">Étape 1 · Admissibilité</span>
-            <span className="block text-base font-bold text-gray-900 mt-0.5">{fr ? '✍️ Français' : '🔢 Mathématiques'}</span>
-            <span className="block text-[13px] text-gray-600 mt-0.5"><b className="text-gray-800">{nfr(tot)} notion{tot > 1 ? 's' : ''}</b> · {nfr(acq)} acquise{acq > 1 ? 's' : ''} · {groupes.length} thèmes</span>
-            <span className="block h-1.5 rounded-full bg-gray-100 overflow-hidden mt-2"><i className="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${pct}%` }} /></span>
-            <span className="flex items-center justify-between text-[11.5px] font-bold uppercase tracking-wide text-gray-400 mt-3">
-              <span>Sommaire · restantes / total</span>
-              <ChevronDown className={`w-4 h-4 transition-transform ${ouvert ? 'rotate-180' : ''}`} />
-            </span>
-          </button>
-          {niveau && onNiveau && (
-            <div className="mt-3">
+          <span className="block text-xs font-extrabold text-rose-600 mt-2">Étape 1 · Admissibilité · {fr ? '✍️ Français' : '🔢 Maths'}</span>
+          <span className="block text-base font-bold text-gray-900 mt-0.5 leading-snug">{x?.label || actif || 'Thème'}</span>
+          {p && <span className="block text-[13px] text-gray-600 mt-0.5"><b className="text-gray-800">{nfr(p.acquises)} / {nfr(p.total)}</b> notions acquises</span>}
+          {p && <span className="block h-1.5 rounded-full bg-gray-100 overflow-hidden mt-2"><i className="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${pct}%` }} /></span>}
+          {onNiveau && (
+            <div className="mt-3.5">
               <span className="block text-[11.5px] font-bold uppercase tracking-wide text-gray-400 mb-1.5">Niveau de classe</span>
-              <div className="grid grid-cols-3 gap-1 p-1 bg-gray-100 rounded-xl">
-                {NIVEAUX.map(n => (
-                  <button key={n.id} onClick={() => { if (n.id !== niveau) onNiveau(n.id); }} title={n.description}
-                    className={`py-1.5 rounded-lg text-[13px] font-bold transition-colors ${n.id === niveau ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
-                    {n.label}
-                  </button>
-                ))}
+              <div className="grid grid-cols-3 min-[1100px]:grid-cols-1 gap-1.5">
+                {NIVEAUX.map(n => {
+                  const c = p?.parClasse?.[NIVEAU_TO_CLASSE[n.id]], on = n.id === niveau;
+                  return (
+                    <button key={n.id} onClick={() => { if (!on) onNiveau(n.id); }} title={n.description}
+                      className={`flex flex-col min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between gap-0.5 px-3 py-2 rounded-xl border-[1.5px] text-left transition-colors ${on ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200 bg-white hover:border-indigo-300'}`}>
+                      <span className={`text-sm font-extrabold ${on ? 'text-indigo-700' : 'text-gray-800'}`}>{NIVEAU_TO_CLASSE[n.id]}</span>
+                      {c && <span className="text-[11.5px] text-gray-500 whitespace-nowrap">{nfr(c.acquises)} / {nfr(c.total)} acquises</span>}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
-          {ouvert && (
-            <ul className="mt-1.5 -mx-1.5 max-h-[45vh] overflow-y-auto min-[1100px]:max-h-none">
-              {groupes.map((x, i) => {
-                const p = g(x), on = x.id === actif || x.thematique === actif;
-                const et = p?.total && p.acquises >= p.total ? 'fini' : p?.acquises || p?.faites ? 'cours' : 'afaire';
-                const q = p?.questions || 0, reste = Math.max(0, q - (p?.faites || 0));
-                return (
-                  <li key={x.id}>
-                    <button onClick={() => { if (!on) onChoisir(x); if (!large) setOuvert(false); }}
-                      className={`w-full flex items-center gap-2.5 px-1.5 py-2 rounded-lg text-left ${on ? 'bg-indigo-50' : 'hover:bg-gray-50'}`}>
-                      <span className={`w-6 h-6 rounded-full grid place-items-center text-[11px] font-black flex-shrink-0 ${et === 'fini' ? 'bg-emerald-500 text-white' : et === 'cours' ? 'bg-white text-indigo-700 border-2 border-indigo-500' : 'bg-white text-gray-500 border-2 border-gray-300'}`}>{et === 'fini' ? '✓' : i + 1}</span>
-                      <span className={`flex-1 min-w-0 text-[13.5px] leading-snug ${on ? 'font-bold text-indigo-800' : 'font-semibold text-gray-800'}`}>{x.label}</span>
-                      <span className="text-[11.5px] text-gray-500 whitespace-nowrap" title="Questions restantes sur le total">{nfr(reste)} / {nfr(q)}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
         </div>
       </aside>
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col min-[1100px]:bg-white min-[1100px]:border min-[1100px]:border-gray-200 min-[1100px]:rounded-[18px] min-[1100px]:overflow-hidden min-[1100px]:mb-4">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col min-[1100px]:mb-4">
         {children}
       </div>
     </div>
