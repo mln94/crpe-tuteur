@@ -18,3 +18,6 @@ emails/
 propositions-de-valeur.md
 scripts/exercices_intermediaires/sources.json
 logs/
+
+communication/
+__pycache__/
