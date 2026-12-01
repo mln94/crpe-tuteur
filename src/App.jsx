@@ -1020,7 +1020,8 @@ async function fetchTuteurProgress(userId) {
 // et, en facile, la version intermédiaire du même objectif est proposée dès que la réponse obtient au moins NOTION_ACQUISE/10
 const niveauExo = (q) => ((q?.niveau_difficulte || '').toLowerCase().startsWith('interm') ? 'Intermédiaire' : 'Facile');
 function NiveauChoix({ valeur, onChange, nbFacile, nbInter, couleur = 'indigo' }) {
-  const on = couleur === 'emerald' ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-indigo-600 border-indigo-600 text-white';
+  // Couleurs de PassCRPE (comme le bouton « Lancer une série »), en français comme en maths
+  const on = 'bg-gradient-to-r from-indigo-600 to-violet-600 border-indigo-600 text-white';
   return (
     <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
       <span className="text-[11px] font-bold uppercase tracking-wide text-gray-400 mr-0.5">Niveau</span>
@@ -1030,7 +1031,7 @@ function NiveauChoix({ valeur, onChange, nbFacile, nbInter, couleur = 'indigo' }
           onClick={() => valeur !== n && nb > 0 && onChange(n)}
           disabled={!nb}
           title={nb ? `${nb} exercice${nb > 1 ? 's' : ''}` : 'Bientôt disponible pour cette sélection'}
-          className={`px-2.5 py-1 rounded-full text-xs font-bold border whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${valeur === n ? on : 'bg-white border-gray-200 text-gray-600 hover:border-gray-400'}`}
+          className={`px-2.5 py-1 rounded-full text-xs font-bold border whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${valeur === n ? on : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-300 hover:text-indigo-700'}`}
         >
           {n}{nb != null ? <span className="font-medium opacity-75"> · {nb}</span> : null}
         </button>
