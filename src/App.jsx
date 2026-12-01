@@ -8632,9 +8632,9 @@ function AdminQuestionBrowser({ onLogout }) {
           )}
           {!loadingList && exercises.map(ex => (
             <button
-              key={ex.id}
+              key={ex._m + '-' + ex.id}
               onClick={() => { setSelected(ex); setDemoInsert(''); }}
-              className={`w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 transition-colors ${selected?.id === ex.id ? 'bg-indigo-50' : ''}`}
+              className={`w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 transition-colors ${selected === ex ? 'bg-indigo-50' : ''}`}
             >
               <div className="flex items-center gap-1.5 text-[11px] text-gray-400 mb-0.5">
                 <span className="font-semibold text-indigo-500">#{ex.id}</span>
@@ -8658,7 +8658,7 @@ function AdminQuestionBrowser({ onLogout }) {
       <div className="flex-1 flex flex-col">
         <div className="p-4 border-b border-gray-100 bg-white flex items-center justify-between flex-wrap gap-2">
           <span className="text-sm text-gray-500">
-            {selected ? `Aperçu — Exercice ID ${selected.id}` : 'Sélectionnez une question à gauche'}
+            {selected ? `Aperçu — ${selected._m === 'maths' ? 'Maths' : 'Français'} · exercice ${selected.id}` : 'Sélectionnez une question à gauche'}
           </span>
           {selected && (
             <label className="flex items-center gap-2 text-xs text-gray-600">
