@@ -495,7 +495,21 @@
     .pc-seance-obj b { color: #fff; } .pc-seance-obj small { color: #cbd5e1; font-size: 12px; }
     .pc-seance-b { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .pc-seance-b .pc-cta { margin: 0; }
-    .sc-jour, .sc-cours, .sc-nouvelle { margin-bottom: 16px; }  /* écart entre les blocs de la page Séances (identique à PassCRPE) */
+    .sc-jour, .sc-cours, .sc-nouvelle { margin-bottom: 16px; }
+    .pp-q { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+    .pp-q li { border: 1.5px solid var(--gray-200); border-radius: 12px; padding: 10px 12px; background: #fff; }
+    .pp-q li.cours { border-color: #fdba74; background: #fff7ed; }
+    .pp-q li.passee { opacity: .75; }
+    .pp-q .t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13.5px; }
+    .pp-q .t b { color: var(--gray-900); }
+    .pp-q .t span { color: var(--gray-500); font-size: 12.5px; }
+    .pp-q .t em { margin-left: auto; font-style: normal; font-size: 11.5px; font-weight: 800; color: var(--gray-500); }
+    .pp-q li.cours .t em { color: #c2410c; }
+    .pp-q .th { font-size: 13px; color: var(--gray-700); margin: 4px 0 2px; line-height: 1.4; }
+    .pp-q .th small { color: var(--gray-500); }
+    .pp-q .nb { font-size: 12.5px; color: var(--gray-500); margin: 0 0 6px; }
+    .pp-q .nb b { color: var(--gray-900); }
+    .pp-q .pp-tests { margin: 0; grid-template-columns: 1fr; }  /* écart entre les blocs de la page Séances (identique à PassCRPE) */
     .sc-jour { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; justify-content: space-between; }
     .sc-jour .lbl { display: block; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--gray-500); }
     .sc-jour-l b { font-size: 22px; color: var(--gray-900); }
@@ -1940,7 +1954,42 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   ];
   // Étape 1 : 2 tests par mois. Chaque test s'ouvre à sa date : 5 questions par matière de l'écrit, toutes mélangées
   var TESTS = [['2026-12-15', '15 déc.'], ['2026-12-31', '31 déc.'], ['2027-01-15', '15 janv.'], ['2027-01-31', '31 janv.'], ['2027-02-15', '15 févr.'], ['2027-02-28', '28 févr.']];
-  var TEST_PAR_MATIERE = 5;
+  var TEST_PAR_MATIERE = 5, testsDuPlan = false;
+  // Calendrier par quinzaines, de la date d'inscription au 28 février (fin de l'étape 1) : les thèmes, dans l'ordre du parcours,
+  // sont répartis sur les quinzaines selon leur nombre de questions (moins il reste de temps, plus une quinzaine en contient).
+  // Un test à la fin de chaque quinzaine. Questions du jour : questions pas encore vues des thèmes de la quinzaine en cours
+  // et des précédentes, divisées par les jours qui restent dans la quinzaine (aujourd'hui compris).
+  var QUINZAINE = 15, planCourant = null;
+  function isoJour(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function dateCourteFr(d) { return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); }
+  function planQuinzaines(themes, debutIso, finIso) {
+    var auj = new Date(); auj.setHours(0, 0, 0, 0);
+    var fin = new Date(finIso + 'T00:00:00'), debut = debutIso ? new Date(debutIso + 'T00:00:00') : new Date(auj);
+    if (isNaN(debut) || debut > auj) debut = new Date(auj);
+    if (debut > fin || !themes.length) return null;
+    var jours = Math.round((fin - debut) / 864e5) + 1, P = Math.max(1, Math.ceil(jours / QUINZAINE));
+    var periodes = [];
+    for (var k = 0; k < P; k++) {
+      var a = new Date(debut); a.setDate(a.getDate() + k * QUINZAINE);
+      var b = new Date(a); b.setDate(b.getDate() + QUINZAINE - 1); if (b > fin) b = new Date(fin);
+      periodes.push({ n: k + 1, debut: a, fin: b, themes: [], q: 0, reste: 0 });
+    }
+    var tot = themes.reduce(function (x, t) { return x + (t.q || 0); }, 0) || themes.length, cum = 0;
+    themes.forEach(function (t) {
+      var poids = tot === themes.length ? 1 : (t.q || 0), k = Math.min(P - 1, Math.floor((cum + poids / 2) / tot * P));
+      cum += poids; var pe = periodes[k]; pe.themes.push(t); pe.q += t.q || 0; pe.reste += t.reste || 0;
+    });
+    var ki = periodes.findIndex(function (pe) { return auj >= pe.debut && auj <= pe.fin; });
+    if (ki < 0) ki = auj < periodes[0].debut ? 0 : P - 1;
+    var resteDu = periodes.slice(0, ki + 1).reduce(function (x, pe) { return x + pe.reste; }, 0);
+    var joursQ = Math.max(1, Math.round((periodes[ki].fin - auj) / 864e5) + 1);
+    periodes.forEach(function (pe, k) { pe.etat = k < ki ? 'passee' : k === ki ? 'cours' : 'avenir'; });
+    return { debut: debut, fin: fin, periodes: periodes, k: ki, resteDu: resteDu, joursQ: joursQ, parJour: Math.ceil(resteDu / joursQ) };
+  }
+  function appliquerTestsPlan(plan) {
+    if (!plan) return;
+    TESTS = plan.periodes.map(function (pe) { return [isoJour(pe.fin), dateCourteFr(pe.fin)]; }); testsDuPlan = true;
+  }
   function testsLire(cle) { try { return JSON.parse(localStorage.getItem(cle + ':' + ((coque.user && coque.user.id) || (pfUser && pfUser.id) || '')) || '{}') || {}; } catch (e) { return {}; } }
   function testsEcrire(cle, v) { try { localStorage.setItem(cle + ':' + ((coque.user && coque.user.id) || (pfUser && pfUser.id) || ''), JSON.stringify(v)); } catch (e) {} }
   function testOuvert(i) { return joursAvant(TESTS[i][0]) <= 0; }
@@ -1963,7 +2012,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   }
   // Popup : un test vient d'ouvrir (annoncé une seule fois par test)
   function annoncerTest() {
-    if (!coque.user || document.getElementById('qz-pop-test')) return;
+    if (!coque.user || !testsDuPlan || document.getElementById('qz-pop-test')) return;
     var faits = testsLire('qz_tests_faits'), vus = testsLire('qz_tests_annonces'), i = -1;
     TESTS.forEach(function (t, k) { if (testOuvert(k) && !faits[k] && !vus[k]) i = k; });
     if (i < 0) return;
@@ -1971,7 +2020,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     var n = MATIERES.length * TEST_PAR_MATIERE;
     document.body.insertAdjacentHTML('beforeend', '<div class="qz-pop" id="qz-pop-test" role="dialog" aria-modal="true" aria-labelledby="qz-pop-titre"><div class="qz-pop-carte">' +
       '<div class="qz-pop-ico">🧪</div><p class="qz-pop-sur">Étape 1 · Quiz admissibilité</p><h2 id="qz-pop-titre">Ton test ' + (i + 1) + ' est prêt !</h2>' +
-      '<p>Depuis le ' + TESTS[i][1] + ', ton test de mi-parcours est disponible : <b>' + n + ' questions</b>, ' + TEST_PAR_MATIERE + ' par matière de l’écrit, pour mesurer tes progrès.</p>' +
+      '<p>Depuis le ' + TESTS[i][1] + ', ton test de mi-parcours est disponible : <b>' + n + ' questions</b>, ' + TEST_PAR_MATIERE + ' par matière de l’écrit, pour mesurer tes progrès à la fin de ta quinzaine.</p>' +
       '<div class="quiz-actions"><button type="button" class="quiz-btn" data-pop-go="' + i + '">Passer le test maintenant →</button><button type="button" class="quiz-btn ghost" data-pop-fermer>Plus tard</button></div></div></div>');
     var pop = document.getElementById('qz-pop-test'), fermer = function () { pop.remove(); };
     pop.addEventListener('click', function (ev) {
@@ -2007,8 +2056,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         SB.rpc('quiz_notions_resume').then(function (x) { return x.error ? null : x.data; }, function () { return null; }),
         SB.from('quiz_series').select('matiere, score, total, created_at').eq('user_id', s.user.id).limit(2000).then(function (x) { return x.error ? [] : (x.data || []); }, function () { return []; }),
         sjCharger(cs).catch(function () { return []; }),
-        (bilanGlobal.totaux ? Promise.resolve(bilanGlobal.totaux) : api('/api/quiz/totaux').then(function (t) { bilanGlobal.totaux = t; return t; })).catch(function () { return null; })
-      ]).then(function (d) { compte = d[0]; pcCache = { at: Date.now(), resume: d[1], series: d[2], sujets: d[3], cs: cs, totaux: d[4] }; return pcCache; });
+        (bilanGlobal.totaux ? Promise.resolve(bilanGlobal.totaux) : api('/api/quiz/totaux').then(function (t) { bilanGlobal.totaux = t; return t; })).catch(function () { return null; }),
+        SB.rpc('quiz_plan_themes').then(function (x) { return x.error ? [] : (x.data || []); }, function () { return []; })
+      ]).then(function (d) { compte = d[0]; pcCache = { at: Date.now(), resume: d[1], series: d[2], sujets: d[3], cs: cs, totaux: d[4], themes: d[5], inscrit: s.user.created_at }; return pcCache; });
     });
   }
   // Étape 3 : l'entretien avec le jury (35 min) en deux parties, puis l'EPS en une partie
@@ -2058,6 +2108,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     M.pct = M.tot ? Math.round(M.mai / M.tot * 100) : 0;
     M.prochain = M.items.filter(function (x) { return x.etat === 'cours'; })[0] || M.items.filter(function (x) { return x.etat === 'afaire'; })[0] || M.items[0];
     M.finis = M.items.filter(function (x) { return x.etat === 'fini'; }).length;
+    // Calendrier par quinzaines : thèmes des matières de l'étape 1, dans l'ordre du parcours
+    var ths = [];
+    M.items.forEach(function (it) {
+      (d.themes || []).filter(function (t) { return t.matiere === it.k; }).sort(function (a, b) { return a.ordre - b.ordre; }).forEach(function (t) {
+        ths.push({ mat: it.k, ic: it.ic, nom: nomTheme(t.theme), q: t.questions || 0, reste: Math.max(0, (t.questions || 0) - (t.vues || 0)) });
+      });
+    });
+    M.plan = planQuinzaines(ths, d.inscrit ? isoJour(new Date(d.inscrit)) : null, FIN_ETAPE1);
+    appliquerTestsPlan(M.plan); planCourant = M.plan;
     return M;
   }
 
@@ -2163,8 +2222,26 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     var faitesAuj = (d.series || []).reduce(function (a, x) { return a + (x.created_at && new Date(x.created_at) >= minuit ? (x.total || 0) : 0); }, 0);
     var objN = Math.ceil(M.tot * OBJ_PCT / 100), resteN = Math.max(0, objN - M.mai);
     var jFin = joursAvant(FIN_ETAPE1) >= 0 ? joursAvant(FIN_ETAPE1) : joursAvant(ECRITS), j = Math.max(1, jFin);
-    return { objN: objN, resteN: resteN, parJour: jFin >= 0 ? Math.ceil(resteN * MAITRISE / j) : 0, faitesAuj: faitesAuj,
+    // Avec le calendrier par quinzaines : les questions restantes des thèmes de la quinzaine (et des précédentes) à faire d'ici sa fin
+    var parJour = M.plan ? M.plan.parJour : jFin >= 0 ? Math.ceil(resteN * MAITRISE / j) : 0;
+    return { objN: objN, resteN: resteN, parJour: parJour, faitesAuj: faitesAuj, plan: M.plan || null,
       parJour100: jFin >= 0 ? Math.ceil(Math.max(0, M.tot - M.mai) * MAITRISE / j) : 0 };  // pour maîtriser 100 % des notions
+  }
+  // Calendrier par quinzaines (plan de l'étape 1) : dates, thèmes, questions faites et test de fin de quinzaine
+  function quinzainesHtml(P, testsFaits) {
+    var lib = { passee: 'Passée', cours: 'En cours', avenir: 'À venir' };
+    return '<div class="pp-obj" style="margin-top:8px"><b>Ton calendrier par quinzaines</b>, depuis ton inscription : chaque quinzaine a ses thèmes et se termine par un test.' +
+      (P.k > 0 && P.periodes.slice(0, P.k).some(function (pe) { return pe.reste > 0; }) ? ' Les questions pas encore faites des quinzaines passées s’ajoutent à celle en cours.' : '') + '</div>' +
+      '<ol class="pp-q">' + P.periodes.map(function (pe, i) {
+        var fait = testsFaits[i], ouvert = testOuvert(i), noms = pe.themes.map(function (t) { return t.ic + ' ' + t.nom; });
+        var test = fait ? '<button type="button" class="fait" data-pc-test="' + i + '" title="Repasser le test ' + (i + 1) + '">✅ Test ' + (i + 1) + ' · ' + String(fait.note).replace('.', ',') + ' / 20</button>'
+          : ouvert ? '<button type="button" class="pret" data-pc-test="' + i + '">🧪 Test ' + (i + 1) + ' · commencer →</button>'
+          : '<span class="ferme">🔒 Test ' + (i + 1) + ' le ' + esc(dateCourteFr(pe.fin)) + '</span>';
+        return '<li class="' + pe.etat + '"><div class="t"><b>Quinzaine ' + pe.n + '</b><span>' + esc(dateCourteFr(pe.debut)) + ' → ' + esc(dateCourteFr(pe.fin)) + '</span><em>' + lib[pe.etat] + '</em></div>' +
+          '<p class="th">' + esc(noms.slice(0, 4).join(' · ')) + (noms.length > 4 ? ' <small>+ ' + (noms.length - 4) + ' thème' + (noms.length - 4 > 1 ? 's' : '') + '</small>' : '') + '</p>' +
+          '<p class="nb">' + pluriel(pe.themes.length, 'thème') + ' · ' + nf(pe.q - pe.reste) + ' / ' + nf(pe.q) + ' questions faites' + (pe.etat === 'cours' && P.parJour ? ' · <b>' + nf(P.parJour) + ' par jour</b> jusqu’au ' + esc(dateCourteFr(pe.fin)) : '') + '</p>' +
+          '<div class="pp-tests">' + test + '</div></li>';
+      }).join('') + '</ol>';
   }
   function dessinerParcours(d) {
     document.body.classList.add('qz-large');
@@ -2179,7 +2256,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     // Bandeau
     h += '<section class="pc-hero"><div><div class="sur">⏳ ' + (jEcrits > 0 ? 'J-' + jEcrits + ' avant les écrits' : 'Les écrits sont passés : place aux oraux') + '</div>' +
       '<h2>' + (prenom ? 'Bonjour ' + esc(prenom) + ' 👋' : 'Ton parcours 👋') + '</h2>' +
-      '<div class="pc-auj"><span>📆 ' + esc(aujourdhui.charAt(0).toUpperCase() + aujourdhui.slice(1)) + '</span><span>' + (!objJour ? '🎉 Objectif de ' + OBJ_PCT + ' % des notions atteint' : faitesAuj >= objJour ? '✅ Objectif du jour atteint : <b>' + nf(faitesAuj) + ' / ' + nf(objJour) + ' questions</b>' : '🎯 Objectif du jour : <b>' + nf(faitesAuj) + ' / ' + nf(objJour) + ' questions</b> · encore ' + nf(objJour - faitesAuj)) + '</span></div>' +
+      '<div class="pc-auj"><span>📆 ' + esc(aujourdhui.charAt(0).toUpperCase() + aujourdhui.slice(1)) + '</span><span>' + (!objJour ? (M.plan ? '✅ Ta quinzaine est à jour : toutes ses questions sont faites' : '🎉 Objectif de ' + OBJ_PCT + ' % des notions atteint') : faitesAuj >= objJour ? '✅ Objectif du jour atteint : <b>' + nf(faitesAuj) + ' / ' + nf(objJour) + ' questions</b>' : '🎯 Objectif du jour : <b>' + nf(faitesAuj) + ' / ' + nf(objJour) + ' questions</b> · encore ' + nf(objJour - faitesAuj)) + '</span></div>' +
       '<p>Ton parcours vers le concours, étape par étape : les notions de l’écrit, les épreuves passées, puis les oraux.</p>' +
       (compte && !compte.paid && compte.semaine_essai_fin ? '<div class="pc-essai-semaine">🎁 <b>Semaine offerte :</b> accès complet jusqu’au ' + esc(offre7Date(compte.semaine_essai_fin)) + ' inclus</div>'
         : compte && compte.offre7 && !compte.offre7.activee ? '<div class="pc-essai-semaine">🎁 <b>Une semaine d’accès complet t’est offerte</b>, sans limite de questions. Elle démarre quand tu cliques :<button type="button" class="pc-offre7-btn" data-offre7>Profiter de ma semaine offerte →</button></div>' : '') +
@@ -2207,15 +2284,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     var objNotions = 'au moins <b>' + OBJ_PCT + ' % de tes notions</b> maîtrisées' + (M.tot ? ', soit <b>' + nf(objN) + ' notion' + (objN > 1 ? 's' : '') + '</b>' : '');
     var cls = function (n) { return phase === n ? 'actuel' : phase > n ? 'fini' : (n === 3 ? 'bientot' : ''); };
     var plan = '<div class="pp"><h3>🧭 Ton apprentissage en 3 étapes</h3><p class="sous">Uniquement sous forme de quiz : des séries de questions pour apprendre les notions de l’écrit matière par matière, t’entraîner sur les vrais sujets, puis préparer l’entretien.</p><div class="pp-tl">' +
-      '<div class="pp-pas ' + cls(1) + '"><span class="num">' + (phase > 1 ? '✓' : '✍️') + '</span><span class="lbl">Étape 1</span><h4>Quiz admissibilité</h4><span class="quand">3 mois · jusqu’au 28 février</span>' +
+      '<div class="pp-pas ' + cls(1) + '"><span class="num">' + (phase > 1 ? '✓' : '✍️') + '</span><span class="lbl">Étape 1</span><h4>Quiz admissibilité</h4><span class="quand">' + (M.plan ? 'Du ' + M.plan.debut.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ' au 28 février · ' + M.plan.periodes.length + ' quinzaine' + (M.plan.periodes.length > 1 ? 's' : '') : '3 mois · jusqu’au 28 février') + '</span>' +
         '<div class="pp-obj">Objectif : ' + objNotions + '<div class="pp-barre"><i style="width:' + (objN ? Math.min(100, Math.round(M.mai / objN * 100)) : 0) + '%"></i></div>' + (M.tot ? (M.mai >= objN ? '✅ Objectif atteint : ' + nf(M.mai) + ' notions maîtrisées' : nf(M.mai) + ' / ' + nf(objN) + ' notions') : '') + (phase === 1 && nResteN ? ' · au moins <b>' + nf(rythmeQ) + ' question' + (rythmeQ > 1 ? 's' : '') + ' par jour</b> (' + MAITRISE + ' bonnes réponses par notion)' : '') + '</div>' +
-        '<div class="pp-obj" style="margin-top:8px"><b>2 tests par mois</b> pour mesurer tes progrès :</div><div class="pp-tests">' +
+        (M.plan ? quinzainesHtml(M.plan, testsFaits) : '<div class="pp-obj" style="margin-top:8px"><b>2 tests par mois</b> pour mesurer tes progrès :</div><div class="pp-tests">' +
         TESTS.map(function (t, i) {
           var fait = testsFaits[i], ouvert = testOuvert(i), d = t[1].replace(' ', '\u00a0');
           if (fait) return '<button type="button" class="fait" data-pc-test="' + i + '" title="Repasser le test ' + (i + 1) + '">✅ <span>Test ' + (i + 1) + '<small>' + String(fait.note).replace('.', ',') + ' / 20</small></span></button>';
           if (ouvert) return '<button type="button" class="pret" data-pc-test="' + i + '">🧪 <span>Test ' + (i + 1) + '<small>Prêt · commencer →</small></span></button>';
           return '<span class="ferme" title="Disponible à partir du ' + t[1] + '">🔒 <span>Test ' + (i + 1) + '<small>Disponible le ' + d + '</small></span></span>';
-        }).join('') + '</div></div>' +
+        }).join('') + '</div>') + '</div>' +
       '<div class="pp-pas ' + cls(2) + '"><span class="num">' + (phase > 2 ? '✓' : '📄') + '</span><span class="lbl">Étape 2</span><h4>Quiz épreuves passées</h4><span class="quand">4e mois · mars, jusqu’aux écrits</span>' +
         '<div class="pp-obj">Objectif : ' + objNotions + ' et <b>toutes les épreuves passées</b> complétées<div class="pp-barre"><i style="width:' + (M.sjN ? Math.round(M.sjF / M.sjN * 100) : 0) + '%"></i></div>' + nf(M.sjF) + ' / ' + nf(M.sjN) + ' questions des sujets officiels</div></div>' +
       '<div class="pp-pas ' + cls(3) + '"><span class="num">🎤</span><span class="lbl">Étape 3 · À venir</span><h4>Quiz admission</h4><span class="quand">1 mois et demi · avril à mi-mai</span>' +
@@ -3665,7 +3742,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     var pctJ = O.parJour ? Math.min(100, Math.round(O.faitesAuj / O.parJour * 100)) : 100;
     var h = '<div class="qz-page-tete"><h1>Séances</h1><p>Une séance dure ' + SEANCE_MIN + ' minutes : des lots de 10 questions, matière et thème tirés au hasard parmi tes épreuves d’admissibilité, au niveau de difficulté de ton choix, avec la correction dès ta réponse. Objectif : ' + SEANCE_PAR_JOUR + ' séances par jour.</p></div>';
     h += '<div class="quiz-card sc-jour"><div class="sc-jour-l"><span class="lbl">Aujourd’hui</span><b>' + Math.min(faites, SEANCE_PAR_JOUR) + ' / ' + SEANCE_PAR_JOUR + '</b> séances terminées' + (faites > SEANCE_PAR_JOUR ? ' (+ ' + (faites - SEANCE_PAR_JOUR) + ' bonus)' : '') + '</div>' +
-      '<div class="sc-jour-r">' + (O.parJour ? (O.faitesAuj >= O.parJour ? '✅ Objectif du jour atteint : ' : '🎯 Objectif du jour : ') + '<b>' + nf(O.faitesAuj) + ' / ' + nf(O.parJour) + '</b> questions' : '🎉 Objectif de ' + OBJ_PCT + ' % des notions atteint') +
+      '<div class="sc-jour-r">' + (O.parJour ? (O.faitesAuj >= O.parJour ? '✅ Objectif du jour atteint : ' : '🎯 Objectif du jour : ') + '<b>' + nf(O.faitesAuj) + ' / ' + nf(O.parJour) + '</b> questions' : M.plan ? '✅ Ta quinzaine est à jour : toutes ses questions sont faites' : '🎉 Objectif de ' + OBJ_PCT + ' % des notions atteint') +
       '<div class="sc-barre"><i style="width:' + pctJ + '%"></i></div></div></div>';
     if (S) {
       var lots = S.lots || [];
@@ -3732,6 +3809,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   function seanceReperes(p70, p100) {
     var fin = new Date(FIN_ETAPE1 + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
     var qps = function (n) { return '<b>' + nf(n) + ' question' + (n > 1 ? 's' : '') + ' par séance</b>'; };
+    var P = planCourant, finQ = P ? P.periodes[P.k].fin.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '';
+    if (P) return '<small class="sc-reperes">' + (p70 ? qps(p70) + ' pour finir ta quinzaine ' + P.periodes[P.k].n + ' / ' + P.periodes.length + ' d’ici le ' + finQ : '✅ Ta quinzaine ' + P.periodes[P.k].n + ' / ' + P.periodes.length + ' est à jour') +
+      ' · ' + (p100 ? qps(p100) + ' pour maîtriser toutes les notions d’ici le ' + fin : '🎉 toutes les notions maîtrisées') + '</small>';
     return '<small class="sc-reperes">' + (p70 ? qps(p70) + ' pour maîtriser ' + OBJ_PCT + ' % des notions d’ici le ' + fin + ', avant les écrits' : '✅ ' + OBJ_PCT + ' % des notions déjà maîtrisées') +
       ' · ' + (p100 ? qps(p100) + ' pour les maîtriser toutes (100 %)' : '🎉 toutes les notions maîtrisées') + '</small>';
   }
