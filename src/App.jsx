@@ -1700,6 +1700,15 @@ function extractOptions(text) {
   return [...seen];
 }
 
+// Boutons toujours proposés pendant un exercice (français et maths), sans dépendre des marqueurs écrits par l'IA,
+// qui les oublie parfois à la 2e ou 3e tentative : réponse idéale, synthèse du cours, mots clés, question suivante.
+const OPTIONS_EXERCICE = ['R', 'S', 'D', 'O'];
+// Après une correction : Réessayer (s'il reste des tentatives) + les boutons de l'exercice + ceux ajoutés par l'IA
+function optionsCorrection(text, tentative) {
+  const base = tentative < MAX_TENTATIVES ? ['N', ...OPTIONS_EXERCICE] : [...OPTIONS_EXERCICE];
+  return [...base, ...extractOptions(text).filter(o => !base.includes(o))];
+}
+
 function extractScores(messages) {
   const re = /Note(?:\s+globale)?\s*:\s*(\d+)\s*\/\s*10/gi;
   const scores = [];
@@ -4049,7 +4058,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
       const retryMsg = messageNouvelleTentative(tentativeRef.current);
       const updated = [...messages, { role: 'user', content: '[N]' }, { role: 'assistant', content: retryMsg }];
       setMessages(updated);
-      setOptions([]);
+      setOptions(OPTIONS_EXERCICE);
       setPhase('question');
       setTimeout(() => inputRef.current?.focus(), 100);
       return;
@@ -4158,7 +4167,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
           setMessages(finalMsgs);
           {
             const n = extractNotesFromText(final);
-            const opts = extractOptions(final);
+            const opts = optionsCorrection(final, tentative);
             // Notion réussie en facile : on propose la version intermédiaire du même objectif
             if (intermDe(ex) && (n.globale ?? n.crpe ?? 0) >= NOTION_ACQUISE && !opts.includes('1')) opts.push('1');
             setOptions(opts);
@@ -4803,12 +4812,15 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
       setExerciceNum(row.exercice_num ?? 1);
       setDisplayedDiff(row.displayed_diff ?? 'base');
       const lastA = [...row.messages].reverse().find(m => m.role === 'assistant');
-      setOptions(lastA ? extractOptions(lastA.content) : []);
       const restoredPhase = row.phase === 'done'     ? 'done'
         : row.phase === 'serie_fin'                  ? 'serie_fin'
         : row.phase === 'revealed'                   ? 'revealed'
         : row.phase === 'answered' || row.phase === 'correction' ? 'answered'
         : 'question';
+      setOptions(!lastA ? []
+        : restoredPhase === 'answered' ? optionsCorrection(lastA.content, row.tentative ?? 1)
+        : restoredPhase === 'question' && (row.tentative ?? 1) > 1 ? OPTIONS_EXERCICE
+        : extractOptions(lastA.content));
       setPhase(restoredPhase);
       setAwaitingStart(false);
       setStarting(false);
@@ -4854,7 +4866,7 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
       const retryMsg = messageNouvelleTentative(tentativeRef.current);
       const updated = [...messages, { role: 'user', content: '[N]' }, { role: 'assistant', content: retryMsg }];
       setMessages(updated);
-      setOptions([]);
+      setOptions(OPTIONS_EXERCICE);
       setPhase('question');
       saveToDb(updated, currentIndex, exerciceNum, displayedDiff, tentativeRef.current, 'question');
       setTimeout(() => inputRef.current?.focus(), 100);
@@ -4996,7 +5008,7 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
           {
             const vals = [notes.ecriture, notes.orthographe, notes.crpe].filter(v => v != null);
             const moy = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
-            const opts = extractOptions(final);
+            const opts = optionsCorrection(final, tentative);
             // Notion réussie en facile : on propose la version intermédiaire du même objectif
             if (diffSnap === 'base' && pairs[idxSnap]?.harder && moy >= NOTION_ACQUISE && !opts.includes('1')) opts.push('1');
             setOptions(opts);
