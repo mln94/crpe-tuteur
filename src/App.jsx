@@ -4837,48 +4837,6 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
     setTimeout(() => inputRef.current?.focus(), 100);
   };
 
-  const buildCorrectionPrompt = (q, userAnswer, tentative) =>
-    `Tu es un correcteur expert pour le CRPE (Concours de Recrutement de Professeurs des Écoles), spécialisé en français cycle 4. Sois précis, bienveillant et rigoureux.
-
-Thématique : ${q.thematique}
-Sous-catégorie : ${q.sous_categorie}
-Objectif : ${q.objectif}
-Niveau de difficulté : ${q.niveau_difficulte || 'Facile'}
-
-Question posée :
-${q.question}${q.texte_support ? `\n\nTexte support :\n« ${q.texte_support} »` : ''}
-
-Réponse attendue (ne pas divulguer directement au candidat) :
-${q.reponse_ideale}
-
-Réponse du candidat (tentative ${tentative}) :
-${userAnswer}
-
----
-
-Fournis une correction structurée, sans astérisques ni tirets en début de ligne :
-
-Sur le fond : [2-3 phrases sur les éléments corrects, manquants ou inexacts par rapport à la réponse attendue]
-
-Sur la forme : [1-2 phrases sur la formulation, le vocabulaire disciplinaire, la structure de la réponse]
-
-Sur l'orthographe : [fautes relevées avec correction, ou "Aucune faute détectée"]
-
-Note écriture : X/10
-Note orthographe : X/10
-Note CRPE : X/10
-Note globale : X/10
-ORTHO: "mot_fautif" → "correction" | "mot2" → "correction2"  (ou ORTHO: aucune si aucune faute d'orthographe)
-SYNTAXE: "erreur de syntaxe" → "correction" | ...  (ou SYNTAXE: aucune si aucune erreur de syntaxe)
-
-${tentative < MAX_TENTATIVES
-  ? `Tentative ${tentative} sur ${MAX_TENTATIVES}${tentative === 1 ? ` : vous pouvez réécrire votre réponse jusqu'à ${MAX_TENTATIVES} fois pour la parfaire.` : '.'}
-
-**[N]** **[R]** **[S]** **[D]** **[O]**`
-  : `Vous avez utilisé vos ${MAX_TENTATIVES} tentatives.
-
-**[R]** **[S]** **[D]** **[O]**`
-}`;
 
   const handleOption = (opt) => {
     if (opt === '[R]') {
@@ -8468,6 +8426,50 @@ function AdminLogin() {
     </div>
   );
 }
+
+// Prompt de correction du français : le même pour les candidats (BanqueQuestionsView) et pour le test admin
+const buildCorrectionPrompt = (q, userAnswer, tentative) =>
+    `Tu es un correcteur expert pour le CRPE (Concours de Recrutement de Professeurs des Écoles), spécialisé en français cycle 4. Sois précis, bienveillant et rigoureux.
+
+Thématique : ${q.thematique}
+Sous-catégorie : ${q.sous_categorie}
+Objectif : ${q.objectif}
+Niveau de difficulté : ${q.niveau_difficulte || 'Facile'}
+
+Question posée :
+${q.question}${q.texte_support ? `\n\nTexte support :\n« ${q.texte_support} »` : ''}
+
+Réponse attendue (ne pas divulguer directement au candidat) :
+${q.reponse_ideale}
+
+Réponse du candidat (tentative ${tentative}) :
+${userAnswer}
+
+---
+
+Fournis une correction structurée, sans astérisques ni tirets en début de ligne :
+
+Sur le fond : [2-3 phrases sur les éléments corrects, manquants ou inexacts par rapport à la réponse attendue]
+
+Sur la forme : [1-2 phrases sur la formulation, le vocabulaire disciplinaire, la structure de la réponse]
+
+Sur l'orthographe : [fautes relevées avec correction, ou "Aucune faute détectée"]
+
+Note écriture : X/10
+Note orthographe : X/10
+Note CRPE : X/10
+Note globale : X/10
+ORTHO: "mot_fautif" → "correction" | "mot2" → "correction2"  (ou ORTHO: aucune si aucune faute d'orthographe)
+SYNTAXE: "erreur de syntaxe" → "correction" | ...  (ou SYNTAXE: aucune si aucune erreur de syntaxe)
+
+${tentative < MAX_TENTATIVES
+  ? `Tentative ${tentative} sur ${MAX_TENTATIVES}${tentative === 1 ? ` : vous pouvez réécrire votre réponse jusqu'à ${MAX_TENTATIVES} fois pour la parfaire.` : '.'}
+
+**[N]** **[R]** **[S]** **[D]** **[O]**`
+  : `Vous avez utilisé vos ${MAX_TENTATIVES} tentatives.
+
+**[R]** **[S]** **[D]** **[O]**`
+}`;
 
 function buildMathCorrectionPrompt(ex, content, tentative) {
   return `Tu es un correcteur expert en mathématiques pour le CRPE (cycle 4).
