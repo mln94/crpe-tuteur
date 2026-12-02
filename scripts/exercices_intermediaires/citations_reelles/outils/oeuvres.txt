@@ -1,0 +1,19 @@
+germinal|Germinal
+bovary|Madame Bovary/Texte entier
+rouge|Le Rouge et le Noir
+tourdumonde|Le Tour du monde en quatre-vingts jours
+goriot|Le Père Goriot
+maredudiable|La Mare au diable
+candide|Candide, ou l’Optimisme/Garnier 1877
+moulin|Lettres de mon moulin
+petitchose|Le Petit Chose
+carmen|Carmen
+colomba|Colomba
+unevie|Une vie
+boule|Boule de suif
+mousquetaires|Les Trois Mousquetaires
+perrault|Contes de ma mère l’Oye
+jeuamour|Le Jeu de l’amour et du hasard
+figaro|La Folle Journée, ou le Mariage de Figaro
+misérables1|Les Misérables/Tome 1
+belami|Bel-Ami/Texte entier

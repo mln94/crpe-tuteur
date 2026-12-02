@@ -1,0 +1,26 @@
+# Vérifie que chaque citation (champ verif + passage entre « » du texte support) figure mot pour mot dans le texte de l'œuvre.
+# python3 verifier.py <dossier du corpus Wikisource>
+import json,glob,re,sys,os
+CORPUS=sys.argv[1]
+def norm(s):
+    s=s.replace('’',"'").replace(' ',' ').replace(' ',' ')
+    s=s.replace('…','...')
+    s=re.sub(r'[«»"“”]','',s)
+    s=re.sub(r'\s+',' ',s)
+    return s.strip()
+textes={os.path.basename(f)[:-4]:norm(open(f).read()) for f in glob.glob(CORPUS+'/*.txt')}
+ok=ko=0
+for f in sorted(glob.glob('gram_*.json')):
+    for x in json.load(open(f)):
+        if x.get('statut')!='citation': continue
+        t=textes[x['source']]
+        morceaux=[x['verif']]
+        cit=x['texte_support'].split('\n',1)[1]
+        # passage cité : on vérifie chaque segment séparé par une coupure […] ou un saut de ligne
+        for seg in re.split(r'\[…\]|\n',cit):
+            seg=norm(seg).strip(' —-')
+            if len(seg)>12: morceaux.append(seg)
+        manque=[m for m in morceaux if norm(m).strip(' —-') not in t]
+        if manque: ko+=1; print('ÉCHEC',f,x['id'],'→',[m[:90] for m in manque])
+        else: ok+=1
+print(f'{ok} citations vérifiées mot pour mot, {ko} en échec')
