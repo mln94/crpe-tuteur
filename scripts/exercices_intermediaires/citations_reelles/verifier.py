@@ -1,7 +1,7 @@
 # Vérifie que chaque citation (champ verif + passage entre « » du texte support) figure mot pour mot dans le texte de l'œuvre.
-# python3 verifier.py <dossier du corpus Wikisource>
+# python3 verifier.py <dossier du corpus Wikisource> [lot]   (lot : gram, voc, lect… ; défaut : tous)
 import json,glob,re,sys,os
-CORPUS=sys.argv[1]
+CORPUS=sys.argv[1]; LOT=sys.argv[2] if len(sys.argv)>2 else '*'
 def norm(s):
     s=s.replace('’',"'").replace(' ',' ').replace(' ',' ')
     s=s.replace('…','...')
@@ -10,7 +10,7 @@ def norm(s):
     return s.strip()
 textes={os.path.basename(f)[:-4]:norm(open(f).read()) for f in glob.glob(CORPUS+'/*.txt')}
 ok=ko=0
-for f in sorted(glob.glob('gram_*.json')):
+for f in sorted(glob.glob(LOT+'_*.json')):
     for x in json.load(open(f)):
         if x.get('statut')!='citation': continue
         t=textes[x['source']]

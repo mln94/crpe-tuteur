@@ -17,3 +17,29 @@ jeuamour|Le Jeu de l’amour et du hasard
 figaro|La Folle Journée, ou le Mariage de Figaro
 misérables1|Les Misérables/Tome 1
 belami|Bel-Ami/Texte entier
+andromaque|Andromaque (Racine, éditions Didot, 1854)
+cyrano|Cyrano de Bergerac (Rostand)
+manon|Manon Lescaut
+badine|On ne badine pas avec l’amour
+liaisons|Les Liaisons dangereuses
+pauletvirginie|Paul et Virginie
+pecheur|Pêcheur d’Islande, 1886
+horla|Le Horla (recueil, Ollendorff 1895)
+vingtmille|Vingt mille lieues sous les mers
+montecristo|Le Comte de Monte-Cristo
+notredame|Notre-Dame de Paris
+poil|Poil de Carotte
+adolphe|Adolphe
+diaboliques|Les Diaboliques
+chatterton|Chatterton
+emaux|Émaux et Camées
+trophees|Les Trophées
+bonnard|Le Crime de Sylvestre Bonnard (éditions Calmann-Lévy, 1896)
+hernani|Hernani (Hetzel, 1889)
+doubleinconstance|La Double Inconstance
+telemaque|Les Aventures de Télémaque
+femmedechambre|Le Journal d’une femme de chambre
+arebours|À rebours
+carmen2|Carmen (Mérimée)
+boule2|Boule de suif (recueil)
+belami2|Bel-Ami/Édition Ollendorff, 1901
