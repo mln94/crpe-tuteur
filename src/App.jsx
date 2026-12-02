@@ -1880,7 +1880,100 @@ function renderLine(line, key) {
   return <p key={key} className="my-0.5">{nodes}</p>;
 }
 
+// ---------------------------------------------------------------------------
+// Carte de correction : note globale en tête, puis Fond / Forme / Orthographe / Conseil en blocs courts
+// (s'applique aux corrections « Sur le fond : … » du français et des maths, y compris pendant l'écriture)
+// ---------------------------------------------------------------------------
+const CORR_SECTIONS = [
+  { re: /^sur le fond$/i,          cle: 'fond',   titre: 'Sur le fond',  Icon: ListChecks, cls: 'text-indigo-600 bg-indigo-50' },
+  { re: /^sur la forme$/i,         cle: 'forme',  titre: 'Sur la forme', Icon: PenLine,    cls: 'text-sky-600 bg-sky-50' },
+  { re: /^sur l['’]orthographe$/i, cle: 'ortho',  titre: 'Orthographe',  Icon: AlignLeft,  cls: 'text-rose-600 bg-rose-50' },
+  { re: /^conseils?$/i,            cle: 'conseil', titre: 'Conseil',     Icon: Lightbulb,  cls: 'text-amber-600 bg-amber-50' },
+];
+const NOTE_LABELS = { ecriture: 'Écriture', orthographe: 'Orthographe', calcul: 'Calcul', methode: 'Méthode', crpe: 'Attendus CRPE' };
+
+function estCorrection(text) {
+  return /^\s*Sur le fond\s*:/im.test(text || '');
+}
+
+function parseCorrection(text) {
+  const sections = [], pied = [];
+  let courante = null;
+  for (const brut of text.split('\n')) {
+    const line = brut.trim().replace(/\*\*/g, '');
+    if (!line || /^\[[A-Z0-9+>]\]/.test(line) || /^(ORTHO|SYNTAXE|IDEAL)\s*:/i.test(line)) continue;
+    if (/^Note\s+[^:]+:\s*\d+\s*\/\s*10/i.test(line)) { courante = null; continue; }
+    if (/^(Tentative\s+\d|Vous avez utilisé)/i.test(line)) { pied.push(line); courante = null; continue; }
+    const m = line.match(/^([^:]{3,25}?)\s*:\s*(.*)$/);
+    const def = m && CORR_SECTIONS.find(d => d.re.test(m[1].trim()));
+    if (def) { courante = { ...def, texte: m[2] }; sections.push(courante); continue; }
+    if (courante) courante.texte += (courante.texte ? ' ' : '') + line;
+  }
+  return { sections, pied, notes: extractNotesFromText(text) };
+}
+
+function couleurNote(n) {
+  return n >= 7 ? { txt: 'text-emerald-700', bg: 'bg-emerald-50', bord: 'border-emerald-200', barre: 'bg-emerald-500' }
+    : n >= 5 ? { txt: 'text-amber-700', bg: 'bg-amber-50', bord: 'border-amber-200', barre: 'bg-amber-500' }
+    : { txt: 'text-rose-700', bg: 'bg-rose-50', bord: 'border-rose-200', barre: 'bg-rose-500' };
+}
+
+function FautesOrtho({ texte }) {
+  if (/aucune/i.test(texte) && !texte.includes('→')) {
+    return <p className="text-emerald-700 font-medium">Aucune faute 👍</p>;
+  }
+  const items = texte.split(/[,;|]\s*(?=[^,;|]*→)/).map(t => t.split('→').map(x => x.trim().replace(/^["«“]+|["»”]+$/g, '').trim()));
+  if (!items.every(i => i.length === 2 && i[0])) return <p>{texte}</p>;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {items.map(([faux, juste], i) => (
+        <span key={i} className="inline-flex items-center gap-1 text-xs bg-white border border-gray-200 rounded-md px-1.5 py-0.5">
+          <span className="line-through text-rose-500">{faux}</span>
+          <span className="text-gray-400">→</span>
+          <span className="font-semibold text-emerald-700">{juste}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function CorrectionCard({ text }) {
+  const { sections, pied, notes } = parseCorrection(text);
+  const sous = Object.keys(NOTE_LABELS).filter(k => notes[k] != null);
+  const vals = sous.map(k => notes[k]);
+  const globale = notes.globale ?? (vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null);
+  const c = globale != null ? couleurNote(globale) : null;
+  return (
+    <div className="text-sm leading-relaxed space-y-2.5">
+      {globale != null && (
+        <div className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${c.bg} ${c.bord}`}>
+          <div className={`text-2xl font-extrabold tabular-nums leading-none ${c.txt}`}>{globale}<span className="text-sm font-semibold opacity-60">/10</span></div>
+          <div className="flex-1 min-w-0">
+            <div className={`text-xs font-semibold ${c.txt}`}>{globale >= 7 ? 'Bonne réponse' : globale >= 5 ? 'Presque : quelques points à reprendre' : 'À retravailler'}</div>
+            {sous.length > 0 && (
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5 text-[11px] text-gray-500">
+                {sous.map(k => <span key={k}>{NOTE_LABELS[k]} <b className="text-gray-700 tabular-nums">{notes[k]}</b></span>)}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {sections.map((s, i) => (
+        <div key={i} className={`flex gap-2.5 ${s.cle === 'conseil' ? 'rounded-xl bg-amber-50/70 border border-amber-100 px-2.5 py-2' : ''}`}>
+          <span className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 ${s.cls}`}><s.Icon className="w-3.5 h-3.5" /></span>
+          <div className="flex-1 min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-gray-400 leading-tight mb-0.5">{s.titre}</div>
+            {s.cle === 'ortho' ? <FautesOrtho texte={s.texte} /> : <p className="text-gray-800">{s.texte}</p>}
+          </div>
+        </div>
+      ))}
+      {pied.length > 0 && <p className="text-[11px] text-gray-400 pt-0.5">{pied.join(' ')}</p>}
+    </div>
+  );
+}
+
 function MessageContent({ text }) {
+  if (estCorrection(text)) return <CorrectionCard text={text} />;
   return (
     <div className="text-sm leading-relaxed">
       {text.split('\n')
@@ -2789,8 +2882,9 @@ function ChatView({ matiere, profile, sessionKey, onNewSession, onBack, topic, n
     setTimeout(() => inputRef.current?.focus(), 100);
   };
 
+  // Entrée va à la ligne ; Ctrl/Cmd + Entrée envoie (sur mobile : bouton d'envoi)
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       send(input);
     }
@@ -4217,7 +4311,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input); }
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(input); }  // Entrée va à la ligne
   };
 
   // ── Step: thématique ──────────────────────────────────────────────────────
@@ -5106,7 +5200,7 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input); }
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(input); }  // Entrée va à la ligne
   };
 
   const restartSession = () => {
@@ -7827,8 +7921,8 @@ function RevisionExerciseView({ items, onBack, onRestart }) {
             ref={inputRef}
             value={currentInput}
             onChange={e => setCurrentInput(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitRecall(); } }}
-            placeholder="Votre réponse… (Entrée pour valider)"
+            onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submitRecall(); } }}
+            placeholder="Votre réponse…"
             autoFocus
             rows={3}
             className="w-full resize-none border border-gray-200 rounded-xl px-4 py-3 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent transition-all"
@@ -8459,13 +8553,12 @@ ${userAnswer}
 
 ---
 
-Fournis une correction structurée, sans astérisques ni tirets en début de ligne :
+Fournis une correction COURTE et directe, lisible en quelques secondes. Tutoiement interdit, vouvoie le candidat. Pas d'astérisques, pas de tirets en début de ligne, pas de phrase d'introduction ni de conclusion. Commence par ces 4 lignes, en respectant leurs limites, puis donne les notes et les lignes ORTHO et SYNTAXE exactement au format demandé :
 
-Sur le fond : [2-3 phrases sur les éléments corrects, manquants ou inexacts par rapport à la réponse attendue]
-
-Sur la forme : [1-2 phrases sur la formulation, le vocabulaire disciplinaire, la structure de la réponse]
-
-Sur l'orthographe : [fautes relevées avec correction, ou "Aucune faute détectée"]
+Sur le fond : [1 ou 2 phrases courtes, 35 mots au total maximum : ce qui est juste, puis ce qui manque ou est inexact]
+Sur la forme : [1 phrase, 20 mots maximum : formulation, vocabulaire disciplinaire, structure]
+Sur l'orthographe : [uniquement les fautes au format mot fautif → correction, séparées par des virgules, ou "Aucune faute"]
+Conseil : [1 phrase, 20 mots maximum : l'action la plus utile pour améliorer la réponse à la prochaine tentative]
 
 Note écriture : X/10
 Note orthographe : X/10
@@ -8505,11 +8598,11 @@ ${content}
 
 ---
 
-Fournis une correction structurée et bienveillante, sans astérisques ni tirets en début de ligne :
+Fournis une correction COURTE, bienveillante et directe, lisible en quelques secondes. Vouvoie le candidat. Pas d'astérisques, pas de tirets en début de ligne, pas de phrase d'introduction ni de conclusion. Commence par ces 3 lignes, en respectant leurs limites, puis donne les notes exactement au format demandé :
 
-Sur le fond : [2-3 phrases : résultat correct ou non, démarche, erreurs de raisonnement ou de calcul]
-
-Sur la forme : [1-2 phrases : rédaction de la démarche, notation, vocabulaire mathématique]
+Sur le fond : [1 ou 2 phrases courtes, 35 mots au total maximum : résultat correct ou non, démarche, erreur de raisonnement ou de calcul]
+Sur la forme : [1 phrase, 20 mots maximum : rédaction de la démarche, notation, vocabulaire mathématique]
+Conseil : [1 phrase, 20 mots maximum : l'action la plus utile pour la prochaine tentative]
 
 Note calcul : X/10
 Note méthode : X/10
