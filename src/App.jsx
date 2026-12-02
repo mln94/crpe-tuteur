@@ -4704,7 +4704,7 @@ function buildQuestionMessage(q, num, hasHarder, topic = null) {
   if (hasHarder)               opts.push('**[1]**');
   opts.push('**[O]**');
   return [
-    `Exercice ${num} - ${q.sous_categorie} (ID Supabase : ${q.id})`,
+    `Exercice ${num} - ${q.sous_categorie}`,
     q.niveau_difficulte ? `Niveau de difficulté : ${q.niveau_difficulte}` : '',
     `Sous-catégorie : ${q.sous_categorie}`,
     `Objectif : ${q.objectif}`,
@@ -4748,7 +4748,7 @@ function buildMathQuestionMessage(ex, num, hasHarder = false) {
   const d = ex.definition_mots_cles ? '**[D]**' : '';
   const opts = ['**[R]**', s, d, hasHarder ? '**[1]**' : '', '**[O]**'].filter(Boolean).join(' ');
   return [
-    `Exercice ${num} · ${ex.sous_categorie} (ID Supabase : ${ex.id})`,
+    `Exercice ${num} · ${ex.sous_categorie}`,
     `Niveau de difficulté : ${niveauExo(ex)}`,
     `Sous-catégorie : ${ex.sous_categorie}`,
     `Objectif : ${ex.objectif_apprentissage}`,
