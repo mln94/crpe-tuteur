@@ -3372,8 +3372,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   }
   function aiguiller(c) {
     seanceCharger(); majChipSeance();  // séance en cours gardée dans ce navigateur : le chrono reprend
-    if (!profilVerifie) return SB.auth.getSession().then(function (r) {
-      var u = r.data.session && r.data.session.user, m = (u && u.user_metadata) || {};
+    // getUser relit le compte sur le serveur (la session du navigateur peut garder d'anciennes informations)
+    if (!profilVerifie) return SB.auth.getUser().catch(function () { return { data: {} }; }).then(function (r) {
+      var u = r.data && r.data.user, m = (u && u.user_metadata) || {};
       if (u && PROFIL_REQUIS.some(function (k) { return vide(m[k]); })) return completerProfilQuiz(c, u);
       profilVerifie = true; aiguiller(c);
     });

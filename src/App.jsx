@@ -9171,8 +9171,14 @@ export default function App() {
   const isAdminRoute = window.location.pathname === '/admin';
 
   useEffect(() => {
-    sbClient.auth.getSession().then(({ data }) => {
-      setAuthUser(data.session?.user ?? null);
+    sbClient.auth.getSession().then(async ({ data }) => {
+      let user = data.session?.user ?? null;
+      // Le compte gardé dans le navigateur peut dater de la dernière connexion : on relit ses informations à jour
+      // (profil complété ailleurs, ou effacé depuis l'administration)
+      if (user) {
+        try { const r = await sbClient.auth.getUser(); if (r.data?.user) user = r.data.user; } catch { /* hors ligne : copie locale */ }
+      }
+      setAuthUser(user);
       setAuthChecked(true);
     });
     const { data: { subscription } } = sbClient.auth.onAuthStateChange((_, session) => {
