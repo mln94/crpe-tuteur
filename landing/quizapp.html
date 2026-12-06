@@ -3375,6 +3375,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     // getUser relit le compte sur le serveur (la session du navigateur peut garder d'anciennes informations)
     if (!profilVerifie) return SB.auth.getUser().catch(function () { return { data: {} }; }).then(function (r) {
       var u = r.data && r.data.user, m = (u && u.user_metadata) || {};
+      // Session fermée côté serveur (déconnexion forcée) : retour à la connexion
+      if (!u && r.error && (r.error.status === 401 || r.error.status === 403)) return SB.auth.signOut({ scope: 'local' }).catch(function () {}).then(function () { compte = null; connexion(); });
       if (u && PROFIL_REQUIS.some(function (k) { return vide(m[k]); })) return completerProfilQuiz(c, u);
       profilVerifie = true; aiguiller(c);
     });

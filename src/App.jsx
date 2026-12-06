@@ -9176,7 +9176,12 @@ export default function App() {
       // Le compte gardé dans le navigateur peut dater de la dernière connexion : on relit ses informations à jour
       // (profil complété ailleurs, ou effacé depuis l'administration)
       if (user) {
-        try { const r = await sbClient.auth.getUser(); if (r.data?.user) user = r.data.user; } catch { /* hors ligne : copie locale */ }
+        try {
+          const r = await sbClient.auth.getUser();
+          if (r.data?.user) user = r.data.user;
+          // Session fermée côté serveur (déconnexion forcée) : retour à la connexion
+          else if ([401, 403].includes(r.error?.status)) { await sbClient.auth.signOut({ scope: 'local' }); user = null; }
+        } catch { /* hors ligne : copie locale */ }
       }
       setAuthUser(user);
       setAuthChecked(true);
