@@ -393,6 +393,10 @@ const KLAVIYO_LIST_CHALLENGE_NOEL_2026 = 'Ur27fb'; // « Challenge Copie Parfait
 const CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS = new Date('2026-12-08T23:59:59+01:00');
 // 3e sujet (optionnel), choisi à l'inscription ; « aucun » = seulement maths et français
 const CHALLENGE_SUJETS_OPTIONNELS = new Set(['aucun', 'histoire-geographie', 'emc', 'anglais', 'sciences-technologie', 'arts']);
+// Concours préparé : mêmes libellés que l'app PassCRPE (CONCOURS_LIST de src/App.jsx), qui l'exige pour ouvrir le profil
+const CONCOURS_VALIDES = new Set(['Concours externe et externe spécial — Bac+3', 'Concours externe et externe spécial — Bac+5', 'Troisième concours',
+  'Second concours interne et interne spécial (langues régionales)', 'Concours interne exceptionnel', 'Premier concours interne', "Concours spécifiques à l'académie de Mayotte"]);
+const concoursValide = (v) => (CONCOURS_VALIDES.has(v) ? v : null);
 
 // Compteur d'inscrits affiché sur la page du challenge (mis en cache 60 s)
 let challengeCountCache = { at: 0, count: null };
@@ -434,6 +438,16 @@ const CHALLENGE_NOEL_2026_CONFIRMATION_URL = 'https://www.passcrpe.fr/copie-parf
 
 // Inscription classique : compte Supabase créé par signUp, avec l'e-mail de confirmation Supabase
 // (envoyé par le SMTP du projet). Compte PassCRPE déjà existant : le mot de passe saisi doit être le sien.
+// Ajoute le concours au compte s'il n'y est pas encore (jamais remplacé) ; une erreur ne bloque pas l'inscription
+async function completerConcours(userId, concours) {
+  try {
+    const { data: { user } } = await supabaseAdmin.auth.admin.getUserById(userId);
+    if (!user || user.user_metadata?.concours) return;
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { user_metadata: { ...user.user_metadata, concours } });
+    if (error) throw error;
+  } catch (e) { console.error('[challenge concours]', e.message); }
+}
+
 async function challengeCompteAcces(email, password, meta) {
   // Client à part, sans session persistée, pour ne pas toucher à supabaseAdmin
   const pub = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY,
@@ -524,6 +538,8 @@ app.post('/api/challenge/subscribe', async (req, res) => {
   const tentatives = Number.isInteger(b.tentatives_crpe) && b.tentatives_crpe >= 0 && b.tentatives_crpe <= 3 ? b.tentatives_crpe : null;
   const sujetOptionnel = CHALLENGE_SUJETS_OPTIONNELS.has(b.sujet_optionnel) ? b.sujet_optionnel : null;
   const password = typeof b.password === 'string' ? b.password : '';
+  // Facultatif côté serveur (une page restée ouverte avant la mise à jour ne l'envoie pas)
+  const concours = concoursValide(b.concours);
   if (!prenom || !nom || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || tentatives === null || !sujetOptionnel
       || password.length < 8 || password.length > 72)
     return res.status(400).json({ error: 'Données invalides.' });
@@ -539,13 +555,14 @@ app.post('/api/challenge/subscribe', async (req, res) => {
   // Compte d'accès à la plateforme (e-mail + mot de passe choisi à l'inscription), avec e-mail de confirmation
   // Supabase à valider. Compte PassCRPE déjà existant : le mot de passe saisi doit être le sien (jamais modifié ici).
   let compte;
-  try { compte = await challengeCompteAcces(email, password, { prenom, nom, telephone: tel, tentatives_crpe: tentatives, consent_conseils: newsletter, consent_partenaires: partenaires }); }
+  try { compte = await challengeCompteAcces(email, password, { prenom, nom, telephone: tel, tentatives_crpe: tentatives, ...(concours ? { concours } : {}), consent_conseils: newsletter, consent_partenaires: partenaires }); }
   catch (err) {
     console.error('[Supabase challenge compte]', err.message);
     if (err.status === 429 || /rate limit/i.test(err.message))
       return res.status(429).json({ error: "Trop d'inscriptions en même temps : réessayez dans quelques minutes." });
     return res.status(500).json({ error: "La création de l'accès à la plateforme n'a pas abouti." });
   }
+  if (concours && compte.existant && compte.userId) await completerConcours(compte.userId, concours);
   if (compte.mauvaisMotDePasse)
     return res.status(409).json({ code: 'mot_de_passe', error: "Un compte PassCRPE existe déjà avec cette adresse : indiquez le mot de passe de ce compte. Mot de passe oublié ? Réinitialisez-le depuis « Se connecter » sur passcrpe.fr." });
   try {
@@ -593,6 +610,7 @@ app.post('/api/challenge/participer', async (req, res) => {
     utm_content: texteCourt(u.content), utm_term: texteCourt(u.term), referrer: texteCourt(b.referrer),
   };
   try {
+    if (!meta.concours && concoursValide(b.concours)) await completerConcours(user.id, b.concours);
     // Consentements : ceux déjà donnés sur le compte PassCRPE (aucune nouvelle inscription à la newsletter ici)
     await challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujetOptionnel,
       newsletter: meta.consent_conseils === true, partenaires: meta.consent_partenaires === true, source,

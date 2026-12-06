@@ -730,6 +730,20 @@ footer .wrap { padding-block: 28px; display: flex; flex-wrap: wrap; justify-cont
             <input id="df-phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="06 12 34 56 78">
             <span class="err" id="df-phone-err"></span>
           </div>
+          <div class="field" id="df-concours-field" hidden>
+            <label for="df-concours">Concours préparé</label>
+            <select id="df-concours">
+              <option value="" selected disabled>Choisissez votre concours</option>
+              <option>Concours externe et externe spécial — Bac+3</option>
+              <option>Concours externe et externe spécial — Bac+5</option>
+              <option>Troisième concours</option>
+              <option>Second concours interne et interne spécial (langues régionales)</option>
+              <option>Concours interne exceptionnel</option>
+              <option>Premier concours interne</option>
+              <option>Concours spécifiques à l'académie de Mayotte</option>
+            </select>
+            <span class="err" id="df-concours-err"></span>
+          </div>
           <div class="field">
             <label for="df-sujet">Votre 3<sup>e</sup> sujet (optionnel)</label>
             <select id="df-sujet" required>
@@ -789,6 +803,20 @@ footer .wrap { padding-block: 28px; display: flex; flex-wrap: wrap; justify-cont
             <label for="phone">Numéro de téléphone (facultatif)</label>
             <input id="phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="06 12 34 56 78">
                         <span class="err" id="phone-err"></span>
+          </div>
+          <div class="field">
+            <label for="concours">Concours préparé</label>
+            <select id="concours" name="concours" required>
+              <option value="" selected disabled>Choisissez votre concours</option>
+              <option>Concours externe et externe spécial — Bac+3</option>
+              <option>Concours externe et externe spécial — Bac+5</option>
+              <option>Troisième concours</option>
+              <option>Second concours interne et interne spécial (langues régionales)</option>
+              <option>Concours interne exceptionnel</option>
+              <option>Premier concours interne</option>
+              <option>Concours spécifiques à l'académie de Mayotte</option>
+            </select>
+            <span class="err" id="concours-err"></span>
           </div>
           <div class="field">
             <label for="sujet_optionnel">Votre 3<sup>e</sup> sujet (optionnel)</label>
@@ -942,6 +970,7 @@ function validate() {
     phone: normalizePhone($("phone").value.trim()),
     deja_passe: (form.querySelector('input[name="deja_passe"]:checked') || {}).value,
     sujet_optionnel: $("sujet_optionnel").value,
+    concours: $("concours").value,
     newsletter: $("optin_newsletter").checked,
     partners: $("optin_partners").checked,
   };
@@ -951,6 +980,7 @@ function validate() {
   ok = setError("email", /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email) ? "" : "Saisissez une adresse e-mail valide, par exemple prenom@exemple.fr.") && ok;
   ok = setError("password", d.password.length >= 8 ? "" : "Choisissez un mot de passe d'au moins 8 caractères pour accéder à la plateforme.") && ok;
   ok = setError("phone", d.phone || !$("phone").value.trim() ? "" : "Saisissez un numéro valide, par exemple 06 12 34 56 78, ou laissez le champ vide.") && ok;
+  ok = setError("concours", d.concours ? "" : "Choisissez le concours que vous préparez.") && ok;
   ok = setError("sujet_optionnel", d.sujet_optionnel ? "" : "Choisissez votre 3e sujet, ou « Aucun ».") && ok;
   $("deja_passe-err").textContent = d.deja_passe ? "" : "Indiquez combien de fois vous avez déjà passé le CRPE.";
   ok = !!d.deja_passe && ok;
@@ -977,7 +1007,7 @@ async function sendSignup(d) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       prenom: d.first_name, nom: d.last_name, email: d.email, password: d.password, telephone: d.phone,
-      tentatives_crpe: Number(d.deja_passe), sujet_optionnel: d.sujet_optionnel, consent_conseils: d.newsletter, consent_partenaires: d.partners,
+      tentatives_crpe: Number(d.deja_passe), sujet_optionnel: d.sujet_optionnel, concours: d.concours, consent_conseils: d.newsletter, consent_partenaires: d.partners,
       utm: SOURCE.utm, referrer: SOURCE.referrer,
     }),
   });
@@ -1051,6 +1081,7 @@ async function dejaAfficherFormulaire(session) {
   $("deja-email").textContent = user.email;
   $("df-identite").hidden = !!(m.prenom && m.nom);
   $("df-tentatives-field").hidden = Number.isInteger(m.tentatives_crpe);
+  $("df-concours-field").hidden = !!m.concours;
   if (m.telephone && !$("df-phone").value) $("df-phone").value = m.telephone;
   // Déjà participant·e : on reprend son téléphone et son sujet
   try {
@@ -1115,11 +1146,13 @@ $("deja-form").addEventListener("submit", async (e) => {
     nom: m.nom || $("df-nom").value.trim(),
     telephone: normalizePhone($("df-phone").value.trim()),
     sujet_optionnel: $("df-sujet").value,
+    concours: m.concours || $("df-concours").value,
     tentatives_crpe: Number.isInteger(m.tentatives_crpe) ? m.tentatives_crpe : ($("df-tentatives").value === "" ? null : Number($("df-tentatives").value)),
   };
   let ok = setError("df-prenom", d.prenom ? "" : "Indiquez votre prénom.");
   ok = setError("df-nom", d.nom ? "" : "Indiquez votre nom.") && ok;
   ok = setError("df-phone", d.telephone || !$("df-phone").value.trim() ? "" : "Saisissez un numéro valide, par exemple 06 12 34 56 78, ou laissez le champ vide.") && ok;
+  ok = setError("df-concours", d.concours ? "" : "Choisissez le concours que vous préparez.") && ok;
   ok = setError("df-sujet", d.sujet_optionnel ? "" : "Choisissez votre 3e sujet, ou « Aucun ».") && ok;
   ok = setError("df-tentatives", d.tentatives_crpe !== null ? "" : "Indiquez combien de fois vous avez déjà passé le CRPE.") && ok;
   if (!ok) { const bad = $("deja-form").querySelector('[aria-invalid="true"]'); if (bad) bad.focus(); return; }
