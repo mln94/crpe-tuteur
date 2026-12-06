@@ -29,7 +29,7 @@ for (const x of items) {
   if (!f || (x.inter_id && !i)) throw new Error(`#${x.id} / #${x.inter_id} introuvable`);
   if (f.niveau_difficulte !== 'Facile' || (i && i.niveau_difficulte !== 'Intermédiaire')) throw new Error(`#${x.id} : niveaux inattendus`);
   if (i && f.texte_support !== i.texte_support) throw new Error(`#${x.id} : le facile et l'intermédiaire #${x.inter_id} n'ont plus le même texte`);
-  if (!/pas une citation de l/.test(f.texte_support)) throw new Error(`#${x.id} : déjà modifié (plus de mention « pas une citation »)`);
+  if (!/pas (une citation|des citations) d/i.test(f.texte_support)) throw new Error(`#${x.id} : déjà modifié (plus de mention « pas une citation »)`);
   for (const k of ['texte_support', 'question', 'reponse_ideale', ...(x.inter_id ? ['inter_question', 'inter_reponse'] : [])]) if (!x[k]?.trim()) throw new Error(`#${x.id} : ${k} vide`);
 }
 console.log(`${items.length} exercices faciles + ${items.filter(x => x.inter_id).length} intermédiaires contrôlés`);

@@ -431,6 +431,12 @@
     .quiz-tabbar a.actif { color: var(--indigo-600); }
     .quiz-tabbar .ico { position: relative; }
     .quiz-tabbar svg { width: 20px; height: 20px; display: block; }
+    @media (max-width: 480px) { .quiz-tabbar a { font-size: 10.5px; letter-spacing: -.01em; } }
+    .rv-ligne { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 0; }
+    .rv-ligne .lbl { font-size: 12px; font-weight: 800; color: var(--gray-500); text-transform: uppercase; letter-spacing: .04em; min-width: 92px; }
+    .rv-ligne .nt-pills { flex-wrap: wrap; }
+    .rv-pill small { font-weight: 600; opacity: .7; margin-left: 4px; }
+    .rv-lancer { margin-top: 20px; }
 
     /* ── Mon parcours : menu à gauche sur ordinateur, choix des domaines, parcours en 3 étapes ── */
     @media (min-width: 1100px) {
@@ -1373,7 +1379,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <p class="quiz-lead">Lancez des séries de 20 questions rattachées au programme du concours, par matière et par niveau. Chaque notion est posée sous plusieurs formes : avec 3 bonnes réponses, elle est maîtrisée. En cas d'erreur, vous voyez l'explication et une question similaire revient plus tard.</p>
   <div class="qz-disc-grille"><aside class="qz-disc" id="qz-disc" aria-label="Disciplines"></aside><div id="quiz-app"></div></div>
 </main>
-<nav class="quiz-tabbar" aria-label="Navigation du quiz"><a href="/quizapp" class="qz-logo" aria-label="Le Quiz CRPE by PassCRPE"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg></span><span><b>Le Quiz CRPE</b><small>by PassCRPE</small></span></a><a href="/quizapp" class="actif" aria-current="page" data-vue=""><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/></svg></span><span class="tb-l">Mon parcours</span><span class="tb-c">Parcours</span></a><a href="/quizapp?vue=seances" data-vue="seances"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9.5 2h5"/><path d="M12 2v3"/></svg></span><span class="tb-l">Séances</span><span class="tb-c">Séances</span></a><a href="/quizapp?vue=series" data-vue="series"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span><span class="tb-l">Mes stats</span><span class="tb-c">Stats</span></a><a href="/quizapp?vue=notions" data-vue="notions"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg></span><span class="tb-l">Mes notions acquises</span><span class="tb-c">Notions</span></a><a href="/quizapp?vue=test" data-vue="test"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></span><span class="tb-l">Mon test de positionnement</span><span class="tb-c">Mon test</span></a><a href="/quizapp?vue=support" id="tab-support" data-vue="support"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span class="pastille" hidden></span></span><span class="tb-l">Support</span><span class="tb-c">Support</span></a><a href="/quizapp?vue=profil" data-vue="profil"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span class="tb-l">Profil</span><span class="tb-c">Profil</span></a><div class="qz-side-compte" id="qz-side-compte"></div></nav>
+<nav class="quiz-tabbar" aria-label="Navigation du quiz"><a href="/quizapp" class="qz-logo" aria-label="Le Quiz CRPE by PassCRPE"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg></span><span><b>Le Quiz CRPE</b><small>by PassCRPE</small></span></a><a href="/quizapp" class="actif" aria-current="page" data-vue=""><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/></svg></span><span class="tb-l">Mon parcours</span><span class="tb-c">Parcours</span></a><a href="/quizapp?vue=seances" data-vue="seances"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9.5 2h5"/><path d="M12 2v3"/></svg></span><span class="tb-l">Séances</span><span class="tb-c">Séances</span></a><a href="/quizapp?vue=series" data-vue="series"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span><span class="tb-l">Mes stats</span><span class="tb-c">Stats</span></a><a href="/quizapp?vue=notions" data-vue="notions"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg></span><span class="tb-l">Mes notions acquises</span><span class="tb-c">Notions</span></a><a href="/quizapp?vue=revision" data-vue="revision"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></span><span class="tb-l">Révision</span><span class="tb-c">Révision</span></a><a href="/quizapp?vue=test" data-vue="test"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></span><span class="tb-l">Mon test de positionnement</span><span class="tb-c">Mon test</span></a><a href="/quizapp?vue=support" id="tab-support" data-vue="support"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span class="pastille" hidden></span></span><span class="tb-l">Support</span><span class="tb-c">Support</span></a><a href="/quizapp?vue=profil" data-vue="profil"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span class="tb-l">Profil</span><span class="tb-c">Profil</span></a><div class="qz-side-compte" id="qz-side-compte"></div></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script>
   // Menu du compte dans l'en-tête : nom du profil et accès aux deux outils
@@ -1635,7 +1641,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         (st.mat === 'tout' ? 'Toutes les matières' : esc(label(st.mat))) + '</span><button type="button" class="quiz-link qz-quitter" data-act="quitter">Quitter la série</button></div>';
     }
     if (enSerie && st && st.cible) {
-      return '<div class="qz-barre en-serie"><span class="qz-bandeau"><span class="qz-dd-ico">' + (st.test != null ? '🧪' : '🎯') + '</span><b>' + (st.test != null ? 'Test ' + (st.test + 1) : 'Révision ciblée') + '</b> · ' + (st.test != null ? pluriel(st.cible, 'question') : pluriel(st.cible, 'notion')) + '</span>' +
+      return '<div class="qz-barre en-serie"><span class="qz-bandeau"><span class="qz-dd-ico">' + (st.test != null ? '🧪' : st.revision ? '🔁' : '🎯') + '</span><b>' + (st.test != null ? 'Test ' + (st.test + 1) : st.revision ? 'Révision' : 'Révision ciblée') + '</b> · ' + (st.test != null || st.revision ? pluriel(st.cible, 'question') : pluriel(st.cible, 'notion')) + '</span>' +
         '<button type="button" class="quiz-link qz-quitter" data-act="quitter">Quitter la série</button></div>';
     }
     if (enSerie && st) {
@@ -1860,6 +1866,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     if (v === 'series') return mesSeries();
     if (v === 'seances') return seancesVue();
     if (v === 'notions') return mesNotions();
+    if (v === 'revision') return revisionVue();
     if (v === 'support') return supportVue();
     if (v === 'test') return monTest();
     if (v === 'profil') return profilVue();
@@ -2834,6 +2841,86 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     if (apres) apres.insertAdjacentHTML('afterend', html); else root.insertAdjacentHTML('afterbegin', html);
     document.getElementById('nt-quota').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
+  // ── Révision : refaire les questions déjà faites, autant de fois que l'on veut ──
+  // Questions faites = questions vues dans la progression du compte (navigateur + base, fusionnées par charger()),
+  // pour les matières des domaines choisis. Une série de révision compte comme une autre (progression, Mes stats).
+  var rv = { mat: '', filtre: 'toutes', taille: 20, cats: {} };
+  function revisionVue() {
+    st = null; tst = null; intro(false); marquerOnglet('revision');
+    root.innerHTML = '<div class="quiz-card"><p>Chargement de vos questions déjà faites…</p></div>';
+    SB.auth.getSession().then(function (r) {
+      if (!r.data.session) return connexion();
+      if (!domainesCharges && !revisionVue.dom) { revisionVue.dom = 1; return chargerDomaines().then(revisionVue); }
+      return api('/api/quiz/compte').then(function (c) { var premier = !compte; compte = c; return premier ? adopterProgression() : null; })
+        .then(function () { return synchroniser(); })
+        .then(function () { return Promise.all(MATIERES.map(function (m) { return charger(m[0]).catch(function () { return null; }); })); })
+        .then(function (cats) {
+          if (vue() !== 'revision') return;
+          rv.cats = {}; MATIERES.forEach(function (m, i) { if (cats[i]) rv.cats[m[0]] = cats[i]; });
+          dessinerRevision();
+        });
+    }).catch(function (e) { if (e && e.status === 401) return connexion(); if (e && e.status === 402) return boot(true); erreur('Vos questions n’ont pas pu être chargées. Réessayez dans quelques instants.'); });
+  }
+  // Questions déjà faites d'une matière : { q, mat, rate } (rate = jamais réussie)
+  function faitesMat(mat) {
+    var cat = rv.cats[mat], pm = prog(mat), res = [];
+    if (!cat) return res;
+    cat.ordre.forEach(function (k) {
+      var s = pm.notions[k]; if (!s || !s.vus || !s.vus.length) return;
+      var vus = s.vus.map(String), ok = (s.ok || []).map(String);
+      cat.notions[k].questions.forEach(function (q) { if (vus.indexOf(String(q.id)) >= 0) res.push({ q: q, mat: mat, rate: ok.indexOf(String(q.id)) < 0 }); });
+    });
+    return res;
+  }
+  function poolRevision(mat, filtre) {
+    var l = [];
+    (mat ? [mat] : MATIERES.map(function (m) { return m[0]; })).forEach(function (m) { l = l.concat(faitesMat(m)); });
+    return filtre === 'erreurs' ? l.filter(function (x) { return x.rate; }) : l;
+  }
+  function dessinerRevision() {
+    var nf = function (x) { return x.toLocaleString('fr-FR'); };
+    var parMat = {}; MATIERES.forEach(function (m) { parMat[m[0]] = faitesMat(m[0]); });
+    var toutes = poolRevision('', 'toutes'), erreurs = toutes.filter(function (x) { return x.rate; });
+    if (rv.mat && !parMat[rv.mat]) rv.mat = '';
+    var pool = poolRevision(rv.mat, rv.filtre), dispo = pool.length;
+    var n = rv.taille === 'tout' ? dispo : Math.min(rv.taille, dispo);
+    var pill = function (attr, val, on, txt, nb) { return '<button type="button" class="nt-pill rv-pill" data-' + attr + '="' + val + '" aria-pressed="' + on + '">' + txt + (nb != null ? '<small>' + nf(nb) + '</small>' : '') + '</button>'; };
+    var tete = '<div class="qz-page-tete"><h1>Révision</h1><p>Refaites les questions que vous avez déjà rencontrées, autant de fois que vous le voulez. Chaque série est tirée au hasard parmi vos questions déjà faites : vous pouvez tout revoir, ou seulement les questions que vous n’avez encore jamais réussies.</p></div>';
+    if (!toutes.length) {
+      root.innerHTML = tete + '<section class="quiz-card nt-carte"><h2>Aucune question à réviser pour l’instant</h2><p>Les questions que vous faites dans vos séries, vos séances et vos tests apparaîtront ici. Vous pourrez ensuite les refaire autant de fois que vous le voulez.</p>' +
+        '<div class="quiz-actions"><a class="quiz-btn" href="/quizapp">Lancer ma première série</a></div></section>';
+      return;
+    }
+    root.innerHTML = tete +
+      '<section class="quiz-card nt-carte" aria-labelledby="rv-t"><h2 id="rv-t">Mes questions déjà faites</h2>' +
+      '<div class="stats nt-stats"><div class="stat s-m"><b>' + nf(toutes.length) + '</b><span>' + (toutes.length > 1 ? 'questions faites' : 'question faite') + '</span></div>' +
+      '<div class="stat s-r"><b>' + nf(erreurs.length) + '</b><span>' + (erreurs.length > 1 ? 'jamais réussies' : 'jamais réussie') + '</span></div></div>' +
+      '<div class="rv-ligne"><span class="lbl">Matière</span><div class="nt-pills" role="group" aria-label="Matière">' +
+        pill('rv-mat', '', !rv.mat, 'Toutes', toutes.length) +
+        MATIERES.filter(function (m) { return parMat[m[0]].length; }).map(function (m) { return pill('rv-mat', m[0], rv.mat === m[0], esc(court(m[0])), parMat[m[0]].length); }).join('') + '</div></div>' +
+      '<div class="rv-ligne"><span class="lbl">Questions</span><div class="nt-pills" role="group" aria-label="Questions">' +
+        pill('rv-filtre', 'toutes', rv.filtre === 'toutes', 'Toutes mes questions', poolRevision(rv.mat, 'toutes').length) +
+        pill('rv-filtre', 'erreurs', rv.filtre === 'erreurs', 'Seulement mes erreurs', poolRevision(rv.mat, 'erreurs').length) + '</div></div>' +
+      '<div class="rv-ligne"><span class="lbl">Longueur</span><div class="nt-pills" role="group" aria-label="Nombre de questions">' +
+        [10, 20, 40].filter(function (t) { return t < dispo; }).map(function (t) { return pill('rv-taille', t, rv.taille === t, t + ' questions'); }).join('') +
+        pill('rv-taille', 'tout', rv.taille === 'tout' || rv.taille >= dispo, 'Toutes (' + nf(dispo) + ')') + '</div></div>' +
+      (dispo ? '<div class="quiz-actions rv-lancer"><button type="button" class="quiz-btn" data-act="rv-lancer">Lancer la révision · ' + pluriel(n, 'question') + '</button></div>'
+        : '<p class="nt-bravo">🎉 Aucune erreur à revoir ici : vous avez réussi au moins une fois toutes les questions déjà faites.</p>') +
+      '</section>';
+  }
+  function lancerRevision(pres) {
+    var e = essaiActif();
+    if (e && e.termine) return quotaJour(pres);
+    var pool = poolRevision(rv.mat, rv.filtre); if (!pool.length) return;
+    // « Seulement mes erreurs » : les questions jamais réussies ; sinon tirage au hasard parmi toutes les questions faites
+    var serie = melange(pool).slice(0, rv.taille === 'tout' ? pool.length : rv.taille).map(function (x) {
+      return Object.assign({}, x.q, { mat: x.mat, choix: x.q.type === 'qcm' ? melange(x.q.choix) : x.q.choix });
+    });
+    if (e) serie = serie.slice(0, e.restantes);
+    if (!serie.length) return;
+    st = { mat: serie[0].mat, niveau: serie[0].niveau, cible: serie.length, revision: true, themes: null, cat: rv.cats[serie[0].mat], serie: serie, i: 0, score: 0, recap: [], sel: [], repondu: false };
+    question();
+  }
   function finCible() {
     var n = st.serie.length, s = st.score, note = Math.round(s / n * 20 * 2) / 2;
     st.fini = true;
@@ -2847,10 +2934,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       garderSerie(m, niv || 'facile', rs.filter(function (r) { return r.ok; }).length, rs.length, !!essaiActif(), rs);
     });
     root.innerHTML = barreFiltres(false) + '<div class="quiz-card quiz-score">' +
-      '<div class="quiz-top" style="justify-content:center"><span class="mat">' + (st.test != null ? '🧪 Test ' + (st.test + 1) + ' · ' + TESTS[st.test][1] : 'Révision ciblée · ' + pluriel(st.cible, 'notion')) + '</span></div>' +
+      '<div class="quiz-top" style="justify-content:center"><span class="mat">' + (st.test != null ? '🧪 Test ' + (st.test + 1) + ' · ' + TESTS[st.test][1] : st.revision ? '🔁 Révision · ' + pluriel(st.cible, 'question') : 'Révision ciblée · ' + pluriel(st.cible, 'notion')) + '</span></div>' +
       '<div class="big">' + String(note).replace('.', ',') + ' / 20</div><p>' + s + ' bonne' + (s > 1 ? 's' : '') + ' réponse' + (s > 1 ? 's' : '') + ' sur ' + n + '.</p>' +
       (essaiActif() ? '<div class="essai-bandeau qz-essai-fin"><div class="qz-essai-ligne">🎁 <strong>Questions gratuites du jour</strong>' + compteurEssai(compte.essai) + '</div></div>' : '') +
-      (st.test != null ? '<div class="quiz-actions"><a class="quiz-btn" href="/quizapp">Retour à mon parcours</a></div>' : '<div class="quiz-actions"><a class="quiz-btn" href="/quizapp?vue=notions">Retour à Mes notions</a><a class="quiz-btn ghost" href="/quizapp">Lancer une série</a></div>') +
+      (st.test != null ? '<div class="quiz-actions"><a class="quiz-btn" href="/quizapp">Retour à mon parcours</a></div>' : st.revision ? '<div class="quiz-actions"><button type="button" class="quiz-btn" data-act="rv-lancer">Nouvelle révision</button><a class="quiz-btn ghost" href="/quizapp?vue=revision">Retour à Révision</a></div>' : '<div class="quiz-actions"><a class="quiz-btn" href="/quizapp?vue=notions">Retour à Mes notions</a><a class="quiz-btn ghost" href="/quizapp">Lancer une série</a></div>') +
       '<div class="quiz-recap">' + st.recap.map(function (r) {
         return '<div class="' + (r.ok ? 'r-ok' : 'r-ko') + '">' + esc(r.q) + (r.ok ? '' : ' <em>Réponse : ' + esc(r.attendu) + '</em>') + '</div>';
       }).join('') + '</div></div>';
@@ -3986,7 +4073,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     if (st.sj) return sjEntete(q);
     var n = st.serie.length;
     var e = essaiActif();
-    return '<div class="quiz-top"><span class="mat">' + esc(label(q.mat || st.mat)) + ' · ' + (st.test != null ? 'Test ' + (st.test + 1) : st.cible ? 'Révision ciblée' : NIVEAUX[st.niveau]) + '</span><span>Question ' + (st.i + 1) + ' / ' + n + '</span></div>' +
+    return '<div class="quiz-top"><span class="mat">' + esc(label(q.mat || st.mat)) + ' · ' + (st.test != null ? 'Test ' + (st.test + 1) : st.revision ? 'Révision' : st.cible ? 'Révision ciblée' : NIVEAUX[st.niveau]) + '</span><span>Question ' + (st.i + 1) + ' / ' + n + '</span></div>' +
       (e ? '<div class="qz-essai-ligne qz-essai-serie" id="qz-compteur">🎁 Questions gratuites du jour' + compteurEssai(e) + '</div>' : '') +
       '<div class="quiz-bar"><span style="width:' + Math.round(st.i / n * 100) + '%"></span></div>' +
       '<div class="quiz-meta"><span class="chip ' + q.niveau + '">' + (NIVEAUX[q.niveau] || '') + '</span>' +
@@ -4348,6 +4435,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       return;
     }
     if (b.dataset.ntNotion) { demarrerNotions([{ matiere: nt.mat, notion: b.dataset.ntNotion }], b); return; }
+    if (b.dataset.rvMat !== undefined) { rv.mat = b.dataset.rvMat; dessinerRevision(); return; }
+    if (b.dataset.rvFiltre) { rv.filtre = b.dataset.rvFiltre; dessinerRevision(); return; }
+    if (b.dataset.rvTaille) { rv.taille = b.dataset.rvTaille === 'tout' ? 'tout' : +b.dataset.rvTaille; dessinerRevision(); return; }
+    if (act === 'rv-lancer') { lancerRevision(b); return; }
     if (act === 'nt-revoir') { demarrerNotions(nt.revoir.map(function (x) { return { matiere: x.matiere, notion: x.notion }; }), b); return; }
     if (act === 'valider' && st && !st.repondu) {
       var toks = root.querySelectorAll('.tok'); toks.forEach(function (x) { x.disabled = true; }); b.disabled = true;
@@ -4400,7 +4491,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     else if (act === 'pf-modifier') { var pp = lireProfil(); pfEdit = { prenom: pp.prenom, concours: pp.concours, academie: pp.academie }; afficherProfil(); }
     else if (act === 'pf-annuler') { pfEdit = null; afficherProfil(); }
     else if (act === 'pf-enregistrer') enregistrerProfil();
-    else if (act === 'quitter' && confirm('Quitter la série en cours ? Vos réponses déjà données sont enregistrées.')) { if (st && st.cible && vue() === 'notions') { mesNotions(); top(); } else { accueil(); top(); } }
+    else if (act === 'quitter' && confirm('Quitter la série en cours ? Vos réponses déjà données sont enregistrées.')) { if (st && st.revision && vue() === 'revision') { revisionVue(); top(); } else if (st && st.cible && vue() === 'notions') { mesNotions(); top(); } else { accueil(); top(); } }
     else if (act === 'reset' && confirm('Effacer votre progression dans cette matière ?')) { var p = lire(); delete p[choix.mat]; ecrire(p); accueil(); }
   });
   // Clic en dehors d'une liste ouverte, ou Échap : la liste se ferme

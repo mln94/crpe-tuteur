@@ -43,3 +43,28 @@ arebours|À rebours
 carmen2|Carmen (Mérimée)
 boule2|Boule de suif (recueil)
 belami2|Bel-Ami/Édition Ollendorff, 1901
+bourgeois|Le Bourgeois gentilhomme/Édition Louandre, 1910
+misanthrope|Le Misanthrope/Édition Louandre, 1910
+scapin|Les Fourberies de Scapin/Édition Louandre, 1910
+malade|Le Malade imaginaire
+cid|Le Cid/Édition Ginn
+phedre|Phèdre (Racine), Didot, 1854
+ruyblas|Ruy Blas
+ubu|Ubu roi (1896)
+lorenzaccio|Lorenzaccio
+tartuffe|Tartuffe ou l’Imposteur/Édition Louandre, 1910
+caracteres|Les Caractères
+lenfant|L’Enfant (Vallès)
+reveries|Les Rêveries du promeneur solitaire
+avare|L’Avare (Molière)/Édition Louandre, 1910
+femmessavantes|Les Femmes savantes/Édition Louandre, 1910
+artpoetique|Boileau - Œuvres poétiques/L’Art poétique
+buffon|Discours sur le style
+pascal07|Œuvres complètes de Blaise Pascal Hachette 1871, vol1/Pensées/Article 07
+misere|Discours à l’Assemblée législative 1849-1851 LA MISÈRE
+assommoir|L’Assommoir
+corinne2|Corinne ou l’Italie/Livre II
+flaubert0303|Correspondance de Gustave Flaubert/Tome 2/0303
+balzacap|Avant-Propos de La Comédie humaine
+tolerance23|Traité sur la tolérance/Édition Garnier 1879/23
+rene|René

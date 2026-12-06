@@ -4,7 +4,7 @@
 //   node scripts/agents_suivi.mjs --prochaine-veille                   prend le plus ancien passage en attente → affiche « <id> <jour> »
 //   node scripts/agents_suivi.mjs --enregistrer-veille <fichier.json> <run_id>
 //        fichier : { jour, groupes_lus, groupes_echec: [{groupe, raison}], resume,
-//                    messages: [{ post_le, groupe, groupe_slug, lien_groupe, pseudo, message, type_demande, lien_post, reponse }] }
+//                    messages: [{ post_le, groupe, groupe_slug, lien_groupe, pseudo, message, type_demande, lien_post, reponse, statut }] }
 //   node scripts/agents_suivi.mjs --echec-veille <run_id> "<raison>"   marque en erreur un passage resté « en_cours »
 //   node scripts/agents_suivi.mjs --etat <clé> "<valeur>"                 enregistre l'état d'un programme du Mac
 //   node scripts/agents_suivi.mjs --sync-blog                          envoie l'état des articles de Ressources/articles-auto/
@@ -47,9 +47,13 @@ if (cmd === '--planifier-veille') {
     jour: d.jour, post_le: m.post_le || null, groupe: m.groupe, groupe_slug: m.groupe_slug || null, lien_groupe: m.lien_groupe || null,
     pseudo: m.pseudo || null, message: m.message, type_demande: m.type_demande || null, lien_post: m.lien_post || null,
     reponse: m.reponse || null, run_id: run || null,
+    statut: m.statut === 'Répondu' ? 'Répondu' : 'À répondre',  // 'Répondu' = commentaire publié par l'agent
   }));
-  // Un post déjà enregistré (même lien) garde son statut et sa réponse
+  // Un post déjà enregistré (même lien) garde son statut et sa réponse…
   if (msgs.length) ok(await sb.from('agents_veille_messages').upsert(msgs, { onConflict: 'lien_post', ignoreDuplicates: true }));
+  // …sauf s'il vient d'être commenté par l'agent : il passe alors à « Répondu »
+  const publies = msgs.filter(m => m.statut === 'Répondu' && m.lien_post).map(m => m.lien_post);
+  if (publies.length) ok(await sb.from('agents_veille_messages').update({ statut: 'Répondu', updated_at: new Date().toISOString() }).in('lien_post', publies));
   const maj = { statut: 'ok', fin: new Date().toISOString(), groupes_lus: d.groupes_lus ?? null, groupes_echec: d.groupes_echec || [],
     messages_retenus: msgs.length, resume: d.resume || null };
   if (run) ok(await sb.from('agents_runs').update(maj).eq('id', run));

@@ -5,6 +5,8 @@ CORPUS=sys.argv[1]; LOT=sys.argv[2] if len(sys.argv)>2 else '*'
 def norm(s):
     s=s.replace('’',"'").replace(' ',' ').replace(' ',' ')
     s=s.replace('…','...')
+    s=s.replace('ſ','s')  # s long des éditions anciennes (Ubu roi, 1896)
+    s=re.sub(r'\s*—\s*',' — ',s)  # espaces autour du tiret de dialogue, variables selon les éditions
     s=re.sub(r'[«»"“”]','',s)
     s=re.sub(r'\s+',' ',s)
     return s.strip()
@@ -13,7 +15,8 @@ ok=ko=0
 for f in sorted(glob.glob(LOT+'_*.json')):
     for x in json.load(open(f)):
         if x.get('statut')!='citation': continue
-        t=textes[x['source']]
+        # source : une œuvre, ou une liste d'œuvres quand le texte support réunit deux extraits
+        t=' '.join(textes[s] for s in (x['source'] if isinstance(x['source'],list) else [x['source']]))
         morceaux=[x['verif']]
         cit=x['texte_support'].split('\n',1)[1]
         # passage cité : on vérifie chaque segment séparé par une coupure […] ou un saut de ligne
