@@ -3327,7 +3327,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   function enregistrerProfil() {
     var p = { prenom: pfEdit.prenom.trim(), concours: pfEdit.concours, academie: pfEdit.academie };
     try { localStorage.setItem('crpe_profile', JSON.stringify(p)); } catch (e) {}
-    SB.auth.updateUser({ data: { prenom: p.prenom, concours: p.concours, academie: p.academie } }).catch(function () {});
+    SB.auth.updateUser({ data: { prenom: p.prenom, concours: p.concours, academie: p.academie } }).catch(function () {})
+      .then(function () { api('/api/profil/klaviyo', { method: 'POST' }).catch(function () {}); });
     pfEdit = null; afficherProfil();
   }
 
@@ -3367,7 +3368,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       if (vide(d.telephone)) delete d.telephone;
       this.disabled = true; this.textContent = 'Enregistrement…';
       try { localStorage.setItem('crpe_profile', JSON.stringify({ prenom: d.prenom, concours: d.concours, academie: d.academie })); } catch (e) {}
-      SB.auth.updateUser({ data: d }).catch(function () {}).then(function () { profilVerifie = true; aiguiller(c); });
+      SB.auth.updateUser({ data: d }).catch(function () {}).then(function () {
+        api('/api/profil/klaviyo', { method: 'POST' }).catch(function () {}); // Klaviyo : année, académie, concours, passages
+        profilVerifie = true; aiguiller(c);
+      });
     });
   }
   function aiguiller(c) {

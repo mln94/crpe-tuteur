@@ -8380,12 +8380,26 @@ function AppContent({ authUser }) {
   };
 
   // Compte incomplet : les informations sont enregistrées dans le compte (partagé avec le Quiz CRPE), puis l'app s'ouvre
-  const completerProfil = async (p) => {
+  // Enregistre dans le compte (partagé avec le Quiz ; recopié dans profils_utilisateurs par un trigger) puis dans Klaviyo
+  const enregistrerCompte = async (p) => {
     const data = Object.fromEntries(Object.entries(p).filter(([, x]) => !champVide(x)));
-    try { await sbClient.auth.updateUser({ data }); }
+    try {
+      await sbClient.auth.updateUser({ data });
+      // Klaviyo : année du CRPE, académie, concours, nombre de passages (relus dans le compte par le serveur)
+      const { data: { session } } = await sbClient.auth.getSession();
+      if (session) fetch('/api/profil/klaviyo', { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}` } }).catch(() => {});
+    }
     catch (e) { console.warn('[profil] enregistrement impossible', e); }
+  };
+  const completerProfil = async (p) => {
+    await enregistrerCompte(p);
     handleOnboarding({ prenom: p.prenom, concours: p.concours, academie: p.academie });
     setProfilAComplet(false);
+  };
+  // Profil modifié dans l'onglet Profil : aussi enregistré dans le compte (avant : seulement dans ce navigateur)
+  const modifierProfil = (p) => {
+    handleOnboarding(p);
+    enregistrerCompte({ prenom: p.prenom, concours: p.concours, academie: p.academie });
   };
 
   const archiveSession = (matiere) => {
@@ -8710,7 +8724,7 @@ function AppContent({ authUser }) {
               <ProfileView
                 profile={profile}
                 authUser={authUser}
-                onUpdateProfile={handleOnboarding}
+                onUpdateProfile={modifierProfil}
               />
             )}
             {activeTab === 'support' && <SupportView authUser={authUser} onUnreadChange={setUnreadSupport} preset={supportPreset} />}

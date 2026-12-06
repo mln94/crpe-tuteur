@@ -325,12 +325,14 @@ app.post('/api/newsletter/subscribe', async (req, res) => {
   }
 });
 
-// Klaviyo : année où la personne passera le CRPE et nombre de fois où elle l'a déjà passé (0 = première fois, 3 = 3 fois ou plus),
-// tels que demandés à l'inscription ; une valeur absente ou invalide n'est pas envoyée
+// Klaviyo : année où la personne passera le CRPE, nombre de fois où elle l'a déjà passé (0 = première fois, 3 = 3 fois ou plus),
+// académie et concours, tels que demandés à l'inscription ou au profil ; une valeur absente ou invalide n'est pas envoyée
 function proprietesExamen(src) {
   const annee = String(src?.annee_examen ?? '').trim().slice(0, 40);
+  const academie = String(src?.academie ?? '').trim().slice(0, 60);
+  const concours = String(src?.concours ?? '').trim().slice(0, 120);
   const t = Number(src?.tentatives_crpe);
-  return { ...(annee ? { annee_examen: annee } : {}),
+  return { ...(annee ? { annee_examen: annee } : {}), ...(academie ? { academie } : {}), ...(concours ? { concours } : {}),
     ...(src?.tentatives_crpe !== null && src?.tentatives_crpe !== '' && Number.isInteger(t) && t >= 0 && t <= 3 ? { tentatives_crpe: t } : {}) };
 }
 
@@ -381,6 +383,22 @@ app.post('/api/klaviyo/signup', async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     console.error('[Klaviyo signup]', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Profil complété dans PassCRPE ou le Quiz CRPE (« Complétez votre profil ») : année du CRPE, académie, concours et
+// nombre de passages recopiés dans Klaviyo. Les valeurs sont relues dans le compte (jamais prises dans la requête).
+app.post('/api/profil/klaviyo', async (req, res) => {
+  if (!klaviyoGuard(res)) return;
+  const user = await getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ error: 'Non connecté.' });
+  try {
+    const props = proprietesExamen(user.user_metadata || {});
+    if (Object.keys(props).length) await klaviyoSetProperties(user.email, props);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[Klaviyo profil]', err.message);
     res.status(500).json({ error: err.message });
   }
 });
