@@ -3339,8 +3339,44 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   }
   // Choix de l'écran selon le compte : connexion → test → résultat et paiement → quiz
   // Choix de l'écran d'après le compte
+  // Informations demandées à l'inscription sur le site : un compte qui n'en a pas toutes (ex. inscription via le challenge)
+  // les complète avant d'entrer dans le quiz (mêmes champs que PassCRPE, enregistrés dans le compte partagé)
+  var PROFIL_REQUIS = ['prenom', 'nom', 'concours', 'academie', 'annee_examen', 'tentatives_crpe'], profilVerifie = false;
+  var ANNEES_EXAMEN = ['2027', '2028', '2029', 'Je ne sais pas encore'], TENTATIVES = [['0', 'Jamais, ce sera ma première fois'], ['1', '1 fois'], ['2', '2 fois'], ['3', '3 fois ou plus']];
+  function vide(v) { return v === undefined || v === null || String(v).trim() === ''; }
+  function completerProfilQuiz(c, user) {
+    var m = user.user_metadata || {}, manque = PROFIL_REQUIS.filter(function (k) { return vide(m[k]); });
+    if (vide(m.telephone)) manque.push('telephone');
+    var sel = function (id, vals, val, vide1) { return '<select id="' + id + '"><option value="">' + vide1 + '</option>' + vals.map(function (o) { var k = Array.isArray(o) ? o[0] : o, t = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(k) + '"' + (String(val) === k ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>'; };
+    var champ = function (k, lbl, html) { return manque.indexOf(k) < 0 ? '' : '<div class="pf-champ"><label for="cp-' + k + '">' + lbl + '</label>' + html + '</div>'; };
+    root.innerHTML = '<div class="pf"><h2 class="pf-h">Complétez votre profil</h2><div class="pf-carte"><p style="margin:0 0 14px;color:var(--gray-600);font-size:14px">Encore quelques informations pour adapter votre préparation.</p>' +
+      champ('prenom', 'Prénom', '<input id="cp-prenom" autocomplete="given-name" value="' + esc(m.prenom || '') + '">') +
+      champ('nom', 'Nom', '<input id="cp-nom" autocomplete="family-name" value="' + esc(m.nom || '') + '">') +
+      champ('concours', 'Concours préparé', sel('cp-concours', CONCOURS, m.concours || '', 'Choisir un concours…')) +
+      champ('academie', 'Académie', sel('cp-academie', ACADEMIES, m.academie || '', 'Choisir une académie…')) +
+      champ('annee_examen', 'Année où vous passerez le CRPE', sel('cp-annee_examen', ANNEES_EXAMEN, m.annee_examen || '', 'Choisir une année…')) +
+      champ('tentatives_crpe', 'Combien de fois avez-vous déjà passé le CRPE ?', sel('cp-tentatives_crpe', TENTATIVES, vide(m.tentatives_crpe) ? '' : String(m.tentatives_crpe), 'Choisir…')) +
+      champ('telephone', 'Téléphone (facultatif)', '<input id="cp-telephone" type="tel" inputmode="tel" autocomplete="tel" placeholder="06 12 34 56 78">') +
+      '<p class="quiz-msg" id="cp-err" hidden></p><button type="button" class="quiz-btn" id="cp-ok" style="width:100%">Accéder au quiz</button></div></div>';
+    top();
+    document.getElementById('cp-ok').addEventListener('click', function () {
+      var d = {};
+      PROFIL_REQUIS.concat('telephone').forEach(function (k) { var el = document.getElementById('cp-' + k); d[k] = el ? el.value.trim() : m[k]; });
+      if (PROFIL_REQUIS.some(function (k) { return vide(d[k]); })) { var e = document.getElementById('cp-err'); e.textContent = 'Veuillez remplir tous les champs (le téléphone est facultatif).'; e.hidden = false; return; }
+      d.tentatives_crpe = Number(d.tentatives_crpe);
+      if (vide(d.telephone)) delete d.telephone;
+      this.disabled = true; this.textContent = 'Enregistrement…';
+      try { localStorage.setItem('crpe_profile', JSON.stringify({ prenom: d.prenom, concours: d.concours, academie: d.academie })); } catch (e) {}
+      SB.auth.updateUser({ data: d }).catch(function () {}).then(function () { profilVerifie = true; aiguiller(c); });
+    });
+  }
   function aiguiller(c) {
     seanceCharger(); majChipSeance();  // séance en cours gardée dans ce navigateur : le chrono reprend
+    if (!profilVerifie) return SB.auth.getSession().then(function (r) {
+      var u = r.data.session && r.data.session.user, m = (u && u.user_metadata) || {};
+      if (u && PROFIL_REQUIS.some(function (k) { return vide(m[k]); })) return completerProfilQuiz(c, u);
+      profilVerifie = true; aiguiller(c);
+    });
     if (!c.positionnement) return introTest();
     if (!domainesCharges) return chargerDomaines().then(function () { aiguiller(c); });
     if (!domainesChoisis) return choixDomaines();

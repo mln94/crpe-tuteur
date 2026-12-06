@@ -1203,9 +1203,9 @@ async function fetchPaidStatus() {
       .from('profils_utilisateurs')
       .select('crpe_paid')
       .limit(1)
-      .single();
+      .maybeSingle();
     if (error) throw error;
-    return data?.crpe_paid === true;
+    return data?.crpe_paid === true; // pas encore de ligne : compte non payé (la semaine offerte reste proposée)
   } catch {
     return null; // null = non disponible (fallback localStorage)
   }
@@ -5512,6 +5512,100 @@ const ACADEMIES_LIST = [
   'Reims', 'Rennes', 'Rouen', 'Strasbourg', 'Toulouse', 'Versailles',
 ];
 
+// Informations demandées à l'inscription sur le site : un compte qui n'en a pas toutes (ex. inscription via le challenge)
+// les complète à la connexion. Le téléphone, facultatif, n'est proposé qu'en même temps.
+const PROFIL_REQUIS = ['prenom', 'nom', 'concours', 'academie', 'annee_examen', 'tentatives_crpe'];
+const ANNEES_EXAMEN = ['2027', '2028', '2029', 'Je ne sais pas encore'];
+const TENTATIVES_CRPE = [['0', 'Jamais, ce sera ma première fois'], ['1', '1 fois'], ['2', '2 fois'], ['3', '3 fois ou plus']];
+const champVide = (v) => v === undefined || v === null || String(v).trim() === '';
+const champsManquants = (meta = {}) => PROFIL_REQUIS.filter(k => champVide(meta[k]));
+
+function CompleterProfil({ meta = {}, onComplete }) {
+  const [manque] = useState(() => [...champsManquants(meta), ...(champVide(meta.telephone) ? ['telephone'] : [])]);
+  const [v, setV] = useState({
+    prenom: meta.prenom || '', nom: meta.nom || '', academie: meta.academie || '', annee_examen: meta.annee_examen || '',
+    concours: CONCOURS_LIST.includes(meta.concours) ? meta.concours : '',
+    tentatives_crpe: champVide(meta.tentatives_crpe) ? '' : String(meta.tentatives_crpe), telephone: meta.telephone || '',
+  });
+  const [envoi, setEnvoi] = useState(false);
+  const maj = (k) => (e) => setV(x => ({ ...x, [k]: e.target.value }));
+  const demande = (k) => manque.includes(k);
+  const ok = PROFIL_REQUIS.every(k => !champVide(v[k]));
+  const input = 'w-full px-3 py-2 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white';
+  const label = 'block text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1';
+  const valider = async () => {
+    if (!ok || envoi) return;
+    setEnvoi(true);
+    await onComplete({ ...v, prenom: v.prenom.trim(), nom: v.nom.trim(), telephone: v.telephone.trim(), tentatives_crpe: Number(v.tentatives_crpe) });
+    setEnvoi(false);
+  };
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-emerald-50 flex flex-col items-center justify-center px-5 py-6">
+      <div className="w-full max-w-sm">
+        <div className="flex items-center justify-center gap-3 mb-3">
+          <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-md flex-shrink-0">
+            <GraduationCap className="w-5 h-5 text-white" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-gray-900 leading-tight">Complétez votre profil</h1>
+            <p className="text-gray-500 text-xs">Encore quelques informations pour adapter votre préparation</p>
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex flex-col gap-4">
+          {(demande('prenom') || demande('nom')) && (
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className={label} htmlFor="cp-prenom">Prénom</label><input id="cp-prenom" className={input} value={v.prenom} onChange={maj('prenom')} autoComplete="given-name" /></div>
+              <div><label className={label} htmlFor="cp-nom">Nom</label><input id="cp-nom" className={input} value={v.nom} onChange={maj('nom')} autoComplete="family-name" /></div>
+            </div>
+          )}
+          {demande('concours') && (
+            <div>
+              <span className={label}>Concours préparé</span>
+              <div className="flex flex-col gap-1">
+                {CONCOURS_LIST.map(c => (
+                  <button key={c} type="button" onClick={() => setV(x => ({ ...x, concours: c }))}
+                    className={`py-1.5 px-3 rounded-xl border-2 text-xs font-medium text-left transition-all ${v.concours === c ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-gray-100 bg-white text-gray-600 hover:border-gray-200'}`}>
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {demande('academie') && (
+            <div><label className={label} htmlFor="cp-academie">Académie</label>
+              <select id="cp-academie" className={input} value={v.academie} onChange={maj('academie')}>
+                <option value="">Choisir une académie…</option>
+                {ACADEMIES_LIST.map(a => <option key={a} value={a}>{a}</option>)}
+              </select></div>
+          )}
+          {demande('annee_examen') && (
+            <div><label className={label} htmlFor="cp-annee">Année où vous passerez le CRPE</label>
+              <select id="cp-annee" className={input} value={v.annee_examen} onChange={maj('annee_examen')}>
+                <option value="">Choisir une année…</option>
+                {ANNEES_EXAMEN.map(a => <option key={a} value={a}>{a}</option>)}
+              </select></div>
+          )}
+          {demande('tentatives_crpe') && (
+            <div><label className={label} htmlFor="cp-tentatives">Combien de fois avez-vous déjà passé le CRPE ?</label>
+              <select id="cp-tentatives" className={input} value={v.tentatives_crpe} onChange={maj('tentatives_crpe')}>
+                <option value="">Choisir…</option>
+                {TENTATIVES_CRPE.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+              </select></div>
+          )}
+          {demande('telephone') && (
+            <div><label className={label} htmlFor="cp-tel">Téléphone (facultatif)</label>
+              <input id="cp-tel" type="tel" inputMode="tel" autoComplete="tel" placeholder="06 12 34 56 78" className={input} value={v.telephone} onChange={maj('telephone')} /></div>
+          )}
+          <button onClick={valider} disabled={!ok || envoi}
+            className="w-full bg-indigo-600 text-white py-2.5 rounded-xl font-semibold hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 text-sm">
+            {envoi ? 'Enregistrement…' : <>Accéder à l'application <ChevronRight className="w-4 h-4" /></>}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Onboarding({ onComplete, initial = {} }) {
   const [prenom, setPrenom] = useState(initial.prenom || '');
   const [concours, setConcours] = useState(CONCOURS_LIST.includes(initial.concours) ? initial.concours : '');
@@ -8137,6 +8231,8 @@ function AppContent({ authUser }) {
 
   const [profile, setProfile] = useState(null);
   const [ready, setReady] = useState(false);
+  // Compte auquel il manque des informations de l'inscription (ex. inscription via le challenge) : demandées avant l'app
+  const [profilAComplet, setProfilAComplet] = useState(() => !!authUser && champsManquants(authUser.user_metadata || {}).length > 0);
   // Onglet d'ouverture et préréglage du support depuis l'adresse, ex. /app?onglet=support&produit=quiz&categorie=paiement
   const [supportPreset] = useState(() => {
     const q = new URLSearchParams(window.location.search);
@@ -8283,11 +8379,13 @@ function AppContent({ authUser }) {
     setProfile(p);
   };
 
-  // Compte sans concours (ex. inscription via le challenge) : on complète le profil et on l'enregistre dans le compte
+  // Compte incomplet : les informations sont enregistrées dans le compte (partagé avec le Quiz CRPE), puis l'app s'ouvre
   const completerProfil = async (p) => {
-    handleOnboarding(p);
-    try { await sbClient.auth.updateUser({ data: { prenom: p.prenom, concours: p.concours, academie: p.academie } }); }
-    catch (e) { console.warn('[profil] enregistrement du concours impossible', e); }
+    const data = Object.fromEntries(Object.entries(p).filter(([, x]) => !champVide(x)));
+    try { await sbClient.auth.updateUser({ data }); }
+    catch (e) { console.warn('[profil] enregistrement impossible', e); }
+    handleOnboarding({ prenom: p.prenom, concours: p.concours, academie: p.academie });
+    setProfilAComplet(false);
   };
 
   const archiveSession = (matiere) => {
@@ -8483,8 +8581,8 @@ function AppContent({ authUser }) {
     );
   }
 
-  if (!profile && authUser) return (
-    <Onboarding onComplete={completerProfil} initial={authUser.user_metadata || {}} />
+  if (authUser && (profilAComplet || !profile)) return (
+    <CompleterProfil meta={authUser.user_metadata || {}} onComplete={completerProfil} />
   );
 
   if (!profile) return (

@@ -785,13 +785,13 @@ footer .wrap { padding-block: 28px; display: flex; flex-wrap: wrap; justify-cont
               <span class="err" id="df-academie-err"></span>
             </div>
             <div class="field" id="df-annee-field" hidden>
-              <label for="df-annee">Année où vous passez le CRPE</label>
+              <label for="df-annee">Année où vous passerez le CRPE</label>
               <select id="df-annee">
               <option value="" selected disabled>Choisissez une année</option>
-              <option value="2027">Session 2027 (printemps 2027)</option>
-              <option value="2028">Session 2028</option>
-              <option value="2029+">2029 ou plus tard</option>
-              <option value="indecis">Je ne sais pas encore</option>
+              <option value="2027">2027</option>
+              <option value="2028">2028</option>
+              <option value="2029">2029</option>
+              <option value="Je ne sais pas encore">Je ne sais pas encore</option>
               </select>
               <span class="err" id="df-annee-err"></span>
             </div>
@@ -911,13 +911,13 @@ footer .wrap { padding-block: 28px; display: flex; flex-wrap: wrap; justify-cont
               <span class="err" id="academie-err"></span>
             </div>
             <div class="field" id="annee-field">
-              <label for="annee">Année où vous passez le CRPE</label>
+              <label for="annee">Année où vous passerez le CRPE</label>
               <select id="annee" required>
               <option value="" selected disabled>Choisissez une année</option>
-              <option value="2027">Session 2027 (printemps 2027)</option>
-              <option value="2028">Session 2028</option>
-              <option value="2029+">2029 ou plus tard</option>
-              <option value="indecis">Je ne sais pas encore</option>
+              <option value="2027">2027</option>
+              <option value="2028">2028</option>
+              <option value="2029">2029</option>
+              <option value="Je ne sais pas encore">Je ne sais pas encore</option>
               </select>
               <span class="err" id="annee-err"></span>
             </div>
@@ -1076,7 +1076,7 @@ function validate() {
     sujet_optionnel: $("sujet_optionnel").value,
     concours: $("concours").value,
     academie: $("academie").value,
-    annee_crpe: $("annee").value,
+    annee_examen: $("annee").value,
     newsletter: $("optin_newsletter").checked,
     partners: $("optin_partners").checked,
   };
@@ -1088,7 +1088,7 @@ function validate() {
   ok = setError("phone", d.phone || !$("phone").value.trim() ? "" : "Saisissez un numéro valide, par exemple 06 12 34 56 78, ou laissez le champ vide.") && ok;
   ok = setError("concours", d.concours ? "" : "Choisissez le concours que vous préparez.") && ok;
   ok = setError("academie", d.academie ? "" : "Choisissez votre académie, ou « Je ne sais pas encore ».") && ok;
-  ok = setError("annee", d.annee_crpe ? "" : "Indiquez l'année où vous passez le CRPE.") && ok;
+  ok = setError("annee", d.annee_examen ? "" : "Indiquez l'année où vous passez le CRPE.") && ok;
   ok = setError("sujet_optionnel", d.sujet_optionnel ? "" : "Choisissez votre 3e sujet, ou « Aucun ».") && ok;
   $("deja_passe-err").textContent = d.deja_passe ? "" : "Indiquez combien de fois vous avez déjà passé le CRPE.";
   ok = !!d.deja_passe && ok;
@@ -1115,7 +1115,7 @@ async function sendSignup(d) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       prenom: d.first_name, nom: d.last_name, email: d.email, password: d.password, telephone: d.phone,
-      tentatives_crpe: Number(d.deja_passe), sujet_optionnel: d.sujet_optionnel, concours: d.concours, academie: d.academie, annee_crpe: d.annee_crpe, consent_conseils: d.newsletter, consent_partenaires: d.partners,
+      tentatives_crpe: Number(d.deja_passe), sujet_optionnel: d.sujet_optionnel, concours: d.concours, academie: d.academie, annee_examen: d.annee_examen, consent_conseils: d.newsletter, consent_partenaires: d.partners,
       utm: SOURCE.utm, referrer: SOURCE.referrer,
     }),
   });
@@ -1191,7 +1191,7 @@ async function dejaAfficherFormulaire(session) {
   $("df-tentatives-field").hidden = Number.isInteger(m.tentatives_crpe);
   $("df-concours-field").hidden = !!m.concours;
   $("df-academie-field").hidden = !!m.academie;
-  $("df-annee-field").hidden = !!m.annee_crpe;
+  $("df-annee-field").hidden = !!m.annee_examen;
   if (m.telephone && !$("df-phone").value) $("df-phone").value = m.telephone;
   // Déjà participant·e : on reprend son téléphone et son sujet
   try {
@@ -1258,7 +1258,7 @@ $("deja-form").addEventListener("submit", async (e) => {
     sujet_optionnel: $("df-sujet").value,
     concours: m.concours || $("df-concours").value,
     academie: m.academie || $("df-academie").value,
-    annee_crpe: m.annee_crpe || $("df-annee").value,
+    annee_examen: m.annee_examen || $("df-annee").value,
     tentatives_crpe: Number.isInteger(m.tentatives_crpe) ? m.tentatives_crpe : ($("df-tentatives").value === "" ? null : Number($("df-tentatives").value)),
   };
   let ok = setError("df-prenom", d.prenom ? "" : "Indiquez votre prénom.");
@@ -1266,7 +1266,7 @@ $("deja-form").addEventListener("submit", async (e) => {
   ok = setError("df-phone", d.telephone || !$("df-phone").value.trim() ? "" : "Saisissez un numéro valide, par exemple 06 12 34 56 78, ou laissez le champ vide.") && ok;
   ok = setError("df-concours", d.concours ? "" : "Choisissez le concours que vous préparez.") && ok;
   ok = setError("df-academie", d.academie ? "" : "Choisissez votre académie, ou « Je ne sais pas encore ».") && ok;
-  ok = setError("df-annee", d.annee_crpe ? "" : "Indiquez l'année où vous passez le CRPE.") && ok;
+  ok = setError("df-annee", d.annee_examen ? "" : "Indiquez l'année où vous passez le CRPE.") && ok;
   ok = setError("df-sujet", d.sujet_optionnel ? "" : "Choisissez votre 3e sujet, ou « Aucun ».") && ok;
   ok = setError("df-tentatives", d.tentatives_crpe !== null ? "" : "Indiquez combien de fois vous avez déjà passé le CRPE.") && ok;
   if (!ok) { const bad = $("deja-form").querySelector('[aria-invalid="true"]'); if (bad) bad.focus(); return; }
