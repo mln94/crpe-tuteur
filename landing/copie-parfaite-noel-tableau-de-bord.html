@@ -125,6 +125,41 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .doc .lock { flex: none; font-size: .82rem; font-weight: 700; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 99px; padding: 6px 12px; white-space: nowrap; }
 .note { margin: 22px 0 0; padding: 14px 16px; border-left: 4px solid var(--blue); background: color-mix(in srgb, var(--blue) 7%, var(--paper)); border-radius: 0 10px 10px 0; font-size: .92rem; }
 @media (max-width: 560px) { .doc { flex-wrap: wrap; } .doc .btn, .doc .lock { width: 100%; text-align: center; } }
+.card.xwide { max-width: 860px; }
+.sujets { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.sj { display: flex; align-items: center; gap: 16px; padding: 18px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--paper); }
+.sj .num { flex: none; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-family: var(--font-display); font-weight: 800; font-size: 1.3rem; background: color-mix(in srgb, var(--blue) 12%, var(--paper)); color: var(--blue); }
+.sj.off .num { background: var(--surface); color: var(--muted); }
+.sj .t { flex: 1; min-width: 0; }
+.sj .t b { display: block; font-weight: 700; font-size: 1.02rem; }
+.etat { display: inline-block; margin-top: 4px; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.etat.ok { color: var(--ok); }
+.etat.encours { color: var(--blue); }
+.sj .btn { margin: 0; font-size: .95rem; padding: 10px 18px; flex: none; }
+.apercu { display: flex; align-items: center; gap: 10px; margin: 4px 0 18px; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 10px; font-size: .85rem; color: var(--muted); }
+.apercu select { width: auto; padding: 6px 10px; font-size: .85rem; }
+.retour { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--blue); cursor: pointer; margin: 0 0 14px; }
+.barre-sujet { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 6px; }
+.barre-sujet .btn { margin: 0; font-size: .95rem; padding: 10px 18px; }
+.partie { font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; margin: 26px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+.q { margin: 0 0 18px; }
+.q label { display: block; font-weight: 700; margin-bottom: 4px; }
+.q .consigne { margin: 0 0 8px; font-size: .9rem; color: var(--muted); }
+.q textarea { width: 100%; min-height: 130px; resize: vertical; font: inherit; line-height: 1.55; color: var(--ink); background: var(--paper); border: 2px solid var(--line-strong); border-radius: 10px; padding: 12px 14px; }
+.q textarea.long { min-height: 380px; }
+.q textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
+.q textarea[aria-invalid="true"] { border-color: var(--red); }
+.q .cpt { display: block; text-align: right; font-size: .78rem; color: var(--muted); margin-top: 4px; }
+.actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 24px -8px 0; padding: 14px 8px; background: var(--paper); border-top: 1px solid var(--line); }
+.actions .btn { margin: 0; font-size: .95rem; padding: 11px 18px; }
+.actions .statut { flex: 1; min-width: 180px; font-size: .85rem; color: var(--muted); }
+.confirm { margin-top: 12px; padding: 16px; border: 2px solid var(--blue); border-radius: 12px; background: color-mix(in srgb, var(--blue) 6%, var(--paper)); }
+.confirm p { margin: 0 0 12px; }
+.confirm .row { display: flex; flex-wrap: wrap; gap: 10px; }
+.confirm .btn { margin: 0; font-size: .95rem; padding: 10px 18px; }
+.soumis { margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, var(--paper)); color: var(--ok); font-weight: 600; font-size: .92rem; }
+.bientot { margin: 18px 0 0; padding: 16px; border: 2px dashed var(--line-strong); border-radius: 12px; color: var(--muted); }
+@media (max-width: 560px) { .sj { flex-wrap: wrap; } .sj .btn { width: 100%; } }
 footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 16px 24px; }
 @media (max-width: 480px) {
   .card { padding: 26px 18px 22px 40px; background-image: linear-gradient(90deg, transparent 22px, var(--margin) 22px, var(--margin) 24px, transparent 24px); }
@@ -253,7 +288,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       </form>
     </div>
 
-    <!-- Tableau de bord : sujets à télécharger -->
+    <!-- Tableau de bord : les trois sujets (maths, français, sujet optionnel choisi à l'inscription) -->
     <div class="done" id="done" hidden tabindex="-1">
       <p class="hand">La Copie Parfaite avant Noël</p>
       <h1 id="done-title">Bienvenue dans le challenge</h1>
@@ -261,12 +296,13 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         <p class="note" id="pas-inscrit-txt"></p>
       </div>
       <div id="contenu">
-        <h2>Vos sujets blancs</h2>
-        <p class="sub">Mathématiques, français et votre sujet optionnel : disponibles ici le <b>10 décembre à minuit</b>. Vous les travaillez à votre rythme jusqu'au 21 décembre.</p>
-        <ul class="docs" id="docs-sujets"></ul>
-        <h2>Pour vous échauffer</h2>
-        <p class="sub">Un premier sujet blanc et son corrigé, à faire dès maintenant.</p>
-        <ul class="docs" id="docs-echauffement"></ul>
+        <div class="apercu" id="apercu" hidden>
+          <label for="apercu-option">Aperçu admin · sujet optionnel :</label>
+          <select id="apercu-option"></select>
+        </div>
+        <h2>Vos 3 sujets blancs</h2>
+        <p class="sub" id="sujets-intro">Choisissez un sujet : téléchargez-le, puis rédigez et soumettez vos réponses ici, à votre rythme, jusqu'au 21 décembre à 23 h 59.</p>
+        <ul class="sujets" id="sujets"></ul>
         <p class="note">Bloqué·e sur une question ? Échangez avec les autres candidats dans le <a href="https://www.facebook.com/groups/1789421825661180" target="_blank" rel="noopener">groupe Facebook du challenge</a>.</p>
       </div>
       <div class="msg" id="dmsg" role="alert" style="margin-top:16px"></div>
@@ -274,6 +310,35 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         <span class="who">Connecté·e avec <b id="done-email"></b></span>
         <button class="linkish" type="button" id="logout">Se déconnecter</button>
       </div>
+    </div>
+
+    <!-- Un sujet : téléchargement du PDF et réponses écrites, question par question -->
+    <div id="sujet" hidden tabindex="-1">
+      <button type="button" class="retour" id="retour">← Mes sujets</button>
+      <p class="hand">La Copie Parfaite avant Noël</p>
+      <h1 id="sujet-titre"></h1>
+      <div class="barre-sujet">
+        <span class="sub" style="margin:0">Lisez le sujet en PDF, puis rédigez vos réponses ci-dessous.</span>
+        <button type="button" class="btn" id="sujet-pdf">Télécharger le sujet (PDF)</button>
+      </div>
+      <div class="soumis" id="sujet-soumis" hidden></div>
+      <div class="bientot" id="sujet-bientot" hidden>La saisie des réponses de ce sujet arrive très bientôt sur la plateforme. En attendant, téléchargez le sujet et commencez à le travailler.</div>
+      <form id="rform" novalidate hidden>
+        <div id="questions"></div>
+        <div class="actions">
+          <span class="statut" id="rstatut" aria-live="polite"></span>
+          <button type="button" class="btn btn-ghost" id="rsave">Enregistrer le brouillon</button>
+          <button type="submit" class="btn" id="rsubmit">Soumettre mes réponses</button>
+        </div>
+        <div class="confirm" id="rconfirm" hidden>
+          <p id="rconfirm-txt"></p>
+          <div class="row">
+            <button type="button" class="btn" id="rconfirm-ok">Oui, soumettre</button>
+            <button type="button" class="btn btn-ghost" id="rconfirm-non">Pas encore</button>
+          </div>
+        </div>
+        <div class="msg" id="rmsg" role="alert" style="margin-top:12px"></div>
+      </form>
     </div>
   </div>
 </main>
@@ -287,12 +352,16 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   var form = $("form"), email = $("email"), pwd = $("password"), btn = $("submit"), msg = $("msg");
   // Même projet Supabase que le site : une session ouverte sur passcrpe.fr est reprise ici
   var sb = window.supabase.createClient('https://zqwcermgfvcusuwjfviz.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpxd2Nlcm1nZnZjdXN1d2pmdml6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxNzkzMDYsImV4cCI6MjA4ODc1NTMwNn0.2QjrNafsARpnIA605-hh3jZWjMxZoyQzGTC3LL99Wr8');
-  var session = null, dernierEmail = "";
+  var session = null, dernierEmail = "", option = "", tableau = null;
+  // Accès anticipé (admin) : sujet optionnel choisi dans la page, transmis au serveur
+  function q(chemin) { return option ? chemin + (chemin.indexOf("?") < 0 ? "?" : "&") + "option=" + encodeURIComponent(option) : chemin; }
 
   function voir(id) {
-    ["login", "profil", "done"].forEach(function (x) { $(x).hidden = x !== id; });
+    ["login", "profil", "done", "sujet"].forEach(function (x) { $(x).hidden = x !== id; });
     $("card").classList.toggle("wide", id === "done");
+    $("card").classList.toggle("xwide", id === "sujet");
     if (id !== "login") $(id).focus();
+    window.scrollTo(0, 0);
   }
   function api(chemin, opts) {
     opts = opts || {};
@@ -313,7 +382,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     session = s;
     $("done-email").textContent = s.user.email;
     signalerConnexion();
-    return api("/api/challenge/tableau-de-bord").then(function (d) {
+    return api(q("/api/challenge/tableau-de-bord")).then(function (d) {
       if (d.manquants && d.manquants.length) return demanderProfil(d);
       afficherTableau(d);
     }).catch(function (e) {
@@ -342,7 +411,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       .then(function () {
         window.dataLayer && dataLayer.push({ event: "challenge_profil_complete" });
         sb.auth.refreshSession().catch(function () {}); // métadonnées du compte à jour dans la session
-        return api("/api/challenge/tableau-de-bord").then(afficherTableau);
+        return api(q("/api/challenge/tableau-de-bord")).then(afficherTableau);
       })
       .catch(function (e) { $("pmsg").textContent = e.message; })
       .finally(function () { b.disabled = false; b.textContent = "Accéder à mon tableau de bord"; });
@@ -351,7 +420,11 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     $(k).addEventListener("change", function () { $(k + "-err").textContent = ""; this.removeAttribute("aria-invalid"); });
   });
 
+  function dateCourte(iso) {
+    return new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  }
   function afficherTableau(d) {
+    tableau = d;
     $("done-title").textContent = d.prenom ? "Bienvenue " + d.prenom + " !" : "Bienvenue dans le challenge !";
     $("pas-inscrit").hidden = d.inscrit;
     $("contenu").hidden = !d.inscrit;
@@ -360,31 +433,129 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         ? "Votre compte PassCRPE n'est pas encore inscrit au challenge. <a href=\"/copie-parfaite-noel#inscription\">Inscrivez-vous ici</a> (gratuit, jusqu'au 8 décembre à 23 h 59), puis revenez sur cette page."
         : "Ce compte n'est pas inscrit au challenge, et les inscriptions sont closes depuis le 8 décembre. Une erreur ? Écrivez-nous à <a href=\"mailto:contact@passcrpe.fr\">contact@passcrpe.fr</a>.";
     }
-    var date = new Date("2026-12-10T00:00:00+01:00");
-    ["sujets", "echauffement"].forEach(function (g) {
-      $("docs-" + g).innerHTML = d.documents.filter(function (x) { return x.groupe === g; }).map(function (x) {
-        var avant = x.des && Date.now() < new Date(x.des).getTime();
-        var action = x.disponible ? '<button type="button" class="btn" data-doc="' + esc(x.id) + '">Télécharger</button>'
-          : '<span class="lock">' + (avant || x.des ? "Disponible le 10/12 à minuit" : "Bientôt disponible") + "</span>";
-        return '<li class="doc' + (x.disponible ? "" : " off") + '"><span class="ico" aria-hidden="true">PDF</span><span class="t"><b>' + esc(x.titre) + "</b><span>" +
-          (x.disponible ? "PDF à imprimer ou à lire à l'écran" : (avant ? "Le sujet apparaîtra ici automatiquement" : "En cours de mise en ligne")) + "</span></span>" + action + "</li>";
-      }).join("");
-    });
+    $("apercu").hidden = !d.acces_anticipe;
+    if (d.acces_anticipe) {
+      $("apercu-option").innerHTML = d.options.map(function (o) { return '<option value="' + esc(o.cle) + '"' + (o.cle === d.option ? " selected" : "") + ">" + esc(o.libelle) + "</option>"; }).join("");
+    }
+    var avant = Date.now() < new Date(d.ouverture).getTime() && !d.acces_anticipe;
+    $("sujets").innerHTML = d.sujets.map(function (s, i) {
+      var etat = !s.disponible ? (avant ? "Disponible le 10 décembre à minuit" : "Bientôt en ligne")
+        : s.soumis_at ? "✓ Réponses soumises le " + dateCourte(s.soumis_at)
+        : s.nb_repondues ? s.nb_repondues + " / " + s.nb_questions + " réponses rédigées (brouillon)"
+        : s.nb_questions ? s.nb_questions + " questions à rédiger" : "Sujet à télécharger";
+      var cls = s.soumis_at ? "ok" : s.nb_repondues ? "encours" : "";
+      return '<li class="sj' + (s.disponible ? "" : " off") + '"><span class="num" aria-hidden="true">' + (i + 1) + '</span><span class="t"><b>' + esc(s.titre) +
+        '</b><span class="etat ' + cls + '">' + esc(etat) + "</span></span>" +
+        (s.disponible ? '<button type="button" class="btn" data-sujet="' + esc(s.id) + '">' + (s.nb_repondues || s.soumis_at ? "Continuer" : "Commencer") + "</button>" : "") + "</li>";
+    }).join("");
     voir("done");
   }
+  $("apercu-option").addEventListener("change", function () {
+    option = this.value;
+    api(q("/api/challenge/tableau-de-bord")).then(afficherTableau).catch(function (e) { $("dmsg").textContent = e.message; });
+  });
 
-  // Téléchargement : lien signé demandé au serveur (valable 2 minutes)
+  /* ── Un sujet : PDF + réponses ── */
+  var courant = null, modifie = false, minuteur = null;
   $("done").addEventListener("click", function (ev) {
-    var b = ev.target.closest("[data-doc]"); if (!b) return;
-    var txt = b.textContent; b.disabled = true; b.textContent = "Préparation…"; $("dmsg").textContent = "";
-    api("/api/challenge/document/" + encodeURIComponent(b.dataset.doc), { method: "POST" })
-      .then(function (r) {
-        window.dataLayer && dataLayer.push({ event: "challenge_telechargement", document: b.dataset.doc });
-        location.href = r.url;
-      })
+    var b = ev.target.closest("[data-sujet]"); if (!b) return;
+    var txt = b.textContent; b.disabled = true; b.textContent = "Ouverture…"; $("dmsg").textContent = "";
+    api(q("/api/challenge/reponses/" + encodeURIComponent(b.dataset.sujet)))
+      .then(function (r) { ouvrirSujet(b.dataset.sujet, r); })
       .catch(function (e) { $("dmsg").textContent = e.message; })
       .finally(function () { b.disabled = false; b.textContent = txt; });
   });
+
+  function ouvrirSujet(id, r) {
+    courant = { id: id, questions: r.questions, ouvert: r.ouvert };
+    modifie = false;
+    $("sujet-titre").textContent = r.titre;
+    $("rmsg").textContent = ""; $("rconfirm").hidden = true;
+    $("sujet-bientot").hidden = r.questions.length > 0;
+    $("rform").hidden = !r.questions.length;
+    var partie = "", html = "";
+    r.questions.forEach(function (x) {
+      if (x.partie !== partie) { partie = x.partie; html += '<h2 class="partie">' + esc(partie) + "</h2>"; }
+      var v = r.reponses[x.id] || "";
+      html += '<div class="q"><label for="q-' + esc(x.id) + '">' + esc(x.titre) + '</label><p class="consigne">' + esc(x.consigne) + "</p>" +
+        '<textarea id="q-' + esc(x.id) + '" data-q="' + esc(x.id) + '" maxlength="' + x.max + '"' + (x.max > 8000 ? ' class="long"' : "") + (r.ouvert ? "" : " readonly") + ">" + esc(v) + "</textarea>" +
+        '<span class="cpt" id="cpt-' + esc(x.id) + '">' + v.length.toLocaleString("fr-FR") + " / " + x.max.toLocaleString("fr-FR") + " caractères</span></div>";
+    });
+    $("questions").innerHTML = html;
+    $("rsave").hidden = $("rsubmit").hidden = !r.ouvert;
+    afficherSoumission(r.soumis_at, r.nb_soumissions);
+    $("rstatut").textContent = !r.ouvert ? "Les réponses étaient à rendre avant le 21 décembre à 23 h 59."
+      : r.enregistre_at ? "Dernier enregistrement : " + dateCourte(r.enregistre_at) : "Vos réponses sont enregistrées automatiquement pendant que vous écrivez.";
+    voir("sujet");
+  }
+  function afficherSoumission(soumis, nb) {
+    $("sujet-soumis").hidden = !soumis;
+    if (soumis) $("sujet-soumis").textContent = "✓ Réponses soumises le " + dateCourte(soumis) + (nb > 1 ? " (" + nb + "e soumission)" : "") +
+      ". Vous pouvez encore les modifier et les soumettre de nouveau jusqu'au 21 décembre.";
+  }
+  function lireReponses() {
+    var o = {};
+    courant.questions.forEach(function (x) { o[x.id] = $("q-" + x.id).value; });
+    return o;
+  }
+  function enregistrer(soumettre) {
+    clearTimeout(minuteur);
+    if (!courant || !courant.ouvert) return Promise.resolve();
+    $("rstatut").textContent = soumettre ? "Soumission…" : "Enregistrement…";
+    var envoyees = lireReponses(); modifie = false;
+    return api(q("/api/challenge/reponses/" + encodeURIComponent(courant.id)), { method: "PUT", body: JSON.stringify({ reponses: envoyees, soumettre: !!soumettre }) })
+      .then(function (r) {
+        $("rstatut").textContent = "Enregistré à " + new Date(r.enregistre_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+        afficherSoumission(r.soumis_at, r.nb_soumissions);
+        return r;
+      })
+      .catch(function (e) { modifie = true; $("rstatut").textContent = "Non enregistré"; $("rmsg").textContent = e.message; throw e; });
+  }
+  $("questions").addEventListener("input", function (ev) {
+    var t = ev.target.closest("textarea"); if (!t) return;
+    var x = courant.questions.find(function (y) { return y.id === t.dataset.q; });
+    $("cpt-" + x.id).textContent = t.value.length.toLocaleString("fr-FR") + " / " + x.max.toLocaleString("fr-FR") + " caractères";
+    t.removeAttribute("aria-invalid"); $("rmsg").textContent = "";
+    modifie = true; $("rstatut").textContent = "Modifications non enregistrées…";
+    clearTimeout(minuteur); minuteur = setTimeout(function () { enregistrer(false).catch(function () {}); }, 2500);
+  });
+  $("rsave").addEventListener("click", function () { enregistrer(false).catch(function () {}); });
+  $("rform").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var r = lireReponses(), vides = courant.questions.filter(function (x) { return !r[x.id].trim(); });
+    courant.questions.forEach(function (x) { $("q-" + x.id).toggleAttribute("aria-invalid", vides.indexOf(x) >= 0); });
+    if (vides.length) {
+      $("rmsg").textContent = "Répondez à toutes les questions avant de soumettre : " + vides.length + " réponse" + (vides.length > 1 ? "s manquent" : " manque") + " (" + vides.map(function (x) { return x.partie.split(" ·")[0] + " " + x.titre.split(" (")[0]; }).join(", ") + ").";
+      $("q-" + vides[0].id).focus(); return;
+    }
+    $("rconfirm-txt").textContent = "Vous avez répondu aux " + courant.questions.length + " questions. Soumettre vos réponses maintenant ?";
+    $("rconfirm").hidden = false; $("rconfirm-ok").focus();
+  });
+  $("rconfirm-non").addEventListener("click", function () { $("rconfirm").hidden = true; });
+  $("rconfirm-ok").addEventListener("click", function () {
+    var b = this; b.disabled = true;
+    enregistrer(true).then(function () {
+      $("rconfirm").hidden = true;
+      window.dataLayer && dataLayer.push({ event: "challenge_reponses_soumises", sujet: courant.id });
+      $("sujet-soumis").focus && $("sujet-soumis").scrollIntoView({ behavior: "smooth", block: "center" });
+    }).catch(function () {}).finally(function () { b.disabled = false; });
+  });
+  $("retour").addEventListener("click", function () {
+    var suite = modifie ? enregistrer(false).catch(function () {}) : Promise.resolve();
+    suite.then(function () { return api(q("/api/challenge/tableau-de-bord")); }).then(afficherTableau)
+      .catch(function (e) { voir("done"); $("dmsg").textContent = e.message; });
+  });
+  window.addEventListener("beforeunload", function (ev) { if (modifie) { ev.preventDefault(); ev.returnValue = ""; } });
+
+  // Téléchargement du PDF : lien signé demandé au serveur (valable 2 minutes)
+  $("sujet-pdf").addEventListener("click", function () {
+    var b = this; b.disabled = true; b.textContent = "Préparation…"; $("rmsg").textContent = "";
+    api(q("/api/challenge/document/" + encodeURIComponent(courant.id)), { method: "POST" })
+      .then(function (r) { window.dataLayer && dataLayer.push({ event: "challenge_telechargement", document: courant.id }); location.href = r.url; })
+      .catch(function (e) { $("rmsg").textContent = e.message; if ($("rform").hidden) alerteBientot(e.message); })
+      .finally(function () { b.disabled = false; b.textContent = "Télécharger le sujet (PDF)"; });
+  });
+  function alerteBientot(m) { $("sujet-bientot").textContent = m; }
 
   // Session déjà ouverte : getUser relit le compte sur le serveur (adresse validée, métadonnées à jour)
   sb.auth.getSession().then(function (r) {
@@ -448,7 +619,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
 
   $("logout").addEventListener("click", async function () {
     await sb.auth.signOut();
-    pwd.value = ""; session = null;
+    pwd.value = ""; session = null; courant = null; modifie = false; option = "";
     voir("login");
   });
 })();

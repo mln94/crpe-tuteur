@@ -630,52 +630,59 @@ app.get('/api/challenge/mon-inscription', async (req, res) => {
 });
 
 /* ── Tableau de bord du challenge (/copie-parfaite-noel/tableau-de-bord) ──
-   Documents à télécharger, rangés dans le bucket privé challenge-noel-2026 de Supabase Storage :
-   echauffement/sujet.pdf et echauffement/corrige.pdf (disponibles tout de suite), puis sujets/maths.pdf, sujets/francais.pdf
-   et sujets/<sujet optionnel>.pdf (histoire-geographie, emc, anglais, sciences-technologie, arts), disponibles le 10 décembre à minuit.
-   Un document n'est proposé que si son fichier est déposé dans le bucket ; le lien de téléchargement est signé et valable 2 minutes. */
+   Trois sujets par participant : mathématiques, français et le sujet optionnel choisi à l'inscription (aucun s'il a choisi « aucun »).
+   Les PDF sont dans le bucket privé challenge-noel-2026 de Supabase Storage (sujets/<clé>.pdf) ; ils s'ouvrent le 10 décembre à minuit,
+   le lien de téléchargement est signé et valable 2 minutes. Les réponses écrites sont saisies sur la page, question par question
+   (CHALLENGE_QUESTIONS), enregistrées en brouillon puis soumises (table challenge_reponses), jusqu'au 21 décembre à 23 h 59. */
 const CHALLENGE_BUCKET = 'challenge-noel-2026';
 const CHALLENGE_SUJETS_DEBUT = new Date('2026-12-10T00:00:00+01:00');
-const CHALLENGE_LIBELLES_OPTIONNELS = { 'histoire-geographie': 'Histoire-géographie', emc: 'Enseignement moral et civique',
-  anglais: 'Anglais (langue vivante)', 'sciences-technologie': 'Sciences et technologie', arts: 'Arts' };
-function challengeDocuments(sujetOptionnel) {
-  const docs = [
-    { id: 'maths', groupe: 'sujets', titre: 'Sujet 1 · Mathématiques', fichier: 'sujets/maths.pdf', des: CHALLENGE_SUJETS_DEBUT },
-    { id: 'francais', groupe: 'sujets', titre: 'Sujet 2 · Français', fichier: 'sujets/francais.pdf', des: CHALLENGE_SUJETS_DEBUT },
-  ];
-  // 'tous' : accès anticipé (admin), les cinq sujets optionnels sont proposés
-  const options = sujetOptionnel === 'tous' ? Object.keys(CHALLENGE_LIBELLES_OPTIONNELS) : [sujetOptionnel].filter(o => CHALLENGE_LIBELLES_OPTIONNELS[o]);
-  for (const o of options) docs.push({ id: options.length > 1 ? 'optionnel-' + o : 'optionnel', groupe: 'sujets',
-    titre: 'Sujet 3 · ' + CHALLENGE_LIBELLES_OPTIONNELS[o] + ' (optionnel)', fichier: `sujets/${o}.pdf`, des: CHALLENGE_SUJETS_DEBUT });
-  docs.push(
-    { id: 'echauffement-sujet', groupe: 'echauffement', titre: "Sujet blanc d'échauffement · français et maths", fichier: 'echauffement/sujet.pdf', des: null },
-    { id: 'echauffement-corrige', groupe: 'echauffement', titre: "Corrigé du sujet d'échauffement", fichier: 'echauffement/corrige.pdf', des: null });
-  return docs;
+const CHALLENGE_REPONSES_FIN = new Date('2026-12-21T23:59:59+01:00');
+const CHALLENGE_LIBELLES = { maths: 'Mathématiques', francais: 'Français', 'histoire-geographie': 'Histoire-géographie',
+  emc: 'Enseignement moral et civique', anglais: 'Anglais (langue vivante)', 'sciences-technologie': 'Sciences et technologie', arts: 'Arts' };
+const CHALLENGE_OPTIONS = ['histoire-geographie', 'emc', 'anglais', 'sciences-technologie', 'arts'];
+// Questions de chaque sujet, dans l'ordre du PDF (sujet blanc n° 1 Bac+3). max : nombre de caractères autorisés pour la réponse.
+// Un sujet sans questions ici se télécharge, mais ses réponses ne se saisissent pas encore sur la plateforme.
+const CHALLENGE_QUESTIONS = {
+  francais: [
+    { id: 'a1-1', partie: 'A.1 · Étude de la langue', titre: 'Question 1 (1,5 point)', consigne: "Récrire le passage des lignes 18 à 21 en remplaçant « vous » par « tu » (« vous » désigne un seul instituteur).", max: 3000 },
+    { id: 'a1-2', partie: 'A.1 · Étude de la langue', titre: 'Question 2 (1,5 point)', consigne: 'Donner la nature des six mots soulignés (a à f) et justifier les réponses.', max: 4000 },
+    { id: 'a1-3', partie: 'A.1 · Étude de la langue', titre: 'Question 3 (1,5 point)', consigne: "Formes verbales « voyiez » (l. 6) et « parlât » (l. 15) : a) mode et temps ; b) ce qui justifie ce mode ; c) emploi du temps de « parlât » et forme du français courant d'aujourd'hui.", max: 4000 },
+    { id: 'a1-4', partie: 'A.1 · Étude de la langue', titre: 'Question 4 (1,5 point)', consigne: 'Donner la nature et la fonction des deux propositions soulignées (a et b).', max: 4000 },
+    { id: 'a2-1a', partie: 'A.2 · Lexique', titre: 'Question 1a (1 point)', consigne: "Analyser la formation du mot « incontestée » (l. 15) et préciser le sens de son préfixe.", max: 3000 },
+    { id: 'a2-1b', partie: 'A.2 · Lexique', titre: 'Question 1b (1 point)', consigne: "Relever dans le texte un autre mot construit avec le même préfixe sous une autre forme, puis citer d'autres mots présentant des orthographes différentes pour ce préfixe.", max: 3000 },
+    { id: 'a2-2', partie: 'A.2 · Lexique', titre: 'Question 2 (1 point)', consigne: "Expliquer le sens des mots « auxiliaire » et « suppléant » (l. 13), puis la nuance apportée par « à certains égards ».", max: 3000 },
+    { id: 'a2-3', partie: 'A.2 · Lexique', titre: 'Question 3 (1 point)', consigne: "De « Si étroit que vous semble » (l. 27) à la fin : commenter le choix du vocabulaire qui caractérise les limites de l'action du maître et la conscience de l'enfant.", max: 4000 },
+    { id: 'a3', partie: 'A.3 · Expression écrite', titre: 'Développement (10 points)', consigne: "En quoi la double exigence de Jules Ferry (parler « avec force et autorité » d'une vérité incontestée, « avec la plus grande réserve » dès qu'on risque de heurter la conscience de l'enfant) éclaire-t-elle encore aujourd'hui la posture du professeur des écoles ? Développement structuré et argumenté d'une trentaine de lignes.", max: 12000 },
+  ],
+};
+// Accès anticipé (app_metadata.challenge_acces_anticipe, posé côté serveur uniquement) : tableau de bord ouvert sans inscription
+// et avant le 10 décembre, pour vérifier la page ; le sujet optionnel affiché se choisit alors dans la page (?option=)
+const challengeAccesAnticipe = user => user?.app_metadata?.challenge_acces_anticipe === true;
+// Les trois sujets de la personne : [{ id: 'maths' | 'francais' | 'optionnel', cle: 'maths' | 'francais' | 'emc'… }]
+async function challengeParticipant(user, optionDemandee) {
+  const { data, error } = await supabaseAdmin.from('challenge_inscriptions').select('id, sujet_optionnel')
+    .eq('challenge', 'copie-parfaite-noel-2026').eq('email', String(user.email || '').toLowerCase()).maybeSingle();
+  if (error) throw new Error(error.message);
+  const anticipe = challengeAccesAnticipe(user);
+  if (!data && !anticipe) return null;
+  let option = data?.sujet_optionnel;
+  if (anticipe && CHALLENGE_OPTIONS.includes(optionDemandee)) option = optionDemandee;
+  else if (anticipe && !CHALLENGE_OPTIONS.includes(option)) option = CHALLENGE_OPTIONS[0];
+  const sujets = [{ id: 'maths', cle: 'maths' }, { id: 'francais', cle: 'francais' }];
+  if (CHALLENGE_OPTIONS.includes(option)) sujets.push({ id: 'optionnel', cle: option });
+  return { anticipe, option: CHALLENGE_OPTIONS.includes(option) ? option : null, sujets };
 }
+const challengeOuvert = user => Date.now() >= CHALLENGE_SUJETS_DEBUT.getTime() || challengeAccesAnticipe(user);
+const challengeTitre = s => (s.id === 'maths' ? 'Sujet 1 · ' : s.id === 'francais' ? 'Sujet 2 · ' : 'Sujet 3 · ') + CHALLENGE_LIBELLES[s.cle] + (s.id === 'optionnel' ? ' (optionnel)' : '');
 // Fichiers présents dans le bucket (mis en cache 60 s)
 let challengeFichiersCache = { at: 0, set: null };
 async function challengeFichiers() {
   if (challengeFichiersCache.set && Date.now() - challengeFichiersCache.at < 60_000) return challengeFichiersCache.set;
-  const set = new Set();
-  for (const dossier of ['sujets', 'echauffement']) {
-    const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).list(dossier, { limit: 100 });
-    if (error) throw new Error(error.message);
-    for (const f of data || []) set.add(`${dossier}/${f.name}`);
-  }
-  challengeFichiersCache = { at: Date.now(), set };
-  return set;
-}
-// Accès anticipé (app_metadata.challenge_acces_anticipe, posé côté serveur uniquement) : tableau de bord ouvert sans inscription,
-// sujets visibles avant le 10 décembre et les cinq sujets optionnels proposés, pour vérifier la page
-const challengeAccesAnticipe = user => user?.app_metadata?.challenge_acces_anticipe === true;
-async function challengeInscription(user) {
-  const { data, error } = await supabaseAdmin.from('challenge_inscriptions').select('id, sujet_optionnel')
-    .eq('challenge', 'copie-parfaite-noel-2026').eq('email', String(user.email || '').toLowerCase()).maybeSingle();
+  const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).list('sujets', { limit: 100 });
   if (error) throw new Error(error.message);
-  if (challengeAccesAnticipe(user)) return { id: data?.id || null, sujet_optionnel: 'tous' };
-  return data;
+  challengeFichiersCache = { at: Date.now(), set: new Set((data || []).map(f => f.name)) };
+  return challengeFichiersCache.set;
 }
-const challengeOuvert = (user, doc) => !doc.des || Date.now() >= doc.des.getTime() || challengeAccesAnticipe(user);
 const CHALLENGE_PROFIL_REQUIS = ['concours', 'academie', 'annee_examen'];
 
 app.get('/api/challenge/tableau-de-bord', async (req, res) => {
@@ -683,18 +690,24 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
   if (!user) return res.status(401).json({ error: 'Non connecté.' });
   try {
     const meta = user.user_metadata || {};
-    const inscription = await challengeInscription(user);
+    const p = await challengeParticipant(user, req.query.option);
     const manquants = CHALLENGE_PROFIL_REQUIS.filter(k => !String(meta[k] ?? '').trim());
-    let documents = [];
-    if (inscription) {
-      const fichiers = await challengeFichiers();
-      documents = challengeDocuments(inscription.sujet_optionnel).map(d => ({
-        id: d.id, groupe: d.groupe, titre: d.titre, des: d.des ? d.des.toISOString() : null,
-        disponible: challengeOuvert(user, d) && fichiers.has(d.fichier),
-      }));
+    let sujets = [];
+    if (p) {
+      const [fichiers, { data: rep }] = await Promise.all([challengeFichiers(),
+        supabaseAdmin.from('challenge_reponses').select('sujet, reponses, soumis_at, nb_soumissions').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id)]);
+      sujets = p.sujets.map(s => {
+        const r = (rep || []).find(x => x.sujet === s.cle);
+        const questions = CHALLENGE_QUESTIONS[s.cle] || [];
+        return { id: s.id, cle: s.cle, titre: challengeTitre(s), disponible: challengeOuvert(user) && fichiers.has(s.cle + '.pdf'),
+          nb_questions: questions.length, nb_repondues: r ? questions.filter(q => String(r.reponses?.[q.id] || '').trim()).length : 0,
+          soumis_at: r?.soumis_at || null };
+      });
     }
     res.set('Cache-Control', 'no-store');
-    res.json({ inscrit: !!inscription, prenom: meta.prenom || null, manquants, documents,
+    res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets,
+      acces_anticipe: !!p?.anticipe, option: p?.option || null, options: p?.anticipe ? CHALLENGE_OPTIONS.map(o => ({ cle: o, libelle: CHALLENGE_LIBELLES[o] })) : undefined,
+      ouverture: CHALLENGE_SUJETS_DEBUT.toISOString(), fin_reponses: CHALLENGE_REPONSES_FIN.toISOString(),
       inscriptions_ouvertes: Date.now() <= CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS.getTime() });
   } catch (err) {
     console.error('[challenge tableau de bord]', err.message);
@@ -736,24 +749,86 @@ app.post('/api/challenge/profil', async (req, res) => {
   }
 });
 
-// Lien de téléchargement d'un document du tableau de bord (réservé aux inscrits, après la date d'ouverture du document)
-app.post('/api/challenge/document/:id', async (req, res) => {
+// Sujet demandé par la page (maths, francais, optionnel), après vérification de l'inscription et de la date d'ouverture
+async function challengeSujetAutorise(req, res) {
   const user = await getAuthenticatedUser(req);
-  if (!user) return res.status(401).json({ error: 'Non connecté.' });
+  if (!user) { res.status(401).json({ error: 'Non connecté.' }); return null; }
+  const p = await challengeParticipant(user, req.query.option);
+  if (!p) { res.status(403).json({ error: "Vous n'êtes pas inscrit·e au challenge." }); return null; }
+  const sujet = p.sujets.find(s => s.id === req.params.id);
+  if (!sujet) { res.status(404).json({ error: 'Sujet introuvable.' }); return null; }
+  if (!challengeOuvert(user)) { res.status(403).json({ error: 'Les sujets seront disponibles le 10 décembre à minuit.' }); return null; }
+  return { user, sujet };
+}
+
+// Lien de téléchargement du PDF d'un sujet
+app.post('/api/challenge/document/:id', async (req, res) => {
   try {
-    const inscription = await challengeInscription(user);
-    if (!inscription) return res.status(403).json({ error: "Vous n'êtes pas inscrit·e au challenge." });
-    const doc = challengeDocuments(inscription.sujet_optionnel).find(d => d.id === req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Document introuvable.' });
-    if (!challengeOuvert(user, doc)) return res.status(403).json({ error: 'Ce sujet sera disponible le 10 décembre à minuit.' });
+    const ok = await challengeSujetAutorise(req, res); if (!ok) return;
     // Nom du fichier téléchargé en ASCII (Supabase réencode les accents dans l'en-tête)
-    const nom = 'PassCRPE-Challenge-Copie-Parfaite-' + doc.fichier.replace(/\//g, '-');
-    const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrl(doc.fichier, 120, { download: nom });
-    if (error) return res.status(404).json({ error: "Ce document n'est pas encore en ligne." });
+    const nom = `PassCRPE-Challenge-Copie-Parfaite-${ok.sujet.cle}.pdf`;
+    const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrl(`sujets/${ok.sujet.cle}.pdf`, 120, { download: nom });
+    if (error) return res.status(404).json({ error: "Ce sujet n'est pas encore en ligne." });
     res.json({ url: data.signedUrl });
   } catch (err) {
     console.error('[challenge document]', err.message);
     res.status(500).json({ error: 'Téléchargement indisponible. Réessayez.' });
+  }
+});
+
+// Questions du sujet et réponses déjà enregistrées
+app.get('/api/challenge/reponses/:id', async (req, res) => {
+  try {
+    const ok = await challengeSujetAutorise(req, res); if (!ok) return;
+    const { data, error } = await supabaseAdmin.from('challenge_reponses').select('reponses, soumis_at, nb_soumissions, updated_at')
+      .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
+    if (error) throw new Error(error.message);
+    res.set('Cache-Control', 'no-store');
+    res.json({ titre: challengeTitre(ok.sujet), questions: CHALLENGE_QUESTIONS[ok.sujet.cle] || [], reponses: data?.reponses || {},
+      soumis_at: data?.soumis_at || null, nb_soumissions: data?.nb_soumissions || 0, enregistre_at: data?.updated_at || null,
+      ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime() });
+  } catch (err) {
+    console.error('[challenge réponses]', err.message);
+    res.status(500).json({ error: 'Réponses indisponibles. Réessayez.' });
+  }
+});
+
+// Enregistrement (brouillon) ou soumission des réponses : { reponses: { <id>: texte }, soumettre: bool }.
+// Soumettre exige une réponse à chaque question ; on peut ensuite modifier et soumettre de nouveau jusqu'au 21 décembre.
+app.put('/api/challenge/reponses/:id', async (req, res) => {
+  try {
+    const ok = await challengeSujetAutorise(req, res); if (!ok) return;
+    if (Date.now() > CHALLENGE_REPONSES_FIN.getTime()) return res.status(410).json({ error: 'Les réponses étaient à rendre avant le 21 décembre à 23 h 59.' });
+    const questions = CHALLENGE_QUESTIONS[ok.sujet.cle];
+    if (!questions?.length) return res.status(400).json({ error: 'La saisie des réponses de ce sujet arrive bientôt.' });
+    const b = req.body || {}, src = b.reponses && typeof b.reponses === 'object' ? b.reponses : {};
+    const reponses = {};
+    for (const q of questions) {
+      const t = String(src[q.id] ?? '').replace(/\r\n/g, '\n');
+      if (t.length > q.max) return res.status(400).json({ error: `${q.partie}, ${q.titre} : ${q.max.toLocaleString('fr-FR')} caractères au maximum.` });
+      if (t.trim()) reponses[q.id] = t;
+    }
+    const soumettre = b.soumettre === true;
+    if (soumettre) {
+      const vides = questions.filter(q => !reponses[q.id]);
+      if (vides.length) return res.status(400).json({ error: 'Répondez à toutes les questions avant de soumettre.', vides: vides.map(q => q.id) });
+    }
+    const { data: avant } = await supabaseAdmin.from('challenge_reponses').select('nb_soumissions, soumis_at')
+      .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
+    const maintenant = new Date().toISOString();
+    const ligne = { challenge: 'copie-parfaite-noel-2026', user_id: ok.user.id, email: String(ok.user.email || '').toLowerCase(), sujet: ok.sujet.cle,
+      reponses, updated_at: maintenant, ...(soumettre ? { soumis_at: maintenant, nb_soumissions: (avant?.nb_soumissions || 0) + 1 } : {}) };
+    const { error } = await supabaseAdmin.from('challenge_reponses').upsert(ligne, { onConflict: 'challenge,user_id,sujet' });
+    if (error) throw new Error(error.message);
+    if (soumettre && process.env.KLAVIYO_PRIVATE_API_KEY) {
+      try { await klaviyoSetProperties(ok.user.email, { [`challenge_${ok.sujet.id}_soumis`]: true, [`challenge_${ok.sujet.id}_soumis_at`]: maintenant }); }
+      catch (e) { console.error('[challenge réponses Klaviyo]', e.message); }
+    }
+    res.json({ ok: true, enregistre_at: maintenant, soumis_at: soumettre ? maintenant : avant?.soumis_at || null,
+      nb_soumissions: soumettre ? ligne.nb_soumissions : avant?.nb_soumissions || 0 });
+  } catch (err) {
+    console.error('[challenge réponses enregistrement]', err.message);
+    res.status(500).json({ error: "Vos réponses n'ont pas pu être enregistrées. Réessayez." });
   }
 });
 
