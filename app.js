@@ -629,6 +629,134 @@ app.get('/api/challenge/mon-inscription', async (req, res) => {
   res.json({ inscrit: !!data, telephone: data?.telephone || null, sujet_optionnel: data?.sujet_optionnel || null });
 });
 
+/* ── Tableau de bord du challenge (/copie-parfaite-noel/tableau-de-bord) ──
+   Documents à télécharger, rangés dans le bucket privé challenge-noel-2026 de Supabase Storage :
+   echauffement/sujet.pdf et echauffement/corrige.pdf (disponibles tout de suite), puis sujets/maths.pdf, sujets/francais.pdf
+   et sujets/<sujet optionnel>.pdf (histoire-geographie, emc, anglais, sciences-technologie, arts), disponibles le 10 décembre à minuit.
+   Un document n'est proposé que si son fichier est déposé dans le bucket ; le lien de téléchargement est signé et valable 2 minutes. */
+const CHALLENGE_BUCKET = 'challenge-noel-2026';
+const CHALLENGE_SUJETS_DEBUT = new Date('2026-12-10T00:00:00+01:00');
+const CHALLENGE_LIBELLES_OPTIONNELS = { 'histoire-geographie': 'Histoire-géographie', emc: 'Enseignement moral et civique',
+  anglais: 'Anglais (langue vivante)', 'sciences-technologie': 'Sciences et technologie', arts: 'Arts' };
+function challengeDocuments(sujetOptionnel) {
+  const docs = [
+    { id: 'maths', groupe: 'sujets', titre: 'Sujet 1 · Mathématiques', fichier: 'sujets/maths.pdf', des: CHALLENGE_SUJETS_DEBUT },
+    { id: 'francais', groupe: 'sujets', titre: 'Sujet 2 · Français', fichier: 'sujets/francais.pdf', des: CHALLENGE_SUJETS_DEBUT },
+  ];
+  // 'tous' : accès anticipé (admin), les cinq sujets optionnels sont proposés
+  const options = sujetOptionnel === 'tous' ? Object.keys(CHALLENGE_LIBELLES_OPTIONNELS) : [sujetOptionnel].filter(o => CHALLENGE_LIBELLES_OPTIONNELS[o]);
+  for (const o of options) docs.push({ id: options.length > 1 ? 'optionnel-' + o : 'optionnel', groupe: 'sujets',
+    titre: 'Sujet 3 · ' + CHALLENGE_LIBELLES_OPTIONNELS[o] + ' (optionnel)', fichier: `sujets/${o}.pdf`, des: CHALLENGE_SUJETS_DEBUT });
+  docs.push(
+    { id: 'echauffement-sujet', groupe: 'echauffement', titre: "Sujet blanc d'échauffement · français et maths", fichier: 'echauffement/sujet.pdf', des: null },
+    { id: 'echauffement-corrige', groupe: 'echauffement', titre: "Corrigé du sujet d'échauffement", fichier: 'echauffement/corrige.pdf', des: null });
+  return docs;
+}
+// Fichiers présents dans le bucket (mis en cache 60 s)
+let challengeFichiersCache = { at: 0, set: null };
+async function challengeFichiers() {
+  if (challengeFichiersCache.set && Date.now() - challengeFichiersCache.at < 60_000) return challengeFichiersCache.set;
+  const set = new Set();
+  for (const dossier of ['sujets', 'echauffement']) {
+    const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).list(dossier, { limit: 100 });
+    if (error) throw new Error(error.message);
+    for (const f of data || []) set.add(`${dossier}/${f.name}`);
+  }
+  challengeFichiersCache = { at: Date.now(), set };
+  return set;
+}
+// Accès anticipé (app_metadata.challenge_acces_anticipe, posé côté serveur uniquement) : tableau de bord ouvert sans inscription,
+// sujets visibles avant le 10 décembre et les cinq sujets optionnels proposés, pour vérifier la page
+const challengeAccesAnticipe = user => user?.app_metadata?.challenge_acces_anticipe === true;
+async function challengeInscription(user) {
+  const { data, error } = await supabaseAdmin.from('challenge_inscriptions').select('id, sujet_optionnel')
+    .eq('challenge', 'copie-parfaite-noel-2026').eq('email', String(user.email || '').toLowerCase()).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (challengeAccesAnticipe(user)) return { id: data?.id || null, sujet_optionnel: 'tous' };
+  return data;
+}
+const challengeOuvert = (user, doc) => !doc.des || Date.now() >= doc.des.getTime() || challengeAccesAnticipe(user);
+const CHALLENGE_PROFIL_REQUIS = ['concours', 'academie', 'annee_examen'];
+
+app.get('/api/challenge/tableau-de-bord', async (req, res) => {
+  const user = await getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ error: 'Non connecté.' });
+  try {
+    const meta = user.user_metadata || {};
+    const inscription = await challengeInscription(user);
+    const manquants = CHALLENGE_PROFIL_REQUIS.filter(k => !String(meta[k] ?? '').trim());
+    let documents = [];
+    if (inscription) {
+      const fichiers = await challengeFichiers();
+      documents = challengeDocuments(inscription.sujet_optionnel).map(d => ({
+        id: d.id, groupe: d.groupe, titre: d.titre, des: d.des ? d.des.toISOString() : null,
+        disponible: challengeOuvert(user, d) && fichiers.has(d.fichier),
+      }));
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json({ inscrit: !!inscription, prenom: meta.prenom || null, manquants, documents,
+      inscriptions_ouvertes: Date.now() <= CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS.getTime() });
+  } catch (err) {
+    console.error('[challenge tableau de bord]', err.message);
+    res.status(500).json({ error: 'Tableau de bord indisponible. Réessayez dans quelques instants.' });
+  }
+});
+
+// Informations demandées à l'ouverture du tableau de bord : concours, académie, année du CRPE.
+// Enregistrées sur le compte (et donc dans profils_utilisateurs par trigger), sur l'inscription au challenge et dans Klaviyo
+app.post('/api/challenge/profil', async (req, res) => {
+  const user = await getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ error: 'Non connecté.' });
+  const profil = profilChallenge(req.body || {});
+  const meta = user.user_metadata || {};
+  const manque = CHALLENGE_PROFIL_REQUIS.filter(k => !String(meta[k] ?? '').trim() && !profil[k]);
+  if (manque.length) return res.status(400).json({ error: 'Complétez tous les champs.', manquants: manque });
+  try {
+    const nouveau = { ...meta, ...profil };
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(user.id, { user_metadata: nouveau });
+    if (error) throw new Error(error.message);
+    // Inscription au challenge : les trois informations, qu'elles viennent du formulaire ou du compte
+    const maj = {};
+    if (nouveau.concours) maj.concours = nouveau.concours;
+    if (nouveau.academie) maj.academie = nouveau.academie;
+    if (nouveau.annee_examen) maj.annee_crpe = nouveau.annee_examen;
+    if (Object.keys(maj).length) {
+      const { error: e2 } = await supabaseAdmin.from('challenge_inscriptions').update(maj)
+        .eq('challenge', 'copie-parfaite-noel-2026').eq('email', String(user.email || '').toLowerCase());
+      if (e2) console.error('[challenge profil inscription]', e2.message);
+    }
+    if (process.env.KLAVIYO_PRIVATE_API_KEY) {
+      try { await klaviyoSetProperties(user.email, proprietesExamen(nouveau)); }
+      catch (e) { console.error('[challenge profil Klaviyo]', e.message); }
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[challenge profil]', err.message);
+    res.status(500).json({ error: "Vos informations n'ont pas pu être enregistrées. Réessayez." });
+  }
+});
+
+// Lien de téléchargement d'un document du tableau de bord (réservé aux inscrits, après la date d'ouverture du document)
+app.post('/api/challenge/document/:id', async (req, res) => {
+  const user = await getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ error: 'Non connecté.' });
+  try {
+    const inscription = await challengeInscription(user);
+    if (!inscription) return res.status(403).json({ error: "Vous n'êtes pas inscrit·e au challenge." });
+    const doc = challengeDocuments(inscription.sujet_optionnel).find(d => d.id === req.params.id);
+    if (!doc) return res.status(404).json({ error: 'Document introuvable.' });
+    if (!challengeOuvert(user, doc)) return res.status(403).json({ error: 'Ce sujet sera disponible le 10 décembre à minuit.' });
+    // Nom du fichier téléchargé en ASCII (Supabase réencode les accents dans l'en-tête)
+    const nom = 'PassCRPE-Challenge-Copie-Parfaite-' + doc.fichier.replace(/\//g, '-');
+    const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrl(doc.fichier, 120, { download: nom });
+    if (error) return res.status(404).json({ error: "Ce document n'est pas encore en ligne." });
+    res.json({ url: data.signedUrl });
+  } catch (err) {
+    console.error('[challenge document]', err.message);
+    res.status(500).json({ error: 'Téléchargement indisponible. Réessayez.' });
+  }
+});
+
 app.post('/api/challenge/participer', async (req, res) => {
   if (!klaviyoGuard(res)) return;
   if (Date.now() > CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS.getTime())

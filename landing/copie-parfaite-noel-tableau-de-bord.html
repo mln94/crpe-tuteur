@@ -10,7 +10,8 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <!-- End Google Tag Manager -->
 <meta charset="utf-8">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<!-- Tableau de bord du challenge : pour l'instant, page de connexion (e-mail + mot de passe). Page non référencée. -->
+<!-- Tableau de bord du challenge : connexion (e-mail + mot de passe, renvoi de l'e-mail de validation), informations manquantes
+     (concours, académie, année du CRPE, envoyées au compte et à Klaviyo), puis téléchargement des sujets. Page non référencée. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tableau de bord · La Copie Parfaite avant Noël | PassCRPE</title>
 <meta name="robots" content="noindex, nofollow">
@@ -101,6 +102,29 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .who b { color: var(--ink); font-weight: 600; word-break: break-all; }
 .linkish { background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 600; color: var(--blue); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 480px) { .soon { flex-direction: column; text-align: center; } }
+.card.wide { max-width: 720px; }
+select { width: 100%; font: inherit; color: var(--ink); background: var(--paper); border: 2px solid var(--line-strong); border-radius: 10px; padding: 12px 14px; }
+select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
+select[aria-invalid="true"] { border-color: var(--red); }
+.resend { margin-top: 4px; padding: 14px; border-radius: 10px; background: color-mix(in srgb, var(--blue) 8%, var(--paper)); text-align: center; font-size: .9rem; }
+.resend p { margin: 0 0 10px; color: var(--muted); }
+.resend .btn { display: inline-block; margin: 0; }
+.ok-msg { color: var(--ok); font-weight: 600; font-size: .88rem; margin: 8px 0 0; }
+.ok-msg:empty { display: none; }
+h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; letter-spacing: -0.02em; margin: 26px 0 4px; }
+.sub { color: var(--muted); font-size: .9rem; margin: 0 0 12px; }
+.docs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.doc { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--paper); }
+.doc .ico { flex: none; width: 40px; height: 48px; border-radius: 6px; background: color-mix(in srgb, var(--red) 12%, var(--paper)); color: var(--red);
+  display: grid; place-items: center; font-weight: 800; font-size: .7rem; letter-spacing: .04em; }
+.doc.off .ico { background: var(--surface); color: var(--muted); }
+.doc .t { flex: 1; min-width: 0; }
+.doc .t b { display: block; font-weight: 700; }
+.doc .t span { font-size: .85rem; color: var(--muted); }
+.doc .btn { margin: 0; font-size: .92rem; padding: 10px 16px; flex: none; }
+.doc .lock { flex: none; font-size: .82rem; font-weight: 700; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 99px; padding: 6px 12px; white-space: nowrap; }
+.note { margin: 22px 0 0; padding: 14px 16px; border-left: 4px solid var(--blue); background: color-mix(in srgb, var(--blue) 7%, var(--paper)); border-radius: 0 10px 10px 0; font-size: .92rem; }
+@media (max-width: 560px) { .doc { flex-wrap: wrap; } .doc .btn, .doc .lock { width: 100%; text-align: center; } }
 footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 16px 24px; }
 @media (max-width: 480px) {
   .card { padding: 26px 18px 22px 40px; background-image: linear-gradient(90deg, transparent 22px, var(--margin) 22px, var(--margin) 24px, transparent 24px); }
@@ -123,7 +147,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
 </header>
 
 <main>
-  <div class="card">
+  <div class="card" id="card">
     <div id="login">
       <p class="hand">La Copie Parfaite avant Noël</p>
       <h1>Connexion au tableau de bord</h1>
@@ -146,19 +170,106 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
           <span class="err" id="password-err"></span>
         </div>
         <div class="msg" id="msg" role="alert"></div>
+        <!-- Adresse non validée : même message et même bouton de renvoi que sur PassCRPE -->
+        <div class="resend" id="resend" hidden>
+          <p>Vous n'avez pas reçu l'e-mail ? Pensez à vérifier vos spams.</p>
+          <button type="button" class="btn btn-ghost" id="resend-btn">Renvoyer l'e-mail</button>
+        </div>
         <button class="btn" type="submit" id="submit">Se connecter</button>
       </form>
       <p class="small">Pas encore inscrit·e ? <a href="/copie-parfaite-noel#inscription">Inscrivez-vous au challenge</a> (gratuit).</p>
     </div>
 
-    <!-- Connecté : le tableau de bord sera construit ici -->
+    <!-- Connecté, informations manquantes : concours, académie, année du CRPE -->
+    <div id="profil" hidden tabindex="-1">
+      <p class="hand">Avant de commencer</p>
+      <h1>Complétez votre profil</h1>
+      <p class="intro">Elles complètent votre fiche PassCRPE pour que nos conseils et nos rappels correspondent à votre concours. Vous ne les remplissez qu'une fois.</p>
+      <form id="pform" novalidate>
+        <div class="field" id="f-concours" hidden>
+          <label for="concours">Votre concours</label>
+          <select id="concours">
+              <option value="" selected disabled>Choisissez votre concours</option>
+              <option>Concours externe et externe spécial — Bac+3</option>
+              <option>Concours externe et externe spécial — Bac+5</option>
+              <option>Troisième concours</option>
+              <option>Second concours interne et interne spécial (langues régionales)</option>
+              <option>Concours interne exceptionnel</option>
+              <option>Premier concours interne</option>
+              <option>Concours spécifiques à l'académie de Mayotte</option>
+            </select>
+          <span class="err" id="concours-err"></span>
+        </div>
+        <div class="field" id="f-academie" hidden>
+          <label for="academie">Votre académie</label>
+          <select id="academie">
+              <option value="" selected disabled>Choisissez votre académie</option>
+              <option>Je ne sais pas encore</option>
+              <option>Aix-Marseille</option>
+              <option>Amiens</option>
+              <option>Besançon</option>
+              <option>Bordeaux</option>
+              <option>Caen</option>
+              <option>Clermont-Ferrand</option>
+              <option>Créteil</option>
+              <option>Dijon</option>
+              <option>Grenoble</option>
+              <option>Guadeloupe</option>
+              <option>Guyane</option>
+              <option>La Réunion</option>
+              <option>Lille</option>
+              <option>Limoges</option>
+              <option>Lyon</option>
+              <option>Martinique</option>
+              <option>Mayotte</option>
+              <option>Montpellier</option>
+              <option>Nancy-Metz</option>
+              <option>Nantes</option>
+              <option>Nice</option>
+              <option>Normandie</option>
+              <option>Orléans-Tours</option>
+              <option>Paris</option>
+              <option>Poitiers</option>
+              <option>Reims</option>
+              <option>Rennes</option>
+              <option>Rouen</option>
+              <option>Strasbourg</option>
+              <option>Toulouse</option>
+              <option>Versailles</option>
+              </select>
+          <span class="err" id="academie-err"></span>
+        </div>
+        <div class="field" id="f-annee_examen" hidden>
+          <label for="annee_examen">L'année où vous passez le CRPE</label>
+          <select id="annee_examen">
+            <option value="" selected disabled>Choisissez l'année</option>
+            <option>2027</option><option>2028</option><option>2029</option>
+            <option value="Je ne sais pas encore">Je ne sais pas encore</option>
+          </select>
+          <span class="err" id="annee_examen-err"></span>
+        </div>
+        <div class="msg" id="pmsg" role="alert"></div>
+        <button class="btn" type="submit" id="psubmit">Accéder à mon tableau de bord</button>
+      </form>
+    </div>
+
+    <!-- Tableau de bord : sujets à télécharger -->
     <div class="done" id="done" hidden tabindex="-1">
-      <p class="hand">Vous êtes connecté·e !</p>
+      <p class="hand">La Copie Parfaite avant Noël</p>
       <h1 id="done-title">Bienvenue dans le challenge</h1>
-      <div class="soon">
-        <div class="stamp" aria-hidden="true"><span>Ouverture</span><b>08/12</b><span>2026</span></div>
-        <p>Votre tableau de bord sera opérationnel le <b>8 décembre 2026</b>.</p>
+      <div id="pas-inscrit" hidden>
+        <p class="note" id="pas-inscrit-txt"></p>
       </div>
+      <div id="contenu">
+        <h2>Vos sujets blancs</h2>
+        <p class="sub">Mathématiques, français et votre sujet optionnel : disponibles ici le <b>10 décembre à minuit</b>. Vous les travaillez à votre rythme jusqu'au 21 décembre.</p>
+        <ul class="docs" id="docs-sujets"></ul>
+        <h2>Pour vous échauffer</h2>
+        <p class="sub">Un premier sujet blanc et son corrigé, à faire dès maintenant.</p>
+        <ul class="docs" id="docs-echauffement"></ul>
+        <p class="note">Bloqué·e sur une question ? Échangez avec les autres candidats dans le <a href="https://www.facebook.com/groups/1789421825661180" target="_blank" rel="noopener">groupe Facebook du challenge</a>.</p>
+      </div>
+      <div class="msg" id="dmsg" role="alert" style="margin-top:16px"></div>
       <div class="done-foot">
         <span class="who">Connecté·e avec <b id="done-email"></b></span>
         <button class="linkish" type="button" id="logout">Se déconnecter</button>
@@ -176,28 +287,112 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   var form = $("form"), email = $("email"), pwd = $("password"), btn = $("submit"), msg = $("msg");
   // Même projet Supabase que le site : une session ouverte sur passcrpe.fr est reprise ici
   var sb = window.supabase.createClient('https://zqwcermgfvcusuwjfviz.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpxd2Nlcm1nZnZjdXN1d2pmdml6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxNzkzMDYsImV4cCI6MjA4ODc1NTMwNn0.2QjrNafsARpnIA605-hh3jZWjMxZoyQzGTC3LL99Wr8');
+  var session = null, dernierEmail = "";
+
+  function voir(id) {
+    ["login", "profil", "done"].forEach(function (x) { $(x).hidden = x !== id; });
+    $("card").classList.toggle("wide", id === "done");
+    if (id !== "login") $(id).focus();
+  }
+  function api(chemin, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ Authorization: "Bearer " + session.access_token }, opts.body ? { "Content-Type": "application/json" } : {});
+    return fetch(chemin, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || "Erreur"); e.status = r.status; throw e; } return j; });
+    });
+  }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   // Première connexion au tableau de bord : enregistrée côté serveur (Supabase + Klaviyo connexion_dashboard)
-  function signalerConnexion(session) {
-    if (!session || !session.access_token) return;
-    fetch("/api/challenge/dashboard-connexion", { method: "POST", headers: { Authorization: "Bearer " + session.access_token } })
-      .catch(function () {});
-  }
-  function showDashboard(user) {
-    var prenom = (user.user_metadata && user.user_metadata.prenom) || "";
-    $("done-title").textContent = prenom ? "Bienvenue " + prenom + " !" : "Bienvenue dans le challenge !";
-    $("done-email").textContent = user.email;
-    $("login").hidden = true;
-    $("done").hidden = false;
-    $("done").focus();
-  }
-  function showLogin() {
-    $("done").hidden = true;
-    $("login").hidden = false;
+  function signalerConnexion() {
+    fetch("/api/challenge/dashboard-connexion", { method: "POST", headers: { Authorization: "Bearer " + session.access_token } }).catch(function () {});
   }
 
+  // Après connexion : informations manquantes d'abord, puis le tableau de bord
+  function ouvrir(s) {
+    session = s;
+    $("done-email").textContent = s.user.email;
+    signalerConnexion();
+    return api("/api/challenge/tableau-de-bord").then(function (d) {
+      if (d.manquants && d.manquants.length) return demanderProfil(d);
+      afficherTableau(d);
+    }).catch(function (e) {
+      if (e.status === 401) { sb.auth.signOut({ scope: "local" }); voir("login"); return; }
+      voir("done"); $("contenu").hidden = true; $("dmsg").textContent = e.message;
+    });
+  }
+
+  function demanderProfil(d) {
+    ["concours", "academie", "annee_examen"].forEach(function (k) { $("f-" + k).hidden = d.manquants.indexOf(k) < 0; });
+    $("pform").dataset.manquants = d.manquants.join(",");
+    voir("profil");
+  }
+  $("pform").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var manquants = this.dataset.manquants.split(","), corps = {}, premier = null;
+    $("pmsg").textContent = "";
+    manquants.forEach(function (k) {
+      var el = $(k);
+      if (!el.value) { $(k + "-err").textContent = "Choisissez une option."; el.setAttribute("aria-invalid", "true"); premier = premier || el; }
+      else corps[k] = el.value;
+    });
+    if (premier) { premier.focus(); return; }
+    var b = $("psubmit"); b.disabled = true; b.textContent = "Enregistrement…";
+    api("/api/challenge/profil", { method: "POST", body: JSON.stringify(corps) })
+      .then(function () {
+        window.dataLayer && dataLayer.push({ event: "challenge_profil_complete" });
+        sb.auth.refreshSession().catch(function () {}); // métadonnées du compte à jour dans la session
+        return api("/api/challenge/tableau-de-bord").then(afficherTableau);
+      })
+      .catch(function (e) { $("pmsg").textContent = e.message; })
+      .finally(function () { b.disabled = false; b.textContent = "Accéder à mon tableau de bord"; });
+  });
+  ["concours", "academie", "annee_examen"].forEach(function (k) {
+    $(k).addEventListener("change", function () { $(k + "-err").textContent = ""; this.removeAttribute("aria-invalid"); });
+  });
+
+  function afficherTableau(d) {
+    $("done-title").textContent = d.prenom ? "Bienvenue " + d.prenom + " !" : "Bienvenue dans le challenge !";
+    $("pas-inscrit").hidden = d.inscrit;
+    $("contenu").hidden = !d.inscrit;
+    if (!d.inscrit) {
+      $("pas-inscrit-txt").innerHTML = d.inscriptions_ouvertes
+        ? "Votre compte PassCRPE n'est pas encore inscrit au challenge. <a href=\"/copie-parfaite-noel#inscription\">Inscrivez-vous ici</a> (gratuit, jusqu'au 8 décembre à 23 h 59), puis revenez sur cette page."
+        : "Ce compte n'est pas inscrit au challenge, et les inscriptions sont closes depuis le 8 décembre. Une erreur ? Écrivez-nous à <a href=\"mailto:contact@passcrpe.fr\">contact@passcrpe.fr</a>.";
+    }
+    var date = new Date("2026-12-10T00:00:00+01:00");
+    ["sujets", "echauffement"].forEach(function (g) {
+      $("docs-" + g).innerHTML = d.documents.filter(function (x) { return x.groupe === g; }).map(function (x) {
+        var avant = x.des && Date.now() < new Date(x.des).getTime();
+        var action = x.disponible ? '<button type="button" class="btn" data-doc="' + esc(x.id) + '">Télécharger</button>'
+          : '<span class="lock">' + (avant || x.des ? "Disponible le 10/12 à minuit" : "Bientôt disponible") + "</span>";
+        return '<li class="doc' + (x.disponible ? "" : " off") + '"><span class="ico" aria-hidden="true">PDF</span><span class="t"><b>' + esc(x.titre) + "</b><span>" +
+          (x.disponible ? "PDF à imprimer ou à lire à l'écran" : (avant ? "Le sujet apparaîtra ici automatiquement" : "En cours de mise en ligne")) + "</span></span>" + action + "</li>";
+      }).join("");
+    });
+    voir("done");
+  }
+
+  // Téléchargement : lien signé demandé au serveur (valable 2 minutes)
+  $("done").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-doc]"); if (!b) return;
+    var txt = b.textContent; b.disabled = true; b.textContent = "Préparation…"; $("dmsg").textContent = "";
+    api("/api/challenge/document/" + encodeURIComponent(b.dataset.doc), { method: "POST" })
+      .then(function (r) {
+        window.dataLayer && dataLayer.push({ event: "challenge_telechargement", document: b.dataset.doc });
+        location.href = r.url;
+      })
+      .catch(function (e) { $("dmsg").textContent = e.message; })
+      .finally(function () { b.disabled = false; b.textContent = txt; });
+  });
+
+  // Session déjà ouverte : getUser relit le compte sur le serveur (adresse validée, métadonnées à jour)
   sb.auth.getSession().then(function (r) {
-    if (r.data && r.data.session) { showDashboard(r.data.session.user); signalerConnexion(r.data.session); }
+    var s = r.data && r.data.session; if (!s) return;
+    sb.auth.getUser().then(function (u) {
+      if (u.data && u.data.user) { s.user = u.data.user; ouvrir(s); }
+      else sb.auth.signOut({ scope: "local" });
+    });
   });
 
   $("toggle").addEventListener("click", function () {
@@ -211,7 +406,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
 
   form.addEventListener("submit", async function (ev) {
     ev.preventDefault();
-    msg.textContent = "";
+    msg.textContent = ""; $("resend").hidden = true;
     var e = email.value.trim().toLowerCase(), ok = true;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { $("email-err").textContent = "Saisissez une adresse e-mail valide."; email.setAttribute("aria-invalid", "true"); ok = false; }
     if (!pwd.value) { $("password-err").textContent = "Saisissez votre mot de passe."; pwd.setAttribute("aria-invalid", "true"); ok = false; }
@@ -221,25 +416,40 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       var res = await sb.auth.signInWithPassword({ email: e, password: pwd.value });
       if (res.error) throw res.error;
       window.dataLayer && dataLayer.push({ event: "challenge_tableau_de_bord_connexion" });
-      showDashboard(res.data.user);
-      signalerConnexion(res.data.session);
+      await ouvrir(res.data.session);
     } catch (err) {
       var m = err.message || "";
-      if (/not confirmed/i.test(m))
-        sb.auth.resend({ type: "signup", email: e, options: { emailRedirectTo: location.origin + "/copie-parfaite-noel" } }).catch(function () {});
-      msg.textContent = /invalid login credentials/i.test(m) ? "Adresse e-mail ou mot de passe incorrect. Mot de passe oublié ? Utilisez le lien au-dessus du champ."
-        : /not confirmed/i.test(m) ? "Votre adresse e-mail n'est pas encore validée. Nous venons de vous renvoyer l'e-mail de confirmation : cliquez sur son lien (pensez à vérifier vos spams), puis reconnectez-vous."
-        : /rate limit/i.test(m) ? "Trop de tentatives. Réessayez dans quelques minutes."
-        : "La connexion n'a pas abouti. Réessayez, ou écrivez-nous à contact@passcrpe.fr.";
+      if (/not confirmed/i.test(m)) {
+        // Même message que PassCRPE, avec le bouton pour renvoyer l'e-mail de validation
+        dernierEmail = e;
+        msg.textContent = "Votre adresse e-mail n'est pas encore confirmée. Cliquez sur le lien reçu par e-mail, ou demandez-en un nouveau ci-dessous.";
+        $("resend").hidden = false;
+      } else {
+        msg.textContent = /invalid login credentials/i.test(m) ? "Adresse e-mail ou mot de passe incorrect. Mot de passe oublié ? Utilisez le lien au-dessus du champ."
+          : /rate limit/i.test(m) ? "Trop de tentatives. Réessayez dans quelques minutes."
+          : "La connexion n'a pas abouti. Réessayez, ou écrivez-nous à contact@passcrpe.fr.";
+      }
     } finally {
       btn.disabled = false; btn.textContent = "Se connecter";
     }
   });
 
+  $("resend-btn").addEventListener("click", async function () {
+    var b = this; b.disabled = true; b.textContent = "Envoi…";
+    var r = await sb.auth.resend({ type: "signup", email: dernierEmail, options: { emailRedirectTo: location.origin + "/copie-parfaite-noel" } });
+    if (r.error) {
+      b.textContent = /rate limit|seconds/i.test(r.error.message || "") ? "Patientez une minute, puis réessayez" : "Erreur, réessayez";
+      b.disabled = false;
+    } else {
+      b.textContent = "✓ E-mail renvoyé !";
+      setTimeout(function () { b.textContent = "Renvoyer l'e-mail"; b.disabled = false; }, 4000);
+    }
+  });
+
   $("logout").addEventListener("click", async function () {
     await sb.auth.signOut();
-    pwd.value = "";
-    showLogin();
+    pwd.value = ""; session = null;
+    voir("login");
   });
 })();
 </script>
