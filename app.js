@@ -213,8 +213,8 @@ function klaviyoHeaders() {
   };
 }
 
-// Offre unique PassCRPE (déc. 2026) : plus de parcours « passcrpe » / « quizcrpe ». parcours_signup n'existe plus que
-// pour les comptes créés par le challenge (« challengecopieparfaitenoel26 »).
+// Offre unique PassCRPE (déc. 2026) : plus de parcours « quizcrpe ». parcours_signup vaut « challengecopieparfaitenoel26 »
+// pour les comptes créés par le challenge, « passcrpe » pour tous les autres.
 // Propriété Klaviyo « formule » : formule actuelle (« aucune », « essai », « passcrpe », « passcrpe_quiz ») ;
 // tout nouvel inscrit est en « essai » (1 mois offert). « date_debut_essai » : posée quand la personne active son essai.
 const FORMULE_INSCRIPTION = 'essai';
@@ -357,7 +357,7 @@ async function klaviyoInscription(src, confirmed = false) {
   const tel = telephoneE164(src.telephone);
   const phoneAttrs = tel ? { phone_number: tel } : {};
   await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_SIGNUP,
-    { signup_confirmed: confirmed, email_verified: confirmed, passcrpe_trial: true, paid_user: false, paid_passcrpe: false, paid_quizcrpe: false, form_trial: false, test_positionnement_realise: false, essai_fait_quizcrpe: false, consent_conseils, consent_partenaires, formule: FORMULE_INSCRIPTION,
+    { signup_confirmed: confirmed, email_verified: confirmed, passcrpe_trial: true, paid_user: false, paid_passcrpe: false, paid_quizcrpe: false, form_trial: false, test_positionnement_realise: false, essai_fait_quizcrpe: false, consent_conseils, consent_partenaires, parcours_signup: 'passcrpe', formule: FORMULE_INSCRIPTION,
       ...proprietesExamen(src) },
     phoneAttrs, consent_conseils);
   // Newsletter : seuls les inscrits qui ont coché la case rejoignent la liste newsletter, et y sont abonnés
