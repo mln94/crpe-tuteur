@@ -291,8 +291,7 @@
       const res = await fetch('/api/newsletter/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // Parcours : « quizcrpe » avec le lien ?parcours=quizcrpe, sinon « passcrpe »
-        body: JSON.stringify({ prenom, nom, email, parcours: new URLSearchParams(location.search).get('parcours') === 'quizcrpe' ? 'quizcrpe' : 'passcrpe' }),
+        body: JSON.stringify({ prenom, nom, email }),
       });
       const json = await res.json();
       if (res.ok && json.ok) {

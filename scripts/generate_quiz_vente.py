@@ -468,16 +468,16 @@ def main():
     assert modales.count(a) == 1
     modales = modales.replace(a, '<span class="auth-logo-name">Le Quiz CRPE<small>by <b>PassCRPE</b></small></span>')
 
-    # Formulaire de newsletter de l'accueil, même liste Klaviyo (parcours_newsletter = quizcrpe, via window.nlParcours)
+    # Formulaire de newsletter de l'accueil, même liste Klaviyo
     newsletter = cut(src, '<!-- ═══════════════════════════════ NEWSLETTER', '<!-- ═══════════════════════════════ FOOTER')
     assert 'id="nl-form"' in newsletter
 
     # Scripts de l'accueil (FAQ, animations, inscription, menus, newsletter)
     scripts = src[src.index('<script>\n  /* ── FAQ accordion'):src.index('</body>')]
-    assert "getElementById('nl-form')" in scripts and "window.SIGNUP_PARCOURS || 'passcrpe'" in scripts
+    assert "getElementById('nl-form')" in scripts
 
     page = (head + '</head>\n' + body_pre + nav + '\n' + contenu() + '\n' + newsletter + footer + '\n\n' + modales
-            + "<script>\n  // Parcours Klaviyo des inscriptions faites sur cette page\n  window.SIGNUP_PARCOURS = 'quizcrpe';\n  // Parcours Klaviyo des abonnements à la newsletter faits sur cette page\n  window.nlParcours = 'quizcrpe';\n  // Après la connexion : page « Mes outils » (tuteur IA ou quiz)\n  window.AFTER_LOGIN_URL = '/espace';\n"
+            + "<script>\n  // Suivi Tag Manager des inscriptions faites sur cette page (événement sign_up_quizcrpe)\n  window.SIGNUP_PARCOURS = 'quizcrpe';\n  // Après la connexion : page « Mes outils » (tuteur IA ou quiz)\n  window.AFTER_LOGIN_URL = '/espace';\n"
             + "  window.SIGNUP_SUCCESS_MESSAGE = '✓ Compte créé ! Confirmez votre adresse en cliquant sur le lien envoyé à {email} (pensez aux spams) : il vous ramènera ici, sur le Quiz CRPE.';\n"
             + f"  // Lien de l'e-mail de confirmation : retour sur cette page, avec la même fenêtre de confirmation que l'accueil\n"
             + f"  window.EMAIL_REDIRECT_URL = '{SITE}/quizcrpe';\n</script>\n"

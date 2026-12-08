@@ -1941,10 +1941,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </div>
 
 <script>
-  // Parcours Klaviyo des inscriptions faites sur cette page
+  // Suivi Tag Manager des inscriptions faites sur cette page (événement sign_up_quizcrpe)
   window.SIGNUP_PARCOURS = 'quizcrpe';
-  // Parcours Klaviyo des abonnements à la newsletter faits sur cette page
-  window.nlParcours = 'quizcrpe';
   // Après la connexion : page « Mes outils » (tuteur IA ou quiz)
   window.AFTER_LOGIN_URL = '/espace';
   window.SIGNUP_SUCCESS_MESSAGE = '✓ Compte créé ! Confirmez votre adresse en cliquant sur le lien envoyé à {email} (pensez aux spams) : il vous ramènera ici, sur le Quiz CRPE.';
@@ -2112,7 +2110,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         email,
         password,
         options: {
-          data: { prenom, nom, concours, academie, annee_examen, tentatives_crpe, telephone, consent_conseils, consent_partenaires, consent_version: '2026-10-12', consent_at: new Date().toISOString(), parcours: window.SIGNUP_PARCOURS || 'passcrpe' },
+          data: { prenom, nom, concours, academie, annee_examen, tentatives_crpe, telephone, consent_conseils, consent_partenaires, consent_version: '2026-10-12', consent_at: new Date().toISOString() },
           // Lien de l'e-mail de confirmation : l'application du quiz pour les inscrits du quiz, sinon l'URL du site du projet
           ...(window.EMAIL_REDIRECT_URL ? { emailRedirectTo: window.EMAIL_REDIRECT_URL } : {})
         }
@@ -2131,8 +2129,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         fetch('/api/klaviyo/signup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          // Parcours Klaviyo : « quizcrpe » sur la page de vente du quiz (window.SIGNUP_PARCOURS), sinon « passcrpe »
-          body: JSON.stringify({ prenom, nom, email, annee_examen, tentatives_crpe, user_id: signUpData?.user?.id, telephone: telephone || undefined, consent_conseils, consent_partenaires, parcours: window.SIGNUP_PARCOURS || 'passcrpe' }),
+          body: JSON.stringify({ prenom, nom, email, annee_examen, tentatives_crpe, user_id: signUpData?.user?.id, telephone: telephone || undefined, consent_conseils, consent_partenaires }),
         }).catch(() => {});
         _lastRegisteredEmail = email;
         document.getElementById('authForm').style.display = 'none';
@@ -2238,8 +2235,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       const res = await fetch('/api/newsletter/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // Parcours : « quizcrpe » si la personne vient du quiz (boutons du quiz ou du pack, ou lien ?parcours=quizcrpe), sinon « passcrpe »
-        body: JSON.stringify({ prenom, nom, email, parcours: (window.nlParcours || new URLSearchParams(location.search).get('parcours')) === 'quizcrpe' ? 'quizcrpe' : 'passcrpe' }),
+        body: JSON.stringify({ prenom, nom, email }),
       });
       const json = await res.json();
       if (res.ok && json.ok) {

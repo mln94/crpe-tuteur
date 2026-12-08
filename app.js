@@ -213,10 +213,11 @@ function klaviyoHeaders() {
   };
 }
 
-// Propriétés Klaviyo « parcours_signup » (page de l'inscription) et « parcours_newsletter » (page de l'abonnement
-// à la newsletter) : site PassCRPE, page du quiz ou challenge « La Copie Parfaite avant Noël » 2026
-const PARCOURS = new Set(['passcrpe', 'quizcrpe', 'challengecopieparfaitenoel26']);
-const parcoursOf = v => (PARCOURS.has(v) ? v : 'passcrpe');
+// Offre unique PassCRPE (déc. 2026) : plus de parcours « passcrpe » / « quizcrpe ». parcours_signup n'existe plus que
+// pour les comptes créés par le challenge (« challengecopieparfaitenoel26 »).
+// Propriété Klaviyo « formule » : formule actuelle (« aucune », « essai », « passcrpe », « passcrpe_quiz ») ;
+// tout nouvel inscrit est en « essai » (1 mois offert). « date_debut_essai » : posée quand la personne active son essai.
+const FORMULE_INSCRIPTION = 'essai';
 
 async function klaviyoSubscribePipeline(email, prenom, nom, listId, properties = {}, extraAttrs = {}, subscribeMarketing = true) {
   // 1. Créer le profil (ou récupérer l'ID existant en cas de 409)
@@ -245,8 +246,8 @@ async function klaviyoSubscribePipeline(email, prenom, nom, listId, properties =
     const dup = await profileRes.json();
     profileId = dup.errors?.[0]?.meta?.duplicate_profile_id;
     if (!profileId) throw new Error('Profil en double sans ID récupérable.');
-    // Profil existant : seules les propriétés de parcours sont mises à jour (les autres propriétés ne sont pas écrasées)
-    const parcoursProps = Object.fromEntries(['parcours_signup', 'parcours_newsletter'].filter(k => properties[k]).map(k => [k, properties[k]]));
+    // Profil existant : seuls parcours_signup (challenge) et formule sont mis à jour (les autres propriétés ne sont pas écrasées)
+    const parcoursProps = Object.fromEntries(['parcours_signup', 'formule'].filter(k => properties[k]).map(k => [k, properties[k]]));
     if (Object.keys(parcoursProps).length) {
       await fetch(`${KLAVIYO_API_BASE}/profiles/${profileId}`, {
         method: 'PATCH',
@@ -317,7 +318,7 @@ app.post('/api/newsletter/subscribe', async (req, res) => {
   if (!prenom || !nom || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return res.status(400).json({ error: 'Données invalides.' });
   try {
-    await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_NEWSLETTER, { parcours_newsletter: parcoursOf(req.body?.parcours) });
+    await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_NEWSLETTER);
     res.json({ ok: true });
   } catch (err) {
     console.error('[Klaviyo newsletter]', err.message);
@@ -356,13 +357,13 @@ async function klaviyoInscription(src, confirmed = false) {
   const tel = telephoneE164(src.telephone);
   const phoneAttrs = tel ? { phone_number: tel } : {};
   await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_SIGNUP,
-    { signup_confirmed: confirmed, email_verified: confirmed, passcrpe_trial: true, paid_user: false, paid_passcrpe: false, paid_quizcrpe: false, form_trial: false, test_positionnement_realise: false, essai_fait_quizcrpe: false, consent_conseils, consent_partenaires, parcours_signup: parcoursOf(src.parcours),
+    { signup_confirmed: confirmed, email_verified: confirmed, passcrpe_trial: true, paid_user: false, paid_passcrpe: false, paid_quizcrpe: false, form_trial: false, test_positionnement_realise: false, essai_fait_quizcrpe: false, consent_conseils, consent_partenaires, formule: FORMULE_INSCRIPTION,
       ...proprietesExamen(src) },
     phoneAttrs, consent_conseils);
   // Newsletter : seuls les inscrits qui ont coché la case rejoignent la liste newsletter, et y sont abonnés
   // (consentement explicite exigé pour la prospection par e-mail)
   if (consent_conseils)
-    await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_NEWSLETTER, { parcours_newsletter: parcoursOf(src.parcours) }, phoneAttrs, true);
+    await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_NEWSLETTER, {}, phoneAttrs, true);
 }
 
 app.post('/api/klaviyo/signup', async (req, res) => {
@@ -535,14 +536,14 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
   if (sbError) console.error('[Supabase challenge]', sbError.message);
   else challengeCountCache.at = 0; // nouvelle inscription : le compteur est relu à la prochaine demande
   await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_CHALLENGE_NOEL_2026,
-    { ...(compteExistant ? {} : { parcours_signup: 'challengecopieparfaitenoel26' }),
+    { ...(compteExistant ? {} : { parcours_signup: 'challengecopieparfaitenoel26', formule: FORMULE_INSCRIPTION }),
       tentatives_crpe: tentatives, deja_passe_crpe: dejaPasse, challenge_sujet_optionnel: sujetOptionnel, consent_partenaires: partenaires, consent_conseils: newsletter }, phoneAttrs, false);
   // Profil déjà existant : la pipeline ne réécrit pas ses propriétés ni son téléphone, on les met à jour ici
   // (un consentement déjà donné n'est jamais repassé à false)
   await klaviyoSetProperties(email, {
     // Compte créé par le challenge : parcours d'inscription « challengecopieparfaitenoel26 »
     // (un compte PassCRPE déjà existant garde son parcours d'origine)
-    ...(compteExistant ? {} : { parcours_signup: 'challengecopieparfaitenoel26' }),
+    ...(compteExistant ? {} : { parcours_signup: 'challengecopieparfaitenoel26', formule: FORMULE_INSCRIPTION }),
     tentatives_crpe: tentatives,
     deja_passe_crpe: dejaPasse,
     challenge_sujet_optionnel: sujetOptionnel,
@@ -560,7 +561,7 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     ...(newsletter ? { consent_conseils: true } : {}),
   }, phoneAttrs);
   if (newsletter && inscrireNewsletter)
-    await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_NEWSLETTER, { parcours_newsletter: 'passcrpe' }, phoneAttrs, true);
+    await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_NEWSLETTER, {}, phoneAttrs, true);
 }
 
 app.post('/api/challenge/subscribe', async (req, res) => {
@@ -880,7 +881,7 @@ async function klaviyoNewsletterDepuisInscription(user) {
   const meta = user.user_metadata || {};
   if (meta.consent_conseils !== true || meta.newsletter_sync_at) return;
   const prenom = meta.prenom || '', nom = meta.nom || '';
-  await klaviyoSubscribePipeline(user.email, prenom, nom, KLAVIYO_LIST_NEWSLETTER, { parcours_signup: parcoursOf(meta.parcours), parcours_newsletter: parcoursOf(meta.parcours) });
+  await klaviyoSubscribePipeline(user.email, prenom, nom, KLAVIYO_LIST_NEWSLETTER);
   const { error } = await supabaseAdmin.auth.admin.updateUserById(user.id, { user_metadata: { ...meta, newsletter_sync_at: new Date().toISOString() } });
   if (error) console.error('[Klaviyo newsletter inscription] marque non enregistrée :', error.message);
   console.log(`[Klaviyo] newsletter : ${user.email} ajouté à la liste ${KLAVIYO_LIST_NEWSLETTER}`);

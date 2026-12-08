@@ -38,7 +38,7 @@
   <meta property="og:locale" content="fr_FR" />
   <meta property="og:url" content="https://www.passcrpe.fr/" />
   <meta property="og:title" content="PassCRPE : réussissez les écrits du CRPE en français et maths" />
-  <meta property="og:description" content="Des milliers d’exercices corrigés selon les exigences du jury, avec des conseils personnalisés pour progresser. Essai gratuit." />
+  <meta property="og:description" content="Des milliers d’exercices corrigés selon les exigences du jury, avec des conseils personnalisés pour progresser. 1 mois offert." />
   <meta property="og:image" content="https://www.passcrpe.fr/images/partage-passcrpe.jpg" />
   <meta property="og:image:type" content="image/jpeg" />
   <meta property="og:image:width" content="1200" />
@@ -46,7 +46,7 @@
   <meta property="og:image:alt" content="PassCRPE, le tuteur IA du CRPE : exercices corrigés en français et maths" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="PassCRPE : réussissez les écrits du CRPE en français et maths" />
-  <meta name="twitter:description" content="Des milliers d’exercices corrigés selon les exigences du jury, avec des conseils personnalisés pour progresser. Essai gratuit." />
+  <meta name="twitter:description" content="Des milliers d’exercices corrigés selon les exigences du jury, avec des conseils personnalisés pour progresser. 1 mois offert." />
   <meta name="twitter:image" content="https://www.passcrpe.fr/images/partage-passcrpe.jpg" />
   <!-- /Partage -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -508,6 +508,8 @@
     .offre-cta .btn-primary, .offre-cta .btn-secondary { width: 100%; justify-content: center; text-align: center; }
     .offre-note { font-size: 12px; color: var(--gray-500); text-align: center; margin-top: 10px; }
     @media (max-width: 1080px) { .offres-grid { grid-template-columns: 1fr; max-width: 560px; margin-left: auto; margin-right: auto; } }
+    .offres-2 { grid-template-columns: repeat(2, 1fr); max-width: 900px; margin-left: auto; margin-right: auto; }
+    @media (max-width: 860px) { .offres-2 { grid-template-columns: 1fr; max-width: 560px; } }
     .offres-compare { margin-top: 28px; text-align: center; font-size: 15px; color: var(--gray-600); }
     .offre-pack { background: linear-gradient(160deg, #312e81, #4f46e5 60%, #7c3aed); border-color: transparent; color: #fff; box-shadow: 0 16px 48px rgba(79,70,229,.28); }
     .offre-pack .offre-badge { background: #fbbf24; color: #451a03; }
@@ -967,7 +969,8 @@
       .site-nav .nav-cta { padding: 8px 14px; font-size: 13px; }
       .site-nav .nav-logo-text { font-size: 16px; }
     }
-    @media (max-width: 400px) { .nav-cta-long { display: none; } }
+    .nav-cta-court { display: none; }
+    @media (max-width: 400px) { .nav-cta-long { display: none; } .nav-cta-court { display: inline; } }
 
     /* ── MENU RESSOURCES ── */
     .nav-dropdown { position: relative; }
@@ -1085,7 +1088,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </ul>
     <div class="nav-actions">
       <a href="#" class="nav-login" onclick="openAuth(event,'login')">Se connecter</a>
-      <a href="#" class="nav-cta cta-commencer" onclick="openAuth(event,'register')">Commencer<span class="nav-cta-long"> gratuitement</span> →</a>
+      <a href="#" class="nav-cta cta-commencer" onclick="openAuth(event,'register')"><span class="nav-cta-long">Profiter d'un mois gratuit</span><span class="nav-cta-court">1 mois gratuit</span> →</a>
       <button type="button" class="nav-burger" aria-label="Ouvrir le menu" aria-expanded="false" onclick="toggleMobileMenu(this)">
         <svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -1102,11 +1105,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="hero-actions">
     <a href="#" class="btn-primary cta-commencer" onclick="openAuth(event,'register')">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-      Commencer gratuitement
+      Profiter d'un mois gratuit
     </a>
     <a href="#newsletter" class="btn-secondary">Rester informé des nouveautés PassCRPE</a>
   </div>
-  <p class="hero-proof-text" style="margin-top:14px;">Essai <strong>gratuit</strong> · <strong>359 € TTC</strong> à l'issue de l'essai pour <strong>1 an d'accès</strong></p>
+  <p class="hero-proof-text" style="margin-top:14px;"><strong>1 mois offert</strong> · puis <strong>39 € TTC / mois</strong> · <strong>sans engagement</strong></p>
   <div class="hero-proof">
     <div class="hero-proof-avatars">
       <span class="av1">M</span><span class="av2">S</span><span class="av3">L</span><span class="av4">A</span><span class="av5">C</span>
@@ -1279,21 +1282,21 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <section id="offres">
   <div class="container">
     <div class="section-eyebrow">Nos offres</div>
-    <h2 class="section-title">Trois offres pour préparer le CRPE avec PassCRPE</h2>
-    <p class="section-sub">Le tuteur IA pour apprendre à rédiger et progresser exercice après exercice, le quiz pour réviser vite et vérifier vos connaissances dans chaque discipline, ou les deux réunis dans un pack.</p>
-    <div class="offres-grid">
+    <h2 class="section-title">Une seule app PassCRPE, deux formules mensuelles</h2>
+    <p class="section-sub">Un abonnement au mois, <strong>sans engagement</strong> : vous arrêtez quand vous voulez, en un clic. Choisissez simplement si vous voulez le Quiz CRPE en plus.</p>
+    <div class="offres-grid offres-2">
 
       <div class="offre-card offre-ia fade-up">
-        <span class="offre-badge">Essai gratuit</span>
+        <span class="offre-badge">1 mois offert</span>
         <div class="offre-head">
           <div class="offre-icon">🤖</div>
           <div>
-            <h3>Tuteur IA PassCRPE</h3>
+            <h3>PassCRPE</h3>
             <p class="offre-tagline">S'entraîner à répondre comme le jury l'attend</p>
           </div>
         </div>
-        <p class="offre-desc">Un tuteur intelligent qui génère des exercices adaptés à votre niveau et corrige chacune de vos réponses rédigées selon les exigences du CRPE.</p>
-        <div class="offre-price"><strong>359 €</strong><span>TTC</span><span>pour 1 an d'accès, après l'essai gratuit</span></div>
+        <p class="offre-desc">Le tuteur IA qui génère des exercices adaptés à votre niveau et corrige chacune de vos réponses rédigées selon les exigences du CRPE.</p>
+        <div class="offre-price"><strong>39 €</strong><span>TTC / mois</span><span>sans engagement</span></div>
         <ul class="offre-list">
           <li>Des exercices en continu, adaptés à votre niveau, du très facile au difficile</li>
           <li>Une correction détaillée de chaque réponse : écriture, orthographe et niveau CRPE, avec une réponse type</li>
@@ -1313,65 +1316,32 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <span class="offre-tag soon">Langue vivante</span>
         </div>
         <div class="offre-cta">
-          <a href="#" class="btn-primary cta-commencer" onclick="openAuth(event,'register')">Commencer gratuitement</a>
-          <p class="offre-note">Pour l'instant en mathématiques et en français : les autres disciplines arrivent progressivement.</p>
+          <a href="#" class="btn-primary cta-commencer" onclick="openAuth(event,'register')">Profiter d'un mois gratuit</a>
+          <p class="offre-note">1 mois offert, puis 39 € TTC par mois. Résiliable à tout moment.</p>
         </div>
       </div>
 
-      <div class="offre-card offre-quiz fade-up" style="animation-delay:.1s">
-        <span class="offre-badge">Test de positionnement gratuit</span>
-        <div class="offre-head">
-          <div class="offre-icon">🎯</div>
-          <div>
-            <h3>Quiz CRPE</h3>
-            <p class="offre-tagline">Réviser vite, dans toutes les disciplines</p>
-          </div>
-        </div>
-        <p class="offre-desc">Un quiz pour tester vos connaissances en quelques minutes et repérer, discipline par discipline, les notions à retravailler avant le concours.</p>
-        <div class="offre-price"><strong>89 €</strong><span>TTC</span><span>pour 1 an d'accès, en une seule fois</span></div>
-        <ul class="offre-list">
-          <li>Un test de positionnement gratuit d’environ 30 minutes : la carte de vos forces et faiblesses</li>
-          <li>9 415 questions, au moins 300 par matière, en trois niveaux</li>
-          <li>Les disciplines du concours réunies dans un seul outil, dont les sciences en trois matières : SVT, physique-chimie et technologie</li>
-          <li>Des questions courtes, idéales pour réviser au quotidien, même avec peu de temps</li>
-          <li>Un moyen rapide de repérer vos lacunes avant de les travailler en profondeur</li>
-        </ul>
-        <p class="offre-label">Disciplines du quiz</p>
-        <div class="offre-tags">
-          <span class="offre-tag">Mathématiques</span>
-          <span class="offre-tag">Français</span>
-          <span class="offre-tag">SVT</span>
-          <span class="offre-tag">Physique-chimie</span>
-          <span class="offre-tag">Technologie</span>
-          <span class="offre-tag">Arts</span>
-          <span class="offre-tag">Langue vivante</span>
-        </div>
-        <div class="offre-cta">
-          <a href="/quizcrpe" class="btn-secondary">Vérifier mon niveau gratuitement</a>
-          <p class="offre-note">Test de positionnement gratuit d’environ 30 minutes, puis accès complet pour 89 € TTC pendant 1 an, payés en une seule fois.<br><strong style="color:#166534">🛡️ Satisfait ou remboursé pendant 14 jours</strong></p>
-        </div>
-      </div>
-
-      <div class="offre-card offre-pack fade-up" style="animation-delay:.2s">
-        <span class="offre-badge">Le plus complet</span>
+      <div class="offre-card offre-pack fade-up" style="animation-delay:.1s">
+        <span class="offre-badge">Le plus complet · 1 mois offert</span>
         <div class="offre-head">
           <div class="offre-icon">🎁</div>
           <div>
-            <h3>Pack Tuteur IA + Quiz CRPE</h3>
-            <p class="offre-tagline">Les deux outils réunis</p>
+            <h3>PassCRPE + Quiz CRPE</h3>
+            <p class="offre-tagline">Le tuteur IA et le quiz, dans la même app</p>
           </div>
         </div>
-        <p class="offre-desc">Le tuteur IA pour apprendre à rédiger et progresser, le quiz pour réviser vite toutes les disciplines.</p>
-        <div class="offre-price"><strong>389 €</strong><span>TTC</span><span class="old">418 €</span></div>
-        <span class="pack-save">29 € d'économie</span>
+        <p class="offre-desc">Tout PassCRPE, plus le Quiz CRPE pour réviser vite toutes les disciplines et repérer vos lacunes.</p>
+        <div class="offre-price"><strong>49 €</strong><span>TTC / mois</span><span>sans engagement</span></div>
+        <span class="pack-save">+ 10 € seulement pour le quiz</span>
         <ul class="offre-list">
-          <li>1 an d'accès au tuteur IA, avec ses exercices corrigés en mathématiques et en français</li>
-          <li>Le quiz complet : au moins 300 questions par discipline</li>
-          <li>Une préparation complète, de l'entraînement à la rédaction aux révisions rapides</li>
+          <li>Tout le tuteur IA PassCRPE, avec ses exercices corrigés en mathématiques et en français</li>
+          <li>Le Quiz CRPE complet : 9 415 questions, au moins 300 par discipline, en trois niveaux</li>
+          <li>Un test de positionnement gratuit d'environ 30 minutes : la carte de vos forces et faiblesses</li>
+          <li>Toutes les disciplines du concours, dont les sciences en trois matières : SVT, physique-chimie et technologie</li>
         </ul>
         <div class="offre-cta">
-          <a href="#newsletter" class="btn-white" onclick="window.nlParcours='quizcrpe'">Être prévenu du lancement</a>
-          <p class="offre-note">Disponible à la sortie du quiz.</p>
+          <a href="#" class="btn-white cta-commencer" onclick="openAuth(event,'register')">Profiter d'un mois gratuit</a>
+          <p class="offre-note">1 mois offert, puis 49 € TTC par mois. Résiliable à tout moment.</p>
         </div>
       </div>
 
@@ -1417,10 +1387,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <div class="cta-form">
       <button type="button" class="btn-white cta-commencer" onclick="openAuth(event,'register')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-        Commencer gratuitement
+        Profiter d'un mois gratuit
       </button>
     </div>
-    <p class="cta-note" id="cta-message">Essai gratuit · 359 € TTC à l'issue de l'essai pour 1 an d'accès</p>
+    <p class="cta-note" id="cta-message">1 mois offert · puis 39 € TTC / mois (49 € avec le Quiz CRPE) · sans engagement</p>
   </div>
 </section>
 
@@ -2046,7 +2016,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         email,
         password,
         options: {
-          data: { prenom, nom, concours, academie, annee_examen, tentatives_crpe, telephone, consent_conseils, consent_partenaires, consent_version: '2026-10-12', consent_at: new Date().toISOString(), parcours: window.SIGNUP_PARCOURS || 'passcrpe' },
+          data: { prenom, nom, concours, academie, annee_examen, tentatives_crpe, telephone, consent_conseils, consent_partenaires, consent_version: '2026-10-12', consent_at: new Date().toISOString() },
           // Lien de l'e-mail de confirmation : l'application du quiz pour les inscrits du quiz, sinon l'URL du site du projet
           ...(window.EMAIL_REDIRECT_URL ? { emailRedirectTo: window.EMAIL_REDIRECT_URL } : {})
         }
@@ -2065,8 +2035,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         fetch('/api/klaviyo/signup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          // Parcours Klaviyo : « quizcrpe » sur la page de vente du quiz (window.SIGNUP_PARCOURS), sinon « passcrpe »
-          body: JSON.stringify({ prenom, nom, email, annee_examen, tentatives_crpe, user_id: signUpData?.user?.id, telephone: telephone || undefined, consent_conseils, consent_partenaires, parcours: window.SIGNUP_PARCOURS || 'passcrpe' }),
+          body: JSON.stringify({ prenom, nom, email, annee_examen, tentatives_crpe, user_id: signUpData?.user?.id, telephone: telephone || undefined, consent_conseils, consent_partenaires }),
         }).catch(() => {});
         _lastRegisteredEmail = email;
         document.getElementById('authForm').style.display = 'none';
@@ -2172,8 +2141,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       const res = await fetch('/api/newsletter/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // Parcours : « quizcrpe » si la personne vient du quiz (boutons du quiz ou du pack, ou lien ?parcours=quizcrpe), sinon « passcrpe »
-        body: JSON.stringify({ prenom, nom, email, parcours: (window.nlParcours || new URLSearchParams(location.search).get('parcours')) === 'quizcrpe' ? 'quizcrpe' : 'passcrpe' }),
+        body: JSON.stringify({ prenom, nom, email }),
       });
       const json = await res.json();
       if (res.ok && json.ok) {
