@@ -656,7 +656,7 @@ const CHALLENGE_QUESTIONS = {
   ],
 };
 // Accès anticipé (app_metadata.challenge_acces_anticipe, posé côté serveur uniquement) : tableau de bord ouvert sans inscription
-// et avant le 10 décembre, pour vérifier la page ; le sujet optionnel affiché se choisit alors dans la page (?option=)
+// pour vérifier la page ; le sujet optionnel affiché se choisit alors dans la page (?option=)
 const challengeAccesAnticipe = user => user?.app_metadata?.challenge_acces_anticipe === true;
 // Les trois sujets de la personne : [{ id: 'maths' | 'francais' | 'optionnel', cle: 'maths' | 'francais' | 'emc'… }]
 async function challengeParticipant(user, optionDemandee) {
@@ -665,14 +665,16 @@ async function challengeParticipant(user, optionDemandee) {
   if (error) throw new Error(error.message);
   const anticipe = challengeAccesAnticipe(user);
   if (!data && !anticipe) return null;
+  // Inscrit : toujours le sujet optionnel choisi à l'inscription. Aperçu (accès anticipé sans inscription) : choisi dans la page
+  const apercu = anticipe && !data;
   let option = data?.sujet_optionnel;
-  if (anticipe && CHALLENGE_OPTIONS.includes(optionDemandee)) option = optionDemandee;
-  else if (anticipe && !CHALLENGE_OPTIONS.includes(option)) option = CHALLENGE_OPTIONS[0];
+  if (apercu) option = CHALLENGE_OPTIONS.includes(optionDemandee) ? optionDemandee : CHALLENGE_OPTIONS[0];
   const sujets = [{ id: 'maths', cle: 'maths' }, { id: 'francais', cle: 'francais' }];
   if (CHALLENGE_OPTIONS.includes(option)) sujets.push({ id: 'optionnel', cle: option });
-  return { anticipe, option: CHALLENGE_OPTIONS.includes(option) ? option : null, sujets };
+  return { anticipe, apercu, option: CHALLENGE_OPTIONS.includes(option) ? option : null, sujets };
 }
-const challengeOuvert = user => Date.now() >= CHALLENGE_SUJETS_DEBUT.getTime() || challengeAccesAnticipe(user);
+// Sujets fermés pour tout le monde (accès anticipé compris) jusqu'au 10 décembre à minuit
+const challengeOuvert = () => Date.now() >= CHALLENGE_SUJETS_DEBUT.getTime();
 const challengeTitre = s => (s.id === 'maths' ? 'Sujet 1 · ' : s.id === 'francais' ? 'Sujet 2 · ' : 'Sujet 3 · ') + CHALLENGE_LIBELLES[s.cle] + (s.id === 'optionnel' ? ' (optionnel)' : '');
 // Fichiers présents dans le bucket (mis en cache 60 s)
 let challengeFichiersCache = { at: 0, set: null };
@@ -706,7 +708,7 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
     }
     res.set('Cache-Control', 'no-store');
     res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets,
-      acces_anticipe: !!p?.anticipe, option: p?.option || null, options: p?.anticipe ? CHALLENGE_OPTIONS.map(o => ({ cle: o, libelle: CHALLENGE_LIBELLES[o] })) : undefined,
+      acces_anticipe: !!p?.anticipe, apercu: !!p?.apercu, option: p?.option || null, options: p?.apercu ? CHALLENGE_OPTIONS.map(o => ({ cle: o, libelle: CHALLENGE_LIBELLES[o] })) : undefined,
       ouverture: CHALLENGE_SUJETS_DEBUT.toISOString(), fin_reponses: CHALLENGE_REPONSES_FIN.toISOString(),
       inscriptions_ouvertes: Date.now() <= CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS.getTime() });
   } catch (err) {

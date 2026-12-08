@@ -41,6 +41,8 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   --blue: #7F9EFF; --blue-ink: #0B1023; --ok: #5ED39A; color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
+#profil:focus, #done:focus, #sujet:focus { outline: none; }
 html, body { margin: 0; }
 body { min-height: 100vh; background: var(--surface); color: var(--ink); font-family: var(--font-body); line-height: 1.5; display: flex; flex-direction: column; }
 a { color: var(--blue); }
@@ -129,6 +131,11 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .sujets { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .sj { display: flex; align-items: center; gap: 16px; padding: 18px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--paper); }
 .sj .num { flex: none; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-family: var(--font-display); font-weight: 800; font-size: 1.3rem; background: color-mix(in srgb, var(--blue) 12%, var(--paper)); color: var(--blue); }
+.fb { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 4px 0 22px; padding: 16px 18px; border: 2px solid #1877f2; border-radius: 12px; background: color-mix(in srgb, #1877f2 8%, var(--paper)); }
+.fb p { flex: 1; min-width: 220px; margin: 0; font-size: .95rem; }
+.fb .btn-fb { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 10px; background: #1877f2; color: #fff; font-weight: 700; text-decoration: none; }
+.fb .btn-fb:hover { background: #0f63d1; }
+.attente { margin: 0 0 18px; padding: 14px 16px; border: 2px dashed var(--line-strong); border-radius: 12px; font-weight: 600; }
 .sj.off .num { background: var(--surface); color: var(--muted); }
 .sj .t { flex: 1; min-width: 0; }
 .sj .t b { display: block; font-weight: 700; font-size: 1.02rem; }
@@ -138,7 +145,7 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .sj .btn { margin: 0; font-size: .95rem; padding: 10px 18px; flex: none; }
 .apercu { display: flex; align-items: center; gap: 10px; margin: 4px 0 18px; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 10px; font-size: .85rem; color: var(--muted); }
 .apercu select { width: auto; padding: 6px 10px; font-size: .85rem; }
-.retour { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--blue); cursor: pointer; margin: 0 0 14px; }
+.retour { display: inline-block; margin: 0 0 16px; font-size: .9rem; padding: 8px 14px; }
 .barre-sujet { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 6px; }
 .barre-sujet .btn { margin: 0; font-size: .95rem; padding: 10px 18px; }
 .partie { font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; margin: 26px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
@@ -300,10 +307,14 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
           <label for="apercu-option">Aperçu admin · sujet optionnel :</label>
           <select id="apercu-option"></select>
         </div>
+        <div class="fb">
+          <p><b>Rejoignez le groupe Facebook du challenge</b> : annonces, entraide entre candidats et réponses à vos questions.</p>
+          <a class="btn-fb" href="https://www.facebook.com/groups/1789421825661180" target="_blank" rel="noopener">Rejoindre le groupe Facebook</a>
+        </div>
         <h2>Vos 3 sujets blancs</h2>
+        <p class="attente" id="attente" hidden>⏳ Les sujets sont en attente : ils seront prêts le 10 décembre à minuit. Revenez à ce moment-là pour les télécharger et rédiger vos réponses.</p>
         <p class="sub" id="sujets-intro">Choisissez un sujet : téléchargez-le, puis rédigez et soumettez vos réponses ici, à votre rythme, jusqu'au 21 décembre à 23 h 59.</p>
         <ul class="sujets" id="sujets"></ul>
-        <p class="note">Bloqué·e sur une question ? Échangez avec les autres candidats dans le <a href="https://www.facebook.com/groups/1789421825661180" target="_blank" rel="noopener">groupe Facebook du challenge</a>.</p>
       </div>
       <div class="msg" id="dmsg" role="alert" style="margin-top:16px"></div>
       <div class="done-foot">
@@ -314,7 +325,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
 
     <!-- Un sujet : téléchargement du PDF et réponses écrites, question par question -->
     <div id="sujet" hidden tabindex="-1">
-      <button type="button" class="retour" id="retour">← Mes sujets</button>
+      <button type="button" class="btn btn-ghost retour" id="retour">← Retour à mes sujets</button>
       <p class="hand">La Copie Parfaite avant Noël</p>
       <h1 id="sujet-titre"></h1>
       <div class="barre-sujet">
@@ -339,6 +350,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         </div>
         <div class="msg" id="rmsg" role="alert" style="margin-top:12px"></div>
       </form>
+      <p style="margin:22px 0 0"><button type="button" class="linkish" id="retour-bas">← Retour à mes sujets</button></p>
     </div>
   </div>
 </main>
@@ -433,13 +445,14 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         ? "Votre compte PassCRPE n'est pas encore inscrit au challenge. <a href=\"/copie-parfaite-noel#inscription\">Inscrivez-vous ici</a> (gratuit, jusqu'au 8 décembre à 23 h 59), puis revenez sur cette page."
         : "Ce compte n'est pas inscrit au challenge, et les inscriptions sont closes depuis le 8 décembre. Une erreur ? Écrivez-nous à <a href=\"mailto:contact@passcrpe.fr\">contact@passcrpe.fr</a>.";
     }
-    $("apercu").hidden = !d.acces_anticipe;
-    if (d.acces_anticipe) {
+    $("apercu").hidden = !d.apercu;
+    if (d.apercu) {
       $("apercu-option").innerHTML = d.options.map(function (o) { return '<option value="' + esc(o.cle) + '"' + (o.cle === d.option ? " selected" : "") + ">" + esc(o.libelle) + "</option>"; }).join("");
     }
-    var avant = Date.now() < new Date(d.ouverture).getTime() && !d.acces_anticipe;
+    var avant = Date.now() < new Date(d.ouverture).getTime();
+    $("attente").hidden = !avant;
     $("sujets").innerHTML = d.sujets.map(function (s, i) {
-      var etat = !s.disponible ? (avant ? "Disponible le 10 décembre à minuit" : "Bientôt en ligne")
+      var etat = !s.disponible ? (avant ? "En attente · prêt le 10 décembre" : "Bientôt en ligne")
         : s.soumis_at ? "✓ Réponses soumises le " + dateCourte(s.soumis_at)
         : s.nb_repondues ? s.nb_repondues + " / " + s.nb_questions + " réponses rédigées (brouillon)"
         : s.nb_questions ? s.nb_questions + " questions à rédiger" : "Sujet à télécharger";
@@ -468,6 +481,8 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
 
   function ouvrirSujet(id, r) {
     courant = { id: id, questions: r.questions, ouvert: r.ouvert };
+    // Une entrée d'historique par sujet ouvert : le bouton retour du navigateur ramène à la liste des sujets
+    if (!history.state || history.state.sujet !== id) history.pushState({ sujet: id }, "", "#" + id);
     modifie = false;
     $("sujet-titre").textContent = r.titre;
     $("rmsg").textContent = ""; $("rconfirm").hidden = true;
@@ -540,11 +555,18 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       $("sujet-soumis").focus && $("sujet-soumis").scrollIntoView({ behavior: "smooth", block: "center" });
     }).catch(function () {}).finally(function () { b.disabled = false; });
   });
-  $("retour").addEventListener("click", function () {
+  function revenirAuxSujets() {
     var suite = modifie ? enregistrer(false).catch(function () {}) : Promise.resolve();
+    courant = null;
     suite.then(function () { return api(q("/api/challenge/tableau-de-bord")); }).then(afficherTableau)
       .catch(function (e) { voir("done"); $("dmsg").textContent = e.message; });
+  }
+  // Bouton de la page : on remonte l'historique (même chemin que le bouton retour du navigateur)
+  $("retour").addEventListener("click", function () {
+    if (history.state && history.state.sujet) history.back(); else revenirAuxSujets();
   });
+  $("retour-bas").addEventListener("click", function () { $("retour").click(); });
+  window.addEventListener("popstate", function () { if (courant) revenirAuxSujets(); });
   window.addEventListener("beforeunload", function (ev) { if (modifie) { ev.preventDefault(); ev.returnValue = ""; } });
 
   // Téléchargement du PDF : lien signé demandé au serveur (valable 2 minutes)
