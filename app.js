@@ -54,7 +54,7 @@ async function markUserPaid(userId, email, ref) {
     .from('profils_utilisateurs')
     .upsert({ user_id: userId, crpe_paid: true, paid_at: new Date().toISOString(), ...(ref ? { paypal_ref_passcrpe: ref } : {}) }, { onConflict: 'user_id' });
 
-  // Klaviyo : paid_user = true — resynchronise même en flux webhook (pas d'email direct dans l'event PayPal)
+  // Klaviyo : formule = passcrpe (passcrpe_quiz si le quiz est déjà payé) — resynchronise même en flux webhook (pas d'email direct dans l'event PayPal)
   try {
     let resolvedEmail = email;
     if (!resolvedEmail) {
@@ -62,7 +62,8 @@ async function markUserPaid(userId, email, ref) {
       if (error) throw error;
       resolvedEmail = data?.user?.email;
     }
-    if (resolvedEmail) await klaviyoSetPaidUser(resolvedEmail);
+    const { data: pq } = await supabaseAdmin.from('profils_utilisateurs').select('quizcrpe_paye').eq('user_id', userId).maybeSingle();
+    if (resolvedEmail) await klaviyoSetPaidUser(resolvedEmail, pq?.quizcrpe_paye ? 'passcrpe_quiz' : 'passcrpe');
   } catch (err) {
     console.error('[markUserPaid] Klaviyo sync échouée (accès Supabase débloqué quand même) :', err.message);
   }
@@ -70,7 +71,7 @@ async function markUserPaid(userId, email, ref) {
 
 // Déblocage du Quiz CRPE (profils_utilisateurs.quizcrpe_paye) + Klaviyo quiz_paid ; appelée par la capture et par le webhook
 async function markQuizPaid(userId, ref, email) {
-  const { data: avant } = await supabaseAdmin.from('profils_utilisateurs').select('quizcrpe_paye, email').eq('user_id', userId).maybeSingle();
+  const { data: avant } = await supabaseAdmin.from('profils_utilisateurs').select('quizcrpe_paye, crpe_paid, email').eq('user_id', userId).maybeSingle();
   if (avant?.quizcrpe_paye) return; // déjà débloqué (capture puis webhook pour le même paiement)
   const { error } = await supabaseAdmin.from('profils_utilisateurs')
     .upsert({ user_id: userId, quizcrpe_paye: true, quizcrpe_paye_at: new Date().toISOString(), paypal_ref_quizcrpe: ref || null }, { onConflict: 'user_id' });
@@ -80,7 +81,7 @@ async function markQuizPaid(userId, ref, email) {
     let e = email;
     if (!e) e = avant?.email;
     if (!e) { const { data } = await supabaseAdmin.auth.admin.getUserById(userId); e = data?.user?.email; }
-    if (e) await klaviyoSetProperties(e, { quiz_paid: true, paid_quizcrpe: true, quiz_date_paid: dateKlaviyo(Date.now()) });
+    if (e) await klaviyoSetProperties(e, { quiz_paid: true, quiz_date_paid: dateKlaviyo(Date.now()), ...(avant?.crpe_paid ? { formule: 'passcrpe_quiz' } : {}) });
   } catch (err) {
     console.error('[markQuizPaid] Klaviyo sync échouée (accès débloqué quand même) :', err.message);
   }
@@ -348,7 +349,6 @@ function telephoneE164(t) {
 
 // Inscription → Klaviyo (liste des inscrits, et newsletter si la case est cochée). signup_confirmed (et email_verified,
 // ancien nom encore utilisé par les flows) vaut false tant que l'e-mail n'est pas confirmé, true ensuite.
-// essai_fait_quizcrpe vaut false dès l'inscription (true à la première question d'essai du quiz)
 async function klaviyoInscription(src, confirmed = false) {
   const { prenom = '', nom = '', email } = src;
   // Cases facultatives de l'inscription : l'abonnement aux e-mails marketing n'est fait qu'avec le consentement « conseils »
@@ -357,7 +357,7 @@ async function klaviyoInscription(src, confirmed = false) {
   const tel = telephoneE164(src.telephone);
   const phoneAttrs = tel ? { phone_number: tel } : {};
   await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_SIGNUP,
-    { signup_confirmed: confirmed, email_verified: confirmed, passcrpe_trial: true, paid_user: false, paid_passcrpe: false, paid_quizcrpe: false, form_trial: false, test_positionnement_realise: false, essai_fait_quizcrpe: false, consent_conseils, consent_partenaires, parcours_signup: 'passcrpe', formule: FORMULE_INSCRIPTION,
+    { signup_confirmed: confirmed, email_verified: confirmed, passcrpe_trial: true, form_trial: false, test_positionnement_realise: false, consent_conseils, consent_partenaires, parcours_signup: 'passcrpe', formule: FORMULE_INSCRIPTION,
       ...proprietesExamen(src) },
     phoneAttrs, consent_conseils);
   // Newsletter : seuls les inscrits qui ont coché la case rejoignent la liste newsletter, et y sont abonnés
@@ -409,7 +409,8 @@ app.post('/api/profil/klaviyo', async (req, res) => {
    ceux qu'il a demandés en s'inscrivant). La newsletter n'est ajoutée que si la case est cochée,
    comme pour l'inscription classique. */
 const KLAVIYO_LIST_CHALLENGE_NOEL_2026 = 'Ur27fb'; // « Challenge Copie Parfaite avant Noël 2026 »
-const CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS = new Date('2026-12-08T23:59:59+01:00');
+// Inscriptions rouvertes le 2026-12-09 sans date annoncée : au plus tard jusqu'au rendu des copies (21 déc. 23:59)
+const CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS = new Date('2026-12-21T23:59:59+01:00');
 // 3e sujet (optionnel), choisi à l'inscription ; « aucun » = seulement maths et français
 const CHALLENGE_SUJETS_OPTIONNELS = new Set(['aucun', 'histoire-geographie', 'emc', 'anglais', 'sciences-technologie', 'arts']);
 // Concours préparé : mêmes libellés que l'app PassCRPE (CONCOURS_LIST de src/App.jsx), qui l'exige pour ouvrir le profil
@@ -513,7 +514,6 @@ async function challengeCompteAcces(email, password, meta) {
 // personnes déjà connectées à PassCRPE (/api/challenge/participer).
 async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujetOptionnel, newsletter, partenaires, source, profil = {},
   userId, compteExistant, inscrireNewsletter, garderConsentements = false }) {
-  const dejaPasse = tentatives > 0 ? 'Oui' : 'Non';
   // Téléphone facultatif : jamais effacé s'il n'est pas indiqué
   const phoneAttrs = tel ? { phone_number: tel } : {};
   // Inscription déjà connue : on garde sa première source (premier contact) et sa première connexion au tableau de bord
@@ -527,7 +527,7 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
   const { error: sbError } = await supabaseAdmin.from('challenge_inscriptions').upsert({
     ...sourceAEcrire,
     challenge: 'copie-parfaite-noel-2026', prenom, nom, email, ...(tel ? { telephone: tel } : {}),
-    deja_passe_crpe: tentatives > 0, tentatives_crpe: tentatives, sujet_optionnel: sujetOptionnel,
+    tentatives_crpe: tentatives, sujet_optionnel: sujetOptionnel,
     ...(profil.concours ? { concours: profil.concours } : {}), ...(profil.academie ? { academie: profil.academie } : {}),
     ...(profil.annee_examen ? { annee_crpe: profil.annee_examen } : {}),
     ...(garderConsentements && dejaInscrit ? {} : { consent_conseils: newsletter, consent_partenaires: partenaires }),
@@ -537,7 +537,7 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
   else challengeCountCache.at = 0; // nouvelle inscription : le compteur est relu à la prochaine demande
   await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_CHALLENGE_NOEL_2026,
     { ...(compteExistant ? {} : { parcours_signup: 'challengecopieparfaitenoel26', formule: FORMULE_INSCRIPTION }),
-      tentatives_crpe: tentatives, deja_passe_crpe: dejaPasse, challenge_sujet_optionnel: sujetOptionnel, consent_partenaires: partenaires, consent_conseils: newsletter }, phoneAttrs, false);
+      tentatives_crpe: tentatives, challenge_sujet_optionnel: sujetOptionnel, consent_partenaires: partenaires, consent_conseils: newsletter }, phoneAttrs, false);
   // Profil déjà existant : la pipeline ne réécrit pas ses propriétés ni son téléphone, on les met à jour ici
   // (un consentement déjà donné n'est jamais repassé à false)
   await klaviyoSetProperties(email, {
@@ -545,7 +545,6 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     // (un compte PassCRPE déjà existant garde son parcours d'origine)
     ...(compteExistant ? {} : { parcours_signup: 'challengecopieparfaitenoel26', formule: FORMULE_INSCRIPTION }),
     tentatives_crpe: tentatives,
-    deja_passe_crpe: dejaPasse,
     challenge_sujet_optionnel: sujetOptionnel,
     ...(profil.concours ? { concours: profil.concours } : {}),
     ...(profil.academie ? { academie: profil.academie } : {}),
@@ -934,10 +933,10 @@ async function klaviyoSetProperties(email, properties, attributs = {}) {
   if (!patchRes.ok) { const err = await patchRes.json(); throw new Error(err.errors?.[0]?.detail || `Erreur PATCH profil: ${patchRes.status}`); }
 }
 
-/* ── Klaviyo : passer paid_user et paid_passcrpe à true pour un email donné ──
-   Paiements : paid_passcrpe (tuteur IA) et paid_quizcrpe (quiz), false à l'inscription, true au paiement.
-   paid_user et quiz_paid (anciens noms) sont encore écrits : le segment Paid_user_passCRPE et des flows les utilisent. */
-async function klaviyoSetPaidUser(email) {
+/* ── Klaviyo : paiement PassCRPE → formule (passcrpe ou passcrpe_quiz) et date_paid pour un email donné ──
+   (paid_passcrpe, paid_quizcrpe et essai_fait_quizcrpe ont été supprimées de Klaviyo le 2026-12-08)
+   paid_user et deja_passe_crpe supprimées le 2026-12-09 : la propriété formule suffit. */
+async function klaviyoSetPaidUser(email, formule = 'passcrpe') {
   const searchRes = await fetch(
     `${KLAVIYO_API_BASE}/profiles/?filter=equals(email,"${encodeURIComponent(email)}")`,
     { headers: klaviyoHeaders() }
@@ -945,21 +944,21 @@ async function klaviyoSetPaidUser(email) {
   const searchData = await searchRes.json();
   const profileId  = searchData.data?.[0]?.id;
   if (!profileId) {
-    console.warn(`[Klaviyo] Profil introuvable pour ${email} (paid_user)`);
+    console.warn(`[Klaviyo] Profil introuvable pour ${email} (formule)`);
     return;
   }
   const patchRes = await fetch(`${KLAVIYO_API_BASE}/profiles/${profileId}`, {
     method: 'PATCH',
     headers: klaviyoHeaders(),
     body: JSON.stringify({
-      data: { type: 'profile', id: profileId, attributes: { properties: { paid_user: true, paid_passcrpe: true, date_paid: dateKlaviyo(Date.now()) } } },
+      data: { type: 'profile', id: profileId, attributes: { properties: { formule, date_paid: dateKlaviyo(Date.now()) } } },
     }),
   });
   if (!patchRes.ok) {
     const err = await patchRes.json();
     throw new Error(err.errors?.[0]?.detail || `Erreur PATCH profil: ${patchRes.status}`);
   }
-  console.log(`[Klaviyo] paid_user=true pour ${email}`);
+  console.log(`[Klaviyo] formule=${formule} pour ${email}`);
 }
 
 /* ── Route : confirmation e-mail depuis le front (access_token dans le hash) ─
@@ -1132,7 +1131,8 @@ app.post('/api/webhook/supabase-auth', async (req, res) => {
     const src = { ...(user.user_metadata || {}), email: user.email };
     if (type === 'INSERT') {
       await klaviyoInscription(src, confirmed);
-      await klaviyoSetProperties(user.email, proprietesDatesCompte(user));
+      // Nouveau compte : le mois d'essai démarre à l'inscription (même date que profils_utilisateurs.date_debut_essai)
+      await klaviyoSetProperties(user.email, { ...proprietesDatesCompte(user), date_debut_essai: dateKlaviyo(user.created_at) });
     } else {
       if (!confirmed) return res.json({ ignored: true });
       // Profil absent (inscription jamais arrivée dans Klaviyo) : créé maintenant, déjà confirmé
@@ -1543,8 +1543,7 @@ app.post('/api/quiz/positionnement', async (req, res) => {
     // Klaviyo : test réalisé, date et score global (relances vers le paiement). Attendu avant de répondre :
     // sur Vercel, le serveur peut s'arrêter dès la réponse envoyée et un envoi lancé après serait perdu
     if (compte.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
-      // Premier test : l'essai s'ouvre, pas encore fait (essai_fait_quizcrpe passe à true à la première question)
-      try { await klaviyoSetProperties(compte.email, { ...proprietesTest(enregistre || resultat, lien), ...(premierTest ? { essai_fait_quizcrpe: false } : {}) }); }
+      try { await klaviyoSetProperties(compte.email, proprietesTest(enregistre || resultat, lien)); }
       catch (e) { console.error('[Klaviyo positionnement]', e.message); }
     }
     res.json({ resultat: enregistre || resultat });
@@ -1609,7 +1608,7 @@ async function quizEssaiCompter(compte, id) {
     // un envoi lancé après la réponse peut être perdu ; un échec n'empêche pas la correction)
     // et, à la dernière question gratuite du jour, les jours où l'essai a été fait en entier
     if ((ids.length === 1 || complet || premierEssai) && compte.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
-      const props = { date_dernier_essai_quizcrpe: dateKlaviyo(maintenant), ...(premierEssai ? { essai_fait_quizcrpe: true } : {}),
+      const props = { date_dernier_essai_quizcrpe: dateKlaviyo(maintenant),
         ...(complet ? { essai_nb_jours_complets_quizcrpe: nbJours, date_premier_essai_complet_quizcrpe: dateKlaviyo(premiereFois) } : {}) };
       try { await klaviyoSetProperties(compte.email, props); }
       catch (e) { console.error('[Klaviyo essai]', e.message); }
@@ -1685,6 +1684,34 @@ app.post('/api/passcrpe/offre-7-jours', async (req, res) => {
     }
     res.json({ active: true, debut: maintenant, fin });
   } catch (err) { console.error('[passcrpe/offre-7-jours]', err.message); res.status(500).json({ error: 'L’offre n’a pas pu être activée. Réessayez dans quelques instants.' }); }
+});
+/* ── PassCRPE : mois d'essai (offre unique, déc. 2026) ──
+   Accès complet pendant ESSAI_MOIS_JOURS jours à partir de profils_utilisateurs.date_debut_essai.
+   Nouveaux inscrits : date posée à la création du compte (trigger handle_new_user + webhook Klaviyo).
+   Comptes existants : posée au clic sur « Commencer mon mois d'essai » dans l'app (une seule fois par compte).
+   Klaviyo : date_debut_essai, formule = essai. ── */
+const ESSAI_MOIS_JOURS = 30;
+const essaiMoisFin = debut => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + ESSAI_MOIS_JOURS * 86400000 : null; };
+app.post('/api/passcrpe/mois-essai', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Connexion requise.', code: 'connexion' });
+    const { data: p, error: pe } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, date_debut_essai').eq('user_id', user.id).maybeSingle();
+    if (pe) throw new Error(pe.message);
+    if (p?.crpe_paid === true) return res.json({ paye: true });
+    if (p?.date_debut_essai) {
+      const fin = essaiMoisFin(p.date_debut_essai);
+      return res.json({ deja: true, debut: p.date_debut_essai, fin: new Date(fin).toISOString(), active: fin > Date.now() });
+    }
+    const maintenant = new Date().toISOString();
+    const { error } = await supabaseAdmin.from('profils_utilisateurs').upsert({ user_id: user.id, date_debut_essai: maintenant }, { onConflict: 'user_id' });
+    if (error) throw new Error(error.message);
+    if (user.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
+      try { await klaviyoSetProperties(user.email, { date_debut_essai: dateKlaviyo(maintenant), formule: 'essai' }); }
+      catch (e) { console.error('[Klaviyo mois essai]', e.message); }
+    }
+    res.json({ active: true, debut: maintenant, fin: new Date(essaiMoisFin(maintenant)).toISOString() });
+  } catch (err) { console.error('[passcrpe/mois-essai]', err.message); res.status(500).json({ error: 'Le mois d’essai n’a pas pu être activé. Réessayez dans quelques instants.' }); }
 });
 // Un jour d'utilisation de plus pendant la semaine offerte (appelé après une réponse ; une fois par jour de Paris)
 app.post('/api/passcrpe/offre-7-jours/jour', async (req, res) => {

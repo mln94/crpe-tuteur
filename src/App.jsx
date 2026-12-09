@@ -2194,12 +2194,17 @@ try {
 const offre7EnAttente = () => { try { const t = +localStorage.getItem(OFFRE7_CLE); return !!t && Date.now() - t < OFFRE7_JOURS * 864e5; } catch { return false; } };
 const offre7Fin = (debut) => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + OFFRE7_JOURS * 864e5 : null; };
 const offre7DateFin = (fin) => new Date(fin - 1).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+// Mois d'essai (offre unique, déc. 2026) : accès complet pendant ESSAI_MOIS_JOURS jours à partir de date_debut_essai
+// (posée à l'inscription pour les nouveaux comptes, au clic sur « Commencer mon mois d'essai » pour les anciens)
+const ESSAI_MOIS_JOURS = 30;
+const essaiMoisFin = (debut) => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + ESSAI_MOIS_JOURS * 864e5 : null; };
+const ESSAI_INVITATION_CLE = 'crpe_essai_invitation_vue';
 
 async function fetchOffre7() {
   try {
-    const { data, error } = await sbClient.from('profils_utilisateurs').select('passcrpe_offre7_activee_at').limit(1).maybeSingle();
+    const { data, error } = await sbClient.from('profils_utilisateurs').select('passcrpe_offre7_activee_at, date_debut_essai').limit(1).maybeSingle();
     if (error) throw error;
-    return data?.passcrpe_offre7_activee_at || null;
+    return { offre7: data?.passcrpe_offre7_activee_at || null, essai: data?.date_debut_essai || null };
   } catch {
     return undefined; // indisponible
   }
@@ -2217,7 +2222,8 @@ async function appelOffre7(chemin) {
 function Offre7Fenetre({ resultat, onClose }) {
   const fin = resultat.fin ? Date.parse(resultat.fin) : null;
   const terminee = resultat.active === false;
-  const titre = terminee ? 'Votre semaine offerte est terminée' : resultat.deja ? 'Votre semaine offerte est déjà activée' : 'Votre semaine offerte est activée !';
+  const nom = resultat.mois ? 'mois d’essai' : 'semaine offerte';
+  const titre = terminee ? `Votre ${nom} est terminé${resultat.mois ? '' : 'e'}` : resultat.deja ? `Votre ${nom} est déjà activé${resultat.mois ? '' : 'e'}` : `Votre ${nom} commence !`;
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" role="dialog" aria-modal="true" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl px-6 py-7 text-center">
@@ -2225,12 +2231,29 @@ function Offre7Fenetre({ resultat, onClose }) {
         <h2 className="text-lg font-bold text-gray-900 mb-2">{titre}</h2>
         <p className="text-sm text-gray-600 leading-relaxed">
           {terminee
-            ? <>Elle s'est terminée le {fin ? offre7DateFin(fin) : '–'}. Vous gardez vos {FREE_QUESTION_LIMIT} questions d'essai pour continuer.</>
+            ? <>{resultat.mois ? 'Il s’est terminé' : 'Elle s’est terminée'} le {fin ? offre7DateFin(fin) : '–'}. Vous gardez vos {FREE_QUESTION_LIMIT} questions d'essai pour continuer.</>
             : <>Accès complet à PassCRPE, sans limite de questions, en français et en maths, jusqu'au <b>{fin ? offre7DateFin(fin) : '–'}</b> inclus. Suivez votre parcours : chaque jour, votre objectif vous attend.</>}
         </p>
         <button onClick={onClose} autoFocus className="mt-5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-6 py-3 text-sm font-extrabold">
           {terminee ? 'Continuer' : 'C’est parti →'}
         </button>
+      </div>
+    </div>
+  );
+}
+
+// Invitation à commencer le mois d'essai (anciens comptes, à l'ouverture de l'app)
+function EssaiInvitation({ onClose }) {
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="essai-titre" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl px-6 py-7 text-center">
+        <div className="text-4xl mb-2">🎁</div>
+        <h2 id="essai-titre" className="text-lg font-bold text-gray-900 mb-2">Votre mois d’essai vous attend</h2>
+        <p className="text-sm text-gray-600 leading-relaxed">
+          Accès complet à PassCRPE pendant {ESSAI_MOIS_JOURS} jours, sans limite de questions, en français et en maths. Il démarre au moment où vous cliquez.
+        </p>
+        <Offre7Bouton className="mt-5 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-3 text-sm font-extrabold disabled:opacity-60" onActive={onClose} />
+        <button onClick={onClose} className="mt-3 text-sm font-semibold text-gray-500 hover:text-gray-700">Plus tard</button>
       </div>
     </div>
   );
@@ -2247,7 +2270,7 @@ function Offre7Bouton({ className = '', onActive }) {
       onClick={async () => { setEncours(true); const ok = await o.activer(); setEncours(false); if (ok) onActive?.(); }}
       className={className || 'w-full rounded-xl bg-amber-500 hover:bg-amber-600 text-white px-4 py-3 text-sm font-extrabold disabled:opacity-60'}
     >
-      {encours ? 'Activation…' : '🎁 Profiter de ma semaine offerte →'}
+      {encours ? 'Activation…' : o.mois ? '🎁 Commencer mon mois d’essai →' : '🎁 Profiter de ma semaine offerte →'}
     </button>
   );
 }
@@ -2396,11 +2419,11 @@ function PaywallModal({ questionsUsed, onUnlock, onClose }) {
 
         <div className="px-5 py-5 space-y-4">
 
-          {/* Semaine offerte, si elle n'a pas encore été utilisée */}
+          {/* Mois d'essai (ou semaine offerte), s'il n'a pas encore été utilisé */}
           {offre7?.dispo && (
             <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3.5">
-              <p className="text-sm font-bold text-amber-800">🎁 Une semaine d'accès complet vous est offerte</p>
-              <p className="text-xs text-amber-900/80 mt-1 mb-3 leading-relaxed">Sans limite de questions, en français et en maths, pendant 7 jours. Elle démarre au moment où vous cliquez.</p>
+              <p className="text-sm font-bold text-amber-800">{offre7.mois ? '🎁 Un mois d’essai vous est offert' : '🎁 Une semaine d\'accès complet vous est offerte'}</p>
+              <p className="text-xs text-amber-900/80 mt-1 mb-3 leading-relaxed">{offre7.mois ? `Accès complet, sans limite de questions, en français et en maths, pendant ${ESSAI_MOIS_JOURS} jours. Il démarre au moment où vous cliquez.` : 'Sans limite de questions, en français et en maths, pendant 7 jours. Elle démarre au moment où vous cliquez.'}</p>
               <Offre7Bouton onActive={() => (onUnlock ? onUnlock() : onClose?.())} />
             </div>
           )}
@@ -7265,11 +7288,11 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
               {/* Semaine offerte, dans le bandeau (comme le Quiz CRPE) */}
               {offre7?.active ? (
                 <div className="mt-1 mb-3 px-[13px] py-[9px] rounded-xl bg-orange-400/20 border border-orange-400/45 text-orange-200 text-sm leading-snug">
-                  🎁 <b className="text-white">Semaine offerte :</b> accès complet jusqu'au {offre7DateFin(offre7.fin)} inclus
+                  🎁 <b className="text-white">{offre7.mois ? 'Mois d’essai' : 'Semaine offerte'} :</b> accès complet jusqu'au {offre7DateFin(offre7.fin)} inclus
                 </div>
               ) : offre7?.dispo ? (
                 <div className="mt-1 mb-3 px-[13px] py-[9px] rounded-xl bg-orange-400/20 border border-orange-400/45 text-orange-200 text-sm leading-snug">
-                  🎁 <b className="text-white">Une semaine d'accès complet vous est offerte</b>, sans limite de questions. Elle démarre quand vous cliquez :
+                  🎁 <b className="text-white">{offre7.mois ? 'Un mois d’essai vous est offert' : 'Une semaine d\'accès complet vous est offerte'}</b>, sans limite de questions. {offre7.mois ? 'Il démarre' : 'Elle démarre'} quand vous cliquez :
                   <Offre7Bouton className="block mt-2.5 w-full min-h-[44px] rounded-xl bg-orange-400 hover:bg-orange-300 text-[#1f1147] text-[15px] font-extrabold disabled:opacity-60 disabled:cursor-wait" />
                 </div>
               ) : null}
@@ -8268,7 +8291,23 @@ function AppContent({ authUser }) {
   const [offre7Resultat, setOffre7Resultat] = useState(null);
   const offre7FinMs = offre7Fin(offre7Debut);
   const offre7Active = !isPaidReel && !!offre7FinMs && offre7FinMs > Date.now();
-  const isPaidApp        = isPaidReel || offre7Active;
+  // Mois d'essai : pendant ESSAI_MOIS_JOURS jours, accès complet comme un compte payé
+  const [essaiDebut, setEssaiDebut] = useState(undefined); // undefined = chargement, null = pas encore commencé
+  const [essaiInvitation, setEssaiInvitation] = useState(false);
+  const essaiFinMs = essaiMoisFin(essaiDebut);
+  const essaiActive = !isPaidReel && !!essaiFinMs && essaiFinMs > Date.now();
+  const isPaidApp        = isPaidReel || offre7Active || essaiActive;
+  const activerEssai = async () => {
+    try {
+      const d = await appelOffre7('/api/passcrpe/mois-essai');
+      if (d.paye) { refreshPaidStatus(); return true; }
+      if (d.debut) setEssaiDebut(d.debut);
+      setOffre7Resultat({ ...d, mois: true });
+      return d.active !== false;
+    } catch {
+      return false;
+    }
+  };
   const activerOffre7 = async () => {
     try {
       const d = await appelOffre7('/api/passcrpe/offre-7-jours');
@@ -8281,9 +8320,13 @@ function AppContent({ authUser }) {
       return false;
     }
   };
+  // Le mois d'essai remplace la semaine offerte : le bouton propose le mois d'essai tant qu'il n'a pas commencé
   const offre7Ctx = {
-    dispo: !isPaidReel && dbPaid !== null && offre7Debut === null,
-    active: offre7Active, fin: offre7FinMs, activer: activerOffre7,
+    mois: !offre7Active,
+    dispo: !isPaidReel && dbPaid !== null && essaiDebut === null && !offre7Active,
+    active: essaiActive || offre7Active,
+    fin: essaiActive ? essaiFinMs : offre7FinMs,
+    activer: activerEssai,
   };
   // Un jour d'utilisation de plus pendant la semaine offerte (une fois par jour, après une réponse)
   const noterJourOffre7 = () => {
@@ -8296,7 +8339,10 @@ function AppContent({ authUser }) {
   useEffect(() => {
     fetchOffre7().then(d => {
       if (d === undefined) return;
-      setOffre7Debut(d);
+      setOffre7Debut(d.offre7);
+      setEssaiDebut(d.essai);
+      // Ancien compte (mois d'essai pas encore commencé) : invitation à l'ouverture de l'app, une fois par session
+      if (!d.essai) { try { if (!sessionStorage.getItem(ESSAI_INVITATION_CLE)) setEssaiInvitation(true); } catch { setEssaiInvitation(true); } }
       // Lien de l'email (?offre=7jours) : activation (ou rappel de la date de fin) une fois connecté
       if (offre7EnAttente()) activerOffre7();
     });
@@ -8620,6 +8666,9 @@ function AppContent({ authUser }) {
     <div className="bg-gray-50 flex flex-col overflow-hidden min-[1100px]:pl-[232px]" style={{ height: '100dvh' }}>
       <SeanceRapport progress={tuteurProgress} onSuivante={seanceCtx.lancer} />
       {offre7Resultat && <Offre7Fenetre resultat={offre7Resultat} onClose={() => setOffre7Resultat(null)} />}
+      {essaiInvitation && offre7Ctx.dispo && !offre7Resultat && (
+        <EssaiInvitation onClose={() => { setEssaiInvitation(false); try { sessionStorage.setItem(ESSAI_INVITATION_CLE, '1'); } catch { /* rien */ } }} />
+      )}
       <SiteHeader authUser={authUser} profile={profile} onSupport={() => handleTabChange('support')} />
       <SideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />
       <TopBar progress={tuteurProgress} />
