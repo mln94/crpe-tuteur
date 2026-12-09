@@ -6783,7 +6783,20 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
   // Rythme du jour : celui de l'objectif choisi (exercices du tuteur par jour de travail), sinon le calendrier du parcours
   const R = objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: p, quizNotions }) : null;
   const cibleJour = R ? R.tuteurJour : O.parJour;
-  const pctJour = !p ? 0 : cibleJour ? Math.min(100, Math.round(O.faitesAuj / cibleJour * 100)) : 100;
+  const aujourdhuiTxt = (t => t.charAt(0).toUpperCase() + t.slice(1))(new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }));
+  // Questions du quiz répondues aujourd'hui : séries terminées depuis minuit (comme le Quiz CRPE)
+  const [quizAuj, setQuizAuj] = useState(null);
+  useEffect(() => {
+    let fini = false;
+    (async () => {
+      const { data: u } = await sbClient.auth.getUser();
+      if (!u?.user) return;
+      const minuit = new Date(); minuit.setHours(0, 0, 0, 0);
+      const { data, error } = await sbClient.from('quiz_series').select('total').eq('user_id', u.user.id).gte('created_at', minuit.toISOString());
+      if (!fini) setQuizAuj(error ? 0 : (data || []).reduce((a, x) => a + (x.total || 0), 0));
+    })();
+    return () => { fini = true; };
+  }, []);
   const pctNotions = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
 
   // Action principale : séance en cours > série de questions en cours > nouvelle séance de 20 minutes
@@ -6828,23 +6841,40 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
           ) : null}
         </section>
 
-        {/* Objectif du jour et repères */}
+        {/* Objectif du jour : date, exercices du tuteur et questions du quiz faits aujourd'hui sur l'objectif */}
         <section className="bg-white border border-gray-200 rounded-[20px] p-5 shadow-[0_8px_30px_rgba(0,0,0,.04)]">
-          <div className="flex items-baseline justify-between gap-3 mb-2">
-            <h2 className="font-extrabold text-gray-900 text-base">🎯 Objectif du jour</h2>
-            <span className="text-sm font-bold text-gray-700 tabular-nums">
-              {!p ? '…' : cibleJour ? `${nfr(O.faitesAuj)} / ${nfr(cibleJour)} exercices` : '✅ À jour'}
-            </span>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-extrabold text-gray-900 text-base">🎯 Objectif du jour</h2>
+              <p className="text-sm text-gray-500 mt-0.5">{aujourdhuiTxt}</p>
+            </div>
+            {onModifierObjectif && <button onClick={onModifierObjectif} className="text-[13px] font-bold text-indigo-700 hover:underline">Modifier</button>}
+          </div>
+          <div className="mt-4 flex flex-col gap-3.5">
+            {[
+              { emoji: '✏️', label: 'Exercices du tuteur', faits: p ? O.faitesAuj : null, cible: cibleJour, action: () => onAller('parcours') },
+              { emoji: '🎯', label: 'Questions du quiz', faits: quizAuj, cible: R?.quizJour ?? null, action: () => onAller('quiz') },
+            ].map(l => {
+              const pc = l.faits != null && l.cible ? Math.min(100, Math.round(l.faits / l.cible * 100)) : 0;
+              const fini = l.faits != null && l.cible != null && l.faits >= l.cible;
+              return (
+                <button key={l.label} onClick={l.action} className="text-left group">
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="font-semibold text-gray-700 group-hover:text-indigo-700">{l.emoji} {l.label}</span>
+                    <span className="tabular-nums font-bold text-gray-900">
+                      {fini && '✅ '}{l.faits != null ? nfr(l.faits) : '…'}<span className="text-gray-400 font-semibold"> / {l.cible != null ? nfr(l.cible) : '–'}</span>
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 rounded-full bg-gray-100 overflow-hidden">
+                    <i className={`block h-full transition-[width] duration-500 ${fini ? 'bg-emerald-500' : 'bg-indigo-600'}`} style={{ width: `${pc}%` }} />
+                  </div>
+                </button>
+              );
+            })}
           </div>
           {objectif && R && (
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-[13px] text-gray-600">
-              <span>Objectif <b className="text-gray-900">{objectif.pct} % du programme</b> · {objectif.jours} j / semaine · aussi <b className="text-gray-900">{nfr(R.quizJour)} questions du quiz</b> · ≈ {dureeTxt(R.minJour)} par jour</span>
-              <button onClick={onModifierObjectif} className="font-bold text-indigo-700 hover:underline">Modifier</button>
-            </div>
+            <p className="mt-3.5 text-xs text-gray-400">Objectif {objectif.pct} % du programme · {objectif.jours} j / semaine · ≈ {dureeTxt(R.minJour)} par jour de travail</p>
           )}
-          <div className="h-2.5 rounded-full bg-gray-100 overflow-hidden">
-            <i className="block h-full bg-gradient-to-r from-indigo-600 to-indigo-400 transition-[width] duration-500" style={{ width: `${pctJour}%` }} />
-          </div>
           <div className="grid grid-cols-3 gap-2 mt-4 text-center">
             <button onClick={() => onAller('notions')} className="rounded-xl bg-gray-50 hover:bg-indigo-50 py-3">
               <b className="block text-lg text-gray-900 tabular-nums">{pctNotions} %</b><small className="text-xs text-gray-500">notions acquises</small>
@@ -8205,7 +8235,7 @@ const ECHEANCES_CONCOURS = [
 const joursAvant = (iso) => { const a = new Date(); a.setHours(0, 0, 0, 0); return Math.round((new Date(`${iso}T00:00:00`) - a) / 864e5); };
 const nfr = (n) => Number(n).toLocaleString('fr-FR');
 
-function TopBar({ progress }) {
+function TopBar({ progress, cibleJour = null }) {
   const p = progress;
   const sc = useContext(SeanceContext);
   const oj = objectifJour(p);
@@ -8256,9 +8286,9 @@ function TopBar({ progress }) {
             {sc.seance.ecoule ? '📋 Rapport de séance prêt' : `${sc.seance.pause ? '⏸' : '▶️'} ${seanceChrono(sc.seance)}`}
           </button>
         )}
-        {oj.parJour > 0 && (
-          <span className={pill} title={`Objectif du jour pour finir votre quinzaine (calendrier jusqu'au 28 février) : exercices faits aujourd'hui (1re tentative)`}>
-            🎯 {nfr(oj.faitesAuj)} / {nfr(oj.parJour)} exos
+        {(cibleJour ?? oj.parJour) > 0 && (
+          <span className={pill} title={cibleJour != null ? 'Objectif du jour fixé avec votre objectif : exercices du tuteur faits aujourd’hui (1re tentative)' : `Objectif du jour pour finir votre quinzaine (calendrier jusqu'au 28 février) : exercices faits aujourd'hui (1re tentative)`}>
+            🎯 {nfr(oj.faitesAuj)} / {nfr(cibleJour ?? oj.parJour)} exos
           </span>
         )}
         <span
@@ -9116,7 +9146,7 @@ function AppContent({ authUser }) {
         ? <SideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />
         : <AncienneSideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />}
       <BasculeVersion />
-      <TopBar progress={tuteurProgress} />
+      <TopBar progress={tuteurProgress} cibleJour={NOUVELLE_APP && objectif && tuteurProgress ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).tuteurJour : null} />
       <div
         className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${showMathBanqueView || showBanqueView ? 'min-[1100px]:max-w-[1240px]' : activeTab === 'parcours' && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : 'min-[1100px]:max-w-[900px]'}`}
       >
