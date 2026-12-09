@@ -6774,13 +6774,16 @@ function BottomNav({ active, onChange, unreadSupport = 0 }) {
 // ---------------------------------------------------------------------------
 // AccueilView — onglet « Accueil » : une seule action principale (Continuer), l'objectif du jour et 4 raccourcis
 // ---------------------------------------------------------------------------
-function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAller }) {
+function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAller, objectif, quizNotions, onModifierObjectif }) {
   const sc = useContext(SeanceContext);
   const offre7 = useContext(Offre7Context);
   const p = progress, O = objectifJour(p), S = sc?.seance;
   const jEcrits = joursAvant(DATE_ECRITS);
   const prenom = profile?.prenom || '';
-  const pctJour = !p ? 0 : O.parJour ? Math.min(100, Math.round(O.faitesAuj / O.parJour * 100)) : 100;
+  // Rythme du jour : celui de l'objectif choisi (exercices du tuteur par jour de travail), sinon le calendrier du parcours
+  const R = objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: p, quizNotions }) : null;
+  const cibleJour = R ? R.tuteurJour : O.parJour;
+  const pctJour = !p ? 0 : cibleJour ? Math.min(100, Math.round(O.faitesAuj / cibleJour * 100)) : 100;
   const pctNotions = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
 
   // Action principale : séance en cours > série de questions en cours > nouvelle séance de 20 minutes
@@ -6830,9 +6833,15 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
           <div className="flex items-baseline justify-between gap-3 mb-2">
             <h2 className="font-extrabold text-gray-900 text-base">🎯 Objectif du jour</h2>
             <span className="text-sm font-bold text-gray-700 tabular-nums">
-              {!p ? '…' : O.parJour ? `${nfr(O.faitesAuj)} / ${nfr(O.parJour)} exercices` : '✅ À jour'}
+              {!p ? '…' : cibleJour ? `${nfr(O.faitesAuj)} / ${nfr(cibleJour)} exercices` : '✅ À jour'}
             </span>
           </div>
+          {objectif && R && (
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-[13px] text-gray-600">
+              <span>Objectif <b className="text-gray-900">{objectif.pct} % du programme</b> · {objectif.jours} j / semaine · aussi <b className="text-gray-900">{nfr(R.quizJour)} questions du quiz</b> · ≈ {dureeTxt(R.minJour)} par jour</span>
+              <button onClick={onModifierObjectif} className="font-bold text-indigo-700 hover:underline">Modifier</button>
+            </div>
+          )}
           <div className="h-2.5 rounded-full bg-gray-100 overflow-hidden">
             <i className="block h-full bg-gradient-to-r from-indigo-600 to-indigo-400 transition-[width] duration-500" style={{ width: `${pctJour}%` }} />
           </div>
@@ -6860,6 +6869,129 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
             </button>
           ))}
         </section>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Mon objectif (nouvelle version) : à la première connexion, anciens comme nouveaux inscrits choisissent la part du
+// programme visée (curseur 0-100 %) et leurs jours de travail par semaine. On affiche le rythme nécessaire d'ici les
+// écrits : exercices du tuteur et questions du quiz par jour de travail, et le temps estimé.
+// Gardé dans le compte (user_metadata.objectif_pct, objectif_jours_semaine, objectif_fixe_at).
+// ---------------------------------------------------------------------------
+const MIN_PAR_EXERCICE_TUTEUR = 4;   // une séance de 20 min ≈ 5 exercices corrigés
+const MIN_PAR_QUESTION_QUIZ = 0.5;   // QCM corrigé immédiatement ≈ 30 s
+const QUIZ_REPONSES_PAR_NOTION = 3;  // une notion du quiz est maîtrisée après 3 bonnes réponses (comme le Quiz CRPE)
+const QUIZ_DOMAINES = { hg: ['histoire_geographie', 'emc'], sciences: ['svt', 'physique_chimie', 'technologie'], arts: ['arts'], lv: ['anglais'] };
+const QUIZ_NOTIONS_DEFAUT = { francais: 221, mathematiques: 193, histoire_geographie: 919, emc: 245, svt: 107, physique_chimie: 106, technologie: 106, arts: 488, anglais: 896 };
+const dureeTxt = (min) => { const m = Math.round(min / 5) * 5; const h = Math.floor(m / 60), r = m % 60; return h ? `${h} h${r ? ` ${String(r).padStart(2, '0')}` : ''}` : `${r} min`; };
+
+function rythmeObjectif({ pct, jours, progress, quizNotions }) {
+  const joursRestants = Math.max(1, joursAvant(DATE_ECRITS));
+  const joursTravail = Math.max(1, Math.round(joursRestants / 7 * jours));
+  const tutTot = progress?.total || 0, tutAcq = progress?.acquises || 0;
+  const tutReste = Math.max(0, Math.ceil(tutTot * pct / 100) - tutAcq);
+  const quizReste = Math.ceil((quizNotions || 0) * pct / 100) * QUIZ_REPONSES_PAR_NOTION;
+  const tuteurJour = Math.ceil(tutReste / joursTravail), quizJour = Math.ceil(quizReste / joursTravail);
+  const minJour = Math.round((tuteurJour * MIN_PAR_EXERCICE_TUTEUR + quizJour * MIN_PAR_QUESTION_QUIZ) / 5) * 5;
+  return { joursRestants, joursTravail, tuteurJour, quizJour, minJour, minSemaine: minJour * jours,
+    notionsTuteur: Math.ceil(tutTot * pct / 100), notionsQuiz: Math.ceil((quizNotions || 0) * pct / 100) };
+}
+
+function useQuizNotions(authUser) {
+  const domaines = authUser?.user_metadata?.domaines;
+  const matieres = ['francais', 'mathematiques', ...(Array.isArray(domaines) && domaines.length ? domaines : ['hg', 'sciences', 'arts']).flatMap(d => QUIZ_DOMAINES[d] || [])];
+  const [totaux, setTotaux] = useState(QUIZ_NOTIONS_DEFAUT);
+  useEffect(() => {
+    let fini = false;
+    (async () => {
+      try {
+        const { data } = await sbClient.auth.getSession();
+        const t = data.session?.access_token; if (!t) return;
+        const r = await fetch('/api/quiz/totaux', { headers: { Authorization: `Bearer ${t}` } });
+        if (!r.ok) return;
+        const j = await r.json();
+        if (!fini && j?.matieres) setTotaux(Object.fromEntries(j.matieres.map(m => [m.matiere, m.notions])));
+      } catch { /* valeurs par défaut */ }
+    })();
+    return () => { fini = true; };
+  }, []);
+  return matieres.reduce((a, m) => a + (totaux[m] || 0), 0);
+}
+
+function ObjectifFenetre({ initial, progress, quizNotions, obligatoire, onSave, onClose }) {
+  const [pct, setPct] = useState(initial?.pct ?? 70);
+  const [jours, setJours] = useState(initial?.jours ?? 5);
+  const [enCours, setEnCours] = useState(false);
+  const R = rythmeObjectif({ pct, jours, progress, quizNotions });
+  const pret = !!progress;
+  const valider = async () => { setEnCours(true); try { await onSave({ pct, jours }); } finally { setEnCours(false); } };
+  // Repères cliquables : la part conseillée (70 %) et tout le programme, avec le temps par jour correspondant
+  const reperes = [
+    { v: 40, t: 'Les bases' },
+    { v: 70, t: 'Conseillé' },
+    { v: 100, t: 'Tout' },
+  ];
+  const curseur = '[&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-7 [&::-webkit-slider-thumb]:h-7 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:border-4 [&::-webkit-slider-thumb]:border-indigo-600 [&::-webkit-slider-thumb]:shadow-md [&::-moz-range-thumb]:w-6 [&::-moz-range-thumb]:h-6 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:border-4 [&::-moz-range-thumb]:border-indigo-600';
+  return (
+    <div className="fixed inset-0 z-[60] bg-gray-900/40 backdrop-blur-[2px] flex items-end min-[700px]:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="objectif-titre">
+      <div className="relative bg-white w-full max-w-[480px] max-h-[100dvh] overflow-y-auto rounded-t-[28px] min-[700px]:rounded-[28px] shadow-2xl px-6 pt-7 pb-6">
+        {!obligatoire && (
+          <button onClick={onClose} aria-label="Fermer" className="absolute top-4 right-4 p-2 rounded-full text-gray-400 hover:bg-gray-100"><X className="w-5 h-5" /></button>
+        )}
+        <p className="text-center text-sm font-semibold text-indigo-600">J-{R.joursRestants} avant les écrits</p>
+        <h2 id="objectif-titre" className="mt-1 text-center text-[22px] font-bold text-gray-900">Quel est votre objectif ?</h2>
+
+        {/* Part du programme */}
+        <div className="mt-6 text-center">
+          <div className="text-[56px] leading-none font-black text-gray-900 tabular-nums">{pct}<span className="text-3xl text-gray-400"> %</span></div>
+          <div className="mt-1.5 text-sm text-gray-500">du programme maîtrisé le jour des écrits</div>
+        </div>
+        <input type="range" min="0" max="100" step="5" value={pct} onChange={e => setPct(Number(e.target.value))}
+          aria-label="Part du programme visée"
+          className={`mt-5 w-full h-2 rounded-full appearance-none cursor-pointer ${curseur}`}
+          style={{ background: `linear-gradient(90deg, #4f46e5 ${pct}%, #e5e7eb ${pct}%)` }} />
+        <div className="mt-3 flex justify-center gap-2">
+          {reperes.map(r => (
+            <button key={r.v} onClick={() => setPct(r.v)}
+              className={`whitespace-nowrap px-3.5 py-1.5 rounded-full text-[13px] font-semibold border transition-colors ${pct === r.v ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'border-gray-200 text-gray-500 hover:text-gray-800'}`}>
+              {r.t}
+            </button>
+          ))}
+        </div>
+
+        {/* Jours par semaine */}
+        <div className="mt-7 text-center text-sm font-semibold text-gray-700">Jours de travail par semaine</div>
+        <div className="mt-2.5 flex justify-center gap-1.5">
+          {[1, 2, 3, 4, 5, 6, 7].map(j => (
+            <button key={j} onClick={() => setJours(j)} aria-pressed={jours === j}
+              className={`w-10 h-10 rounded-full text-[15px] font-bold transition-colors ${jours === j ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>{j}</button>
+          ))}
+        </div>
+
+        {/* Rythme */}
+        <div className="mt-7 rounded-2xl bg-gray-50 px-5 py-4 text-center">
+          {pct === 0 ? (
+            <p className="text-sm text-gray-500 py-2">Faites glisser le curseur pour voir votre rythme.</p>
+          ) : (
+            <>
+              <div className="text-sm text-gray-500">Votre rythme</div>
+              <div className="mt-0.5 text-[28px] font-black text-gray-900">{pret ? `≈ ${dureeTxt(R.minJour)}` : '…'}<span className="text-base font-semibold text-gray-500"> / jour</span></div>
+              <div className="mt-2 flex justify-center gap-4 text-sm text-gray-700">
+                <span>✏️ <b>{pret ? nfr(R.tuteurJour) : '…'}</b> exercices</span>
+                <span>🎯 <b>{nfr(R.quizJour)}</b> questions de quiz</span>
+              </div>
+              <div className="mt-1 text-xs text-gray-400">{jours} jour{jours > 1 ? 's' : ''} par semaine · {pret ? dureeTxt(R.minSemaine) : '…'} par semaine</div>
+            </>
+          )}
+        </div>
+
+        <button onClick={valider} disabled={enCours || pct === 0 || !pret}
+          className="mt-6 w-full h-[52px] rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-[16px] font-bold disabled:opacity-40 transition-colors">
+          {enCours ? 'Enregistrement…' : 'C’est parti'}
+        </button>
+        <p className="mt-3 text-center text-xs text-gray-400">Modifiable à tout moment depuis l'accueil</p>
       </div>
     </div>
   );
@@ -8828,6 +8960,19 @@ function AppContent({ authUser }) {
   // Départ du calendrier par quinzaines : la date d'inscription, ou le jour où le parcours a été recommencé
   setDebutPlan(authUser?.user_metadata?.parcours_passcrpe_debut || (authUser?.created_at ? jourLocal(new Date(authUser.created_at)) : null));
   const seanceCtx = useSeance(authUser?.id || storage.get('crpe_user_id'), tuteurProgress, lancerGroupe);
+  // Mon objectif (nouvelle version) : demandé à la connexion tant qu'il n'est pas fixé
+  const quizNotions = useQuizNotions(authUser);
+  const [objectif, setObjectif] = useState(() => {
+    const m = authUser?.user_metadata || {};
+    return m.objectif_fixe_at && m.objectif_pct != null ? { pct: Number(m.objectif_pct), jours: Number(m.objectif_jours_semaine) || 5 } : null;
+  });
+  const [objectifOuvert, setObjectifOuvert] = useState(false);
+  const enregistrerObjectif = async ({ pct, jours }) => {
+    const { error } = await sbClient.auth.updateUser({ data: { objectif_pct: pct, objectif_jours_semaine: jours, objectif_fixe_at: new Date().toISOString() } });
+    if (error) console.error('[objectif]', error.message);
+    setObjectif({ pct, jours }); setObjectifOuvert(false);
+  };
+  const demanderObjectif = NOUVELLE_APP && !!authUser && (!objectif || objectifOuvert);
   const fermerMaths = () => { setShowMathBanqueView(false); setMathPreset(null); setRevision(null); const uid = authUser?.id || storage.get('crpe_user_id'); if (uid) refreshFreeQsCount(uid); };
   const fermerFrancais = () => {
     setShowBanqueView(false);
@@ -8959,7 +9104,11 @@ function AppContent({ authUser }) {
     <div className="bg-gray-50 flex flex-col overflow-hidden min-[1100px]:pl-[232px]" style={{ height: '100dvh' }}>
       <SeanceRapport progress={tuteurProgress} onSuivante={seanceCtx.lancer} />
       {offre7Resultat && <Offre7Fenetre resultat={offre7Resultat} onClose={() => setOffre7Resultat(null)} />}
-      {essaiInvitation && offre7Ctx.dispo && !offre7Resultat && (
+      {demanderObjectif && (
+        <ObjectifFenetre initial={objectif} progress={tuteurProgress} quizNotions={quizNotions} obligatoire={!objectif}
+          onSave={enregistrerObjectif} onClose={() => setObjectifOuvert(false)} />
+      )}
+      {essaiInvitation && offre7Ctx.dispo && !offre7Resultat && !demanderObjectif && (
         <EssaiInvitation onClose={() => { setEssaiInvitation(false); try { sessionStorage.setItem(ESSAI_INVITATION_CLE, '1'); } catch { /* rien */ } }} />
       )}
       <SiteHeader authUser={authUser} profile={profile} onSupport={() => handleTabChange('support')} />
@@ -9025,7 +9174,8 @@ function AppContent({ authUser }) {
             )}
             {activeTab === 'accueil' && (
               <AccueilView profile={profile} progress={tuteurProgress} banqueSession={banqueSession}
-                onReprendreSerie={handleResumeBanque} onAller={handleTabChange} />
+                onReprendreSerie={handleResumeBanque} onAller={handleTabChange}
+                objectif={objectif} quizNotions={quizNotions} onModifierObjectif={() => setObjectifOuvert(true)} />
             )}
             {activeTab === 'quiz' && <QuizView />}
             {activeTab === 'chat' && chatMatiere && (
