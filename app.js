@@ -347,8 +347,7 @@ function telephoneE164(t) {
   return undefined;
 }
 
-// Inscription → Klaviyo (liste des inscrits, et newsletter si la case est cochée). signup_confirmed (et email_verified,
-// ancien nom encore utilisé par les flows) vaut false tant que l'e-mail n'est pas confirmé, true ensuite.
+// Inscription → Klaviyo (liste des inscrits, et newsletter si la case est cochée). signup_confirmed vaut false tant que l'e-mail n'est pas confirmé, true ensuite.
 async function klaviyoInscription(src, confirmed = false) {
   const { prenom = '', nom = '', email } = src;
   // Cases facultatives de l'inscription : l'abonnement aux e-mails marketing n'est fait qu'avec le consentement « conseils »
@@ -357,7 +356,7 @@ async function klaviyoInscription(src, confirmed = false) {
   const tel = telephoneE164(src.telephone);
   const phoneAttrs = tel ? { phone_number: tel } : {};
   await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_SIGNUP,
-    { signup_confirmed: confirmed, email_verified: confirmed, passcrpe_trial: true, form_trial: false, test_positionnement_realise: false, consent_conseils, consent_partenaires, parcours_signup: 'passcrpe', formule: FORMULE_INSCRIPTION,
+    { signup_confirmed: confirmed, passcrpe_trial: true, form_trial: false, test_positionnement_realise: false, consent_conseils, consent_partenaires, parcours_signup: 'passcrpe', formule: FORMULE_INSCRIPTION,
       ...proprietesExamen(src) },
     phoneAttrs, consent_conseils);
   // Newsletter : seuls les inscrits qui ont coché la case rejoignent la liste newsletter, et y sont abonnés
@@ -886,7 +885,7 @@ async function klaviyoNewsletterDepuisInscription(user) {
   console.log(`[Klaviyo] newsletter : ${user.email} ajouté à la liste ${KLAVIYO_LIST_NEWSLETTER}`);
 }
 
-/* ── Klaviyo : passer email_verified à true pour un email donné ── */
+/* ── Klaviyo : passer signup_confirmed à true pour un email donné (email_verified supprimée le 2026-12-09) ── */
 async function klaviyoSetEmailVerified(email) {
   const searchRes = await fetch(
     `${KLAVIYO_API_BASE}/profiles/?filter=equals(email,"${encodeURIComponent(email)}")`,
@@ -902,14 +901,14 @@ async function klaviyoSetEmailVerified(email) {
     method: 'PATCH',
     headers: klaviyoHeaders(),
     body: JSON.stringify({
-      data: { type: 'profile', id: profileId, attributes: { properties: { email_verified: true, signup_confirmed: true } } },
+      data: { type: 'profile', id: profileId, attributes: { properties: { signup_confirmed: true } } },
     }),
   });
   if (!patchRes.ok) {
     const err = await patchRes.json();
     throw new Error(err.errors?.[0]?.detail || `Erreur PATCH profil: ${patchRes.status}`);
   }
-  console.log(`[Klaviyo] email_verified=true, signup_confirmed=true pour ${email}`);
+  console.log(`[Klaviyo] signup_confirmed=true pour ${email}`);
 }
 
 /* ── Klaviyo : mettre à jour des propriétés d'un profil (recherché par e-mail) ── */
@@ -1132,7 +1131,10 @@ app.post('/api/webhook/supabase-auth', async (req, res) => {
     if (type === 'INSERT') {
       await klaviyoInscription(src, confirmed);
       // Nouveau compte : le mois d'essai démarre à l'inscription (même date que profils_utilisateurs.date_debut_essai)
-      await klaviyoSetProperties(user.email, { ...proprietesDatesCompte(user), date_debut_essai: dateKlaviyo(user.created_at) });
+      // signup_confirmed écrit ici aussi : si le profil Klaviyo existait déjà (inscription au challenge
+      // arrivée avant ce webhook, ancien contact newsletter…), klaviyoInscription ne réécrit pas ses propriétés
+      await klaviyoSetProperties(user.email, { ...proprietesDatesCompte(user), date_debut_essai: dateKlaviyo(user.created_at),
+        signup_confirmed: confirmed });
     } else {
       if (!confirmed) return res.json({ ignored: true });
       // Profil absent (inscription jamais arrivée dans Klaviyo) : créé maintenant, déjà confirmé
@@ -1925,6 +1927,8 @@ if (isProd) {
   app.get('/app/*', (_, res) =>
     res.sendFile(path.join(__dirname, 'dist/app/index.html'))
   );
+  // Nouvelle version de l'app pendant la refonte (même application, navigation à 4 onglets)
+  app.get('/nouvelle-app', (_, res) => res.sendFile(path.join(__dirname, 'dist/app/index.html')));
 }
 
 app.get('/', (_, res) =>

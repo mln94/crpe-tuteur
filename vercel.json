@@ -58,7 +58,8 @@
     { "source": "/outils/entraineur-crpe/rapport/:token", "destination": "/entraineur-rapport.html" },
     { "source": "/politique-de-confidentialite", "destination": "/politique-de-confidentialite.html" },
     { "source": "/admin-support", "destination": "/admin-support.html" },
-    { "source": "/admin", "destination": "/app/index.html" }
+    { "source": "/admin", "destination": "/app/index.html" },
+    { "source": "/nouvelle-app", "destination": "/app/index.html" }
   ],
   "headers": [
     { "source": "/newsletter(.html)?", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },

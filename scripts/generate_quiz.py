@@ -2289,7 +2289,7 @@ JS = """<script>
 </script>
 <script>
   // Arrivée depuis l'e-mail de confirmation :
-  // message de bienvenue et mise à jour de email_verified dans Klaviyo
+  // message de bienvenue et mise à jour de signup_confirmed dans Klaviyo
   (function () {
     var h = new URLSearchParams(location.hash.slice(1));
     if (h.get('type') !== 'signup' || !h.get('access_token')) return;

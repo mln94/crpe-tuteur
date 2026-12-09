@@ -1140,7 +1140,7 @@ function showClosed() {
 }
 
 /* Retour depuis le lien de l'e-mail de confirmation Supabase (#access_token=…&type=signup, ou #error_code=… si le lien
-   a expiré) : écran « adresse confirmée » avec le bouton de connexion, et synchronisation Klaviyo (email_verified). */
+   a expiré) : écran « adresse confirmée » avec le bouton de connexion, et synchronisation Klaviyo (signup_confirmed). */
 (function retourConfirmation() {
   const h = new URLSearchParams(location.hash.slice(1));
   const token = h.get("type") === "signup" ? h.get("access_token") : null;

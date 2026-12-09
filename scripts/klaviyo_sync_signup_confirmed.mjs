@@ -1,4 +1,4 @@
-// Klaviyo : signup_confirmed (et email_verified) = true si l'e-mail du compte est confirmé, false sinon, pour tous les comptes.
+// Klaviyo : signup_confirmed = true si l'e-mail du compte est confirmé, false sinon, pour tous les comptes.
 // Source : auth.users.email_confirmed_at. Un compte absent de Klaviyo y est créé par le serveur (POST /api/webhook/supabase-auth),
 // avec les mêmes listes et consentements qu'à l'inscription.
 // Usage : node scripts/klaviyo_sync_signup_confirmed.mjs          (simulation)
@@ -40,12 +40,12 @@ for (const u of users) {
     continue;
   }
   const props = p.attributes?.properties || {};
-  if (props.signup_confirmed === confirmed && props.email_verified === confirmed) { bilan.aJour++; continue; }
+  if (props.signup_confirmed === confirmed) { bilan.aJour++; continue; }
   console.log(`${String(confirmed).padEnd(12)} ${u.email} (avant : ${props.signup_confirmed ?? 'absent'})`);
   bilan[confirmed]++;
   if (APPLY) {
     const m = await fetch(`https://a.klaviyo.com/api/profiles/${p.id}/`, { method: 'PATCH', headers,
-      body: JSON.stringify({ data: { type: 'profile', id: p.id, attributes: { properties: { signup_confirmed: confirmed, email_verified: confirmed } } } }) });
+      body: JSON.stringify({ data: { type: 'profile', id: p.id, attributes: { properties: { signup_confirmed: confirmed } } } }) });
     if (!m.ok) console.error(`  échec ${m.status} : ${await m.text()}`);
   }
 }

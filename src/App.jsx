@@ -4,6 +4,7 @@ import {
   BookOpen, Send, Loader2, RotateCcw, ChevronRight, ChevronDown,
   ChevronUp, Trash2, X, AlertCircle, ChevronLeft, PenLine, AlignLeft, ListChecks,
   BarChart2, User, Lightbulb, ClipboardList, HelpCircle, CheckCircle2, Lock, Timer, Repeat,
+  Target, TrendingUp,
 } from 'lucide-react';
 // Outils de réponse (droite graduée, repère, tableau) partagés avec l'Entraîneur : définit window.OutilsReponse
 import '../landing/outils-reponse.js';
@@ -6485,6 +6486,141 @@ function SupportTicketCard({ ticket: t, statusLabel, statusColor, onReply, onClo
 
 // ---------------------------------------------------------------------------
 // En-tête et pied de page du site (même structure que /quizapp et /espace)
+
+// ---------------------------------------------------------------------------
+// Deux versions de l'app pendant la refonte : /app (ancienne navigation à 10 onglets) et /nouvelle-app
+// (4 onglets + Compte). Le bouton de bascule n'apparaît que pour qui a déjà ouvert /nouvelle-app dans ce navigateur.
+// À supprimer avec AncienneBottomNav et AncienneSideNav quand la nouvelle version remplacera l'ancienne.
+// ---------------------------------------------------------------------------
+const NOUVELLE_APP = window.location.pathname.replace(/\/+$/, '') === '/nouvelle-app';
+const CLE_COMPARER = 'passcrpe_comparer_versions';
+if (NOUVELLE_APP) { try { localStorage.setItem(CLE_COMPARER, '1'); } catch { /* navigation privée */ } }
+function BasculeVersion() {
+  let visible = NOUVELLE_APP;
+  try { visible = visible || localStorage.getItem(CLE_COMPARER) === '1'; } catch { /* rien */ }
+  if (!visible) return null;
+  return (
+    <a href={NOUVELLE_APP ? '/app' : '/nouvelle-app'}
+      className="fixed z-50 right-3 bottom-[84px] min-[1100px]:bottom-5 min-[1100px]:right-5 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-gray-900 text-white text-[13px] font-extrabold no-underline shadow-[0_10px_24px_-8px_rgba(0,0,0,.5)] hover:bg-gray-700">
+      {NOUVELLE_APP ? '← Ancienne version' : 'Nouvelle version →'}
+    </a>
+  );
+}
+
+function AncienneBottomNav({ active, onChange, unreadSupport = 0 }) {
+  const tabs = [
+    { id: 'parcours', label: 'Parcours',  icon: ListChecks    },
+    { id: 'seances', label: 'Séances',    icon: Timer         },
+    { id: 'epreuves', label: 'Épreuves',  icon: ClipboardList },
+    { id: 'notions', label: 'Notions',    icon: CheckCircle2  },
+    { id: 'revision', label: 'Révision',  icon: Repeat        },
+    { id: 'chat',    label: 'Reprendre',  icon: RotateCcw     },
+    { id: 'history', label: 'Historique', icon: BookOpen      },
+    { id: 'stats',   label: 'Stats',      icon: BarChart2     },
+    { id: 'support', label: 'Support',    icon: HelpCircle    },
+    { id: 'profile', label: 'Profil',     icon: User          },
+  ];
+  return (
+    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40 min-[1100px]:hidden">
+      <div className="flex max-w-3xl mx-auto overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {tabs.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            onClick={() => onChange(id)}
+            className={`flex-1 min-w-[64px] flex flex-col items-center gap-1 py-3 text-xs font-medium transition-all ${
+              active === id ? 'text-indigo-600' : 'text-gray-400 hover:text-gray-600'
+            }`}
+          >
+            <div className="relative">
+              <Icon className={`w-5 h-5 ${active === id ? 'stroke-[2.5]' : ''}`} />
+              {id === 'support' && unreadSupport > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-red-500 rounded-full border border-white" />
+              )}
+            </div>
+            {label}
+            {active === id && <div className="w-1 h-1 rounded-full bg-indigo-600" />}
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+function AncienneSideNav({ active, onChange, unreadSupport = 0, authUser, profile }) {
+  const tabs = [
+    { id: 'parcours', label: 'Mon parcours', icon: ListChecks },
+    { id: 'seances', label: 'Séances',      icon: Timer },
+    { id: 'epreuves', label: 'Épreuves',    icon: ClipboardList },
+    { id: 'notions', label: 'Notions acquises', icon: CheckCircle2 },
+    { id: 'revision', label: 'Révision',    icon: Repeat },
+    { id: 'chat',    label: 'Reprendre',  icon: RotateCcw  },
+    { id: 'history', label: 'Historique', icon: BookOpen   },
+    { id: 'stats',   label: 'Mes stats',  icon: BarChart2  },
+    { id: 'support', label: 'Support',    icon: HelpCircle },
+    { id: 'profile', label: 'Profil',     icon: User       },
+  ];
+  const m = authUser?.user_metadata || {};
+  const nom = `${profile?.prenom || m.prenom || ''} ${profile?.nom || m.nom || ''}`.trim() || authUser?.email || '';
+  return (
+    <nav
+      aria-label="Navigation de PassCRPE"
+      className="hidden min-[1100px]:flex fixed top-0 left-0 bottom-0 w-[232px] z-40 flex-col gap-1 bg-white border-r border-gray-100 px-3 pt-[18px]"
+    >
+      <a href="/app" className="flex items-center gap-3 px-2 pt-1 pb-[22px] no-underline">
+        <span className="w-[42px] h-[42px] rounded-xl grid place-items-center text-white bg-gradient-to-br from-indigo-600 to-indigo-400 shadow-[0_6px_16px_-6px_rgba(79,70,229,.7)]">
+          <GraduationCap className="w-[22px] h-[22px]" />
+        </span>
+        <span>
+          <b className="block text-base font-extrabold text-gray-900">PassCRPE</b>
+          <small className="block text-xs font-semibold text-gray-500">Tuteur IA</small>
+        </span>
+      </a>
+      {tabs.map(({ id, label, icon: Icon }) => {
+        const on = active === id;
+        return (
+          <button
+            key={id}
+            onClick={() => onChange(id)}
+            aria-current={on ? 'page' : undefined}
+            className={`flex items-center gap-3 px-3.5 py-[11px] rounded-xl text-[15px] font-semibold text-left transition-colors ${
+              on
+                ? 'bg-indigo-600 text-white shadow-[0_8px_18px_-8px_rgba(79,70,229,.8)] hover:bg-indigo-700'
+                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+            }`}
+          >
+            <span className="relative">
+              <Icon className={`w-5 h-5 ${on ? 'stroke-[2.5]' : ''}`} />
+              {id === 'support' && unreadSupport > 0 && (
+                <span className="absolute -top-0.5 -right-1 w-2 h-2 bg-red-500 rounded-full border-[1.5px] border-white" />
+              )}
+            </span>
+            {label}
+          </button>
+        );
+      })}
+      {authUser && (
+        <div className="mt-auto border-t border-gray-100 px-2 pt-3.5 pb-4">
+          <div className="flex items-center gap-2.5">
+            <span className="w-10 h-10 rounded-full grid place-items-center bg-indigo-50 text-indigo-700 font-black text-base flex-shrink-0">
+              {(nom[0] || '?').toUpperCase()}
+            </span>
+            <span className="min-w-0">
+              <strong className="block text-sm text-gray-900 truncate">{nom}</strong>
+              <small className="block text-xs font-bold text-indigo-700 truncate">
+                {profile?.concours || 'Candidat(e)'}
+              </small>
+            </span>
+          </div>
+          <div className="flex gap-1.5 mt-2.5">
+            <a href="/espace" className="flex-1 text-center whitespace-nowrap py-[7px] px-0.5 rounded-lg border border-gray-200 text-[11.5px] font-bold text-gray-600 no-underline hover:border-indigo-600 hover:text-indigo-700">🏠 Mon espace</a>
+            <a href="/quizapp" className="flex-1 text-center whitespace-nowrap py-[7px] px-0.5 rounded-lg border border-gray-200 text-[11.5px] font-bold text-gray-600 no-underline hover:border-indigo-600 hover:text-indigo-700">🎯 Quiz CRPE</a>
+          </div>
+        </div>
+      )}
+    </nav>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Fonctions des menus du site, appelées par les attributs onclick du HTML repris du gabarit
 if (typeof window !== 'undefined' && !window.toggleMobileMenu) {
@@ -6555,44 +6691,203 @@ function SiteHeader({ authUser, profile, onSupport }) {
   return <div ref={ref} className="flex-shrink-0 min-[1100px]:hidden" dangerouslySetInnerHTML={{ __html: APP_NAV_HTML }} />;
 }
 
-// BottomNav
+// Navigation : 4 onglets (Accueil, S'entraîner, Quiz, Mes progrès) + Compte. Chaque onglet regroupe des écrans
+// existants, affichés en sous-onglets (SousOnglets). activeTab garde l'identifiant de l'écran (parcours, stats…).
 // ---------------------------------------------------------------------------
-function BottomNav({ active, onChange, unreadSupport = 0 }) {
-  const tabs = [
-    { id: 'parcours', label: 'Parcours',  icon: ListChecks    },
-    { id: 'seances', label: 'Séances',    icon: Timer         },
-    { id: 'epreuves', label: 'Épreuves',  icon: ClipboardList },
-    { id: 'notions', label: 'Notions',    icon: CheckCircle2  },
-    { id: 'revision', label: 'Révision',  icon: Repeat        },
-    { id: 'chat',    label: 'Reprendre',  icon: RotateCcw     },
-    { id: 'history', label: 'Historique', icon: BookOpen      },
-    { id: 'stats',   label: 'Stats',      icon: BarChart2     },
-    { id: 'support', label: 'Support',    icon: HelpCircle    },
-    { id: 'profile', label: 'Profil',     icon: User          },
-  ];
+const SECTIONS_APP = [
+  { id: 'accueil',   label: 'Accueil',       icon: Home,       ecrans: ['accueil'] },
+  { id: 'entrainer', label: "S'entraîner",   icon: PenLine,    ecrans: ['parcours', 'seances', 'epreuves', 'revision', 'chat'] },
+  { id: 'quiz',      label: 'Quiz',          icon: Target,     ecrans: ['quiz'] },
+  { id: 'progres',   label: 'Mes progrès',   icon: TrendingUp, ecrans: ['stats', 'notions', 'history'] },
+  { id: 'compte',    label: 'Compte',        icon: User,       ecrans: ['profile', 'support'] },
+];
+const SOUS_ONGLETS = {
+  entrainer: [
+    { id: 'parcours', label: 'Parcours guidé' },
+    { id: 'seances',  label: 'Séances de 20 min' },
+    { id: 'epreuves', label: 'Épreuves blanches' },
+    { id: 'revision', label: 'Révision' },
+  ],
+  progres: [
+    { id: 'stats',   label: "Vue d'ensemble" },
+    { id: 'notions', label: 'Notions' },
+    { id: 'history', label: 'Historique' },
+  ],
+  compte: [
+    { id: 'profile', label: 'Mon profil' },
+    { id: 'support', label: 'Aide et support' },
+  ],
+};
+const ECRANS_APP = SECTIONS_APP.flatMap(x => x.ecrans);
+const sectionDe = (ecran) => SECTIONS_APP.find(x => x.ecrans.includes(ecran))?.id || 'accueil';
+
+function SousOnglets({ section, actif, onChange, unreadSupport = 0 }) {
+  const liste = SOUS_ONGLETS[section];
+  if (!liste) return null;
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40 min-[1100px]:hidden">
-      <div className="flex max-w-3xl mx-auto overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {tabs.map(({ id, label, icon: Icon }) => (
+    <div className="flex-shrink-0 px-4 pt-4 min-[1100px]:pt-2">
+      <div role="tablist" className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {liste.map(({ id, label }) => {
+          const on = actif === id;
+          return (
+            <button key={id} role="tab" aria-selected={on} onClick={() => onChange(id)}
+              className={`relative whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold border transition-colors ${
+                on ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-300 hover:text-indigo-700'}`}>
+              {label}
+              {id === 'support' && unreadSupport > 0 && <span className="absolute top-1 right-1.5 w-2 h-2 bg-red-500 rounded-full border border-white" />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// BottomNav (mobile) : les 4 onglets + Compte
+function BottomNav({ active, onChange, unreadSupport = 0 }) {
+  return (
+    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40 min-[1100px]:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <div className="flex max-w-3xl mx-auto">
+        {SECTIONS_APP.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => onChange(id)}
-            className={`flex-1 min-w-[64px] flex flex-col items-center gap-1 py-3 text-xs font-medium transition-all ${
+            aria-current={active === id ? 'page' : undefined}
+            className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold transition-colors ${
               active === id ? 'text-indigo-600' : 'text-gray-400 hover:text-gray-600'
             }`}
           >
             <div className="relative">
-              <Icon className={`w-5 h-5 ${active === id ? 'stroke-[2.5]' : ''}`} />
-              {id === 'support' && unreadSupport > 0 && (
+              <Icon className={`w-[22px] h-[22px] ${active === id ? 'stroke-[2.5]' : ''}`} />
+              {id === 'compte' && unreadSupport > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-red-500 rounded-full border border-white" />
               )}
             </div>
-            {label}
-            {active === id && <div className="w-1 h-1 rounded-full bg-indigo-600" />}
+            <span className="truncate max-w-full">{label}</span>
           </button>
         ))}
       </div>
     </nav>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// AccueilView — onglet « Accueil » : une seule action principale (Continuer), l'objectif du jour et 4 raccourcis
+// ---------------------------------------------------------------------------
+function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAller }) {
+  const sc = useContext(SeanceContext);
+  const offre7 = useContext(Offre7Context);
+  const p = progress, O = objectifJour(p), S = sc?.seance;
+  const jEcrits = joursAvant(DATE_ECRITS);
+  const prenom = profile?.prenom || '';
+  const pctJour = !p ? 0 : O.parJour ? Math.min(100, Math.round(O.faitesAuj / O.parJour * 100)) : 100;
+  const pctNotions = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
+
+  // Action principale : séance en cours > série de questions en cours > nouvelle séance de 20 minutes
+  const principale = S
+    ? (S.ecoule
+        ? { titre: 'Votre séance est terminée', texte: 'Voyez ce que vous avez réussi et ce qu’il reste à travailler.', bouton: 'Voir mon rapport →', action: sc.terminer }
+        : { titre: `${seanceTitre(S)} en cours`, texte: `Temps restant : ${seanceChrono(S)}`, bouton: 'Continuer ma séance →', action: sc.continuer })
+    : banqueSession
+      ? { titre: 'Reprendre où vous en étiez', texte: 'Votre dernière série de questions de français vous attend.', bouton: 'Reprendre ma série →', action: onReprendreSerie }
+      : { titre: 'Votre séance du jour', texte: `${SEANCE_MIN} minutes sur les notions de votre parcours, en alternant français et maths.`, bouton: '▶️ Lancer ma séance', action: sc?.lancer };
+
+  const raccourcis = [
+    { ecran: 'parcours', emoji: '🧭', titre: 'Parcours guidé',    texte: 'Les notions dans le bon ordre, jusqu’aux écrits' },
+    { ecran: 'revision', emoji: '🔁', titre: 'Réviser mes erreurs', texte: 'Refaire les exercices déjà faits' },
+    { ecran: 'epreuves', emoji: '📝', titre: 'Épreuve blanche',   texte: 'Un sujet complet, en conditions réelles' },
+    { ecran: 'quiz',     emoji: '🎯', titre: 'Quiz CRPE',         texte: 'Des questions rapides pour tout revoir' },
+  ];
+
+  return (
+    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-28">
+      <div className="max-w-[860px] flex flex-col gap-4">
+        {/* Bandeau : bonjour, échéance, action principale */}
+        <section className="relative overflow-hidden rounded-[22px] px-6 py-7 min-[700px]:px-8 text-white shadow-[0_20px_40px_-24px_rgba(30,27,46,.6)]"
+          style={{ background: 'radial-gradient(520px 260px at 72% 125%, rgba(99,102,241,.55), transparent 70%), linear-gradient(120deg, #1e1b2e, #241f4a 60%, #2e1d4d)' }}>
+          <div className="text-indigo-300 font-extrabold text-sm">⏳ {jEcrits > 0 ? `J-${jEcrits} avant les écrits` : 'Les écrits sont passés : place aux oraux'}</div>
+          <h1 className="mt-1.5 mb-5 text-[26px] min-[700px]:text-[30px] font-bold tracking-tight">{prenom ? `Bonjour ${prenom} 👋` : 'Bonjour 👋'}</h1>
+          <div className="rounded-2xl bg-white/10 border border-white/15 p-4 min-[700px]:p-5">
+            <div className="font-extrabold text-lg">{principale.titre}</div>
+            <p className="mt-1 mb-4 text-gray-300 text-[15px]">{principale.texte}</p>
+            <button onClick={principale.action}
+              className="w-full min-[700px]:w-auto min-h-[48px] inline-flex justify-center items-center gap-2 bg-orange-400 hover:bg-orange-300 text-[#1f1147] rounded-xl px-6 font-extrabold text-[16px]">
+              {principale.bouton}
+            </button>
+          </div>
+          {offre7?.active ? (
+            <div className="mt-4 text-orange-200 text-sm">🎁 <b className="text-white">{offre7.mois ? 'Mois d’essai' : 'Semaine offerte'} :</b> accès complet jusqu'au {offre7DateFin(offre7.fin)} inclus</div>
+          ) : offre7?.dispo ? (
+            <div className="mt-4 px-4 py-3 rounded-xl bg-orange-400/20 border border-orange-400/45 text-orange-200 text-sm">
+              🎁 <b className="text-white">Un mois d’essai vous est offert</b>, sans limite de questions.
+              <Offre7Bouton className="block mt-2.5 w-full min-h-[44px] rounded-xl bg-orange-400 hover:bg-orange-300 text-[#1f1147] text-[15px] font-extrabold disabled:opacity-60 disabled:cursor-wait" />
+            </div>
+          ) : null}
+        </section>
+
+        {/* Objectif du jour et repères */}
+        <section className="bg-white border border-gray-200 rounded-[20px] p-5 shadow-[0_8px_30px_rgba(0,0,0,.04)]">
+          <div className="flex items-baseline justify-between gap-3 mb-2">
+            <h2 className="font-extrabold text-gray-900 text-base">🎯 Objectif du jour</h2>
+            <span className="text-sm font-bold text-gray-700 tabular-nums">
+              {!p ? '…' : O.parJour ? `${nfr(O.faitesAuj)} / ${nfr(O.parJour)} exercices` : '✅ À jour'}
+            </span>
+          </div>
+          <div className="h-2.5 rounded-full bg-gray-100 overflow-hidden">
+            <i className="block h-full bg-gradient-to-r from-indigo-600 to-indigo-400 transition-[width] duration-500" style={{ width: `${pctJour}%` }} />
+          </div>
+          <div className="grid grid-cols-3 gap-2 mt-4 text-center">
+            <button onClick={() => onAller('notions')} className="rounded-xl bg-gray-50 hover:bg-indigo-50 py-3">
+              <b className="block text-lg text-gray-900 tabular-nums">{pctNotions} %</b><small className="text-xs text-gray-500">notions acquises</small>
+            </button>
+            <button onClick={() => onAller('stats')} className="rounded-xl bg-gray-50 hover:bg-indigo-50 py-3">
+              <b className="block text-lg text-gray-900 tabular-nums">{p?.moyenne != null ? nfr(p.moyenne) : '–'}<span className="text-sm text-gray-400"> /10</span></b><small className="text-xs text-gray-500">moyenne</small>
+            </button>
+            <button onClick={() => onAller('history')} className="rounded-xl bg-gray-50 hover:bg-indigo-50 py-3">
+              <b className="block text-lg text-gray-900 tabular-nums">🔥 {p?.serie || 0} j</b><small className="text-xs text-gray-500">d’affilée</small>
+            </button>
+          </div>
+        </section>
+
+        {/* Raccourcis */}
+        <section className="grid grid-cols-2 gap-3">
+          {raccourcis.map(r => (
+            <button key={r.ecran} onClick={() => onAller(r.ecran)}
+              className="text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
+              <span className="text-2xl">{r.emoji}</span>
+              <b className="block mt-1.5 text-[15px] text-gray-900">{r.titre}</b>
+              <small className="block mt-0.5 text-[13px] text-gray-500 leading-snug">{r.texte}</small>
+            </button>
+          ))}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// QuizView — onglet « Quiz » : en attendant son intégration dans l'app, ouvre le Quiz CRPE (même compte)
+// ---------------------------------------------------------------------------
+function QuizView() {
+  return (
+    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-28">
+      <section className="max-w-[860px] bg-white border border-gray-200 rounded-[20px] p-6 min-[700px]:p-8 shadow-[0_8px_30px_rgba(0,0,0,.04)]">
+        <div className="text-4xl">🎯</div>
+        <h1 className="mt-2 text-2xl font-bold text-gray-900">Quiz CRPE</h1>
+        <p className="mt-2 text-gray-600 text-[15px] leading-relaxed">
+          Des milliers de questions courtes de français et de maths, corrigées et expliquées, pour revoir tout le programme du concours.
+          Commencez par le test de positionnement : il vous dit où vous en êtes, matière par matière.
+        </p>
+        <ul className="mt-4 flex flex-col gap-2 text-sm text-gray-700">
+          <li>✅ Test de positionnement</li>
+          <li>✅ Séances de questions et révision des erreurs</li>
+          <li>✅ Le même compte que PassCRPE : rien à recréer</li>
+        </ul>
+        <a href="/quizapp" className="mt-6 inline-flex min-h-[48px] items-center justify-center px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold no-underline">
+          Ouvrir le Quiz CRPE →
+        </a>
+      </section>
+    </div>
   );
 }
 
@@ -7271,7 +7566,7 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
             style={{ background: 'radial-gradient(520px 260px at 72% 125%, rgba(99,102,241,.55), transparent 70%), linear-gradient(120deg, #1e1b2e, #241f4a 60%, #2e1d4d)' }}>
             <div className="min-w-0">
               <div className="text-indigo-300 font-extrabold text-sm">⏳ {jEcrits > 0 ? `J-${jEcrits} avant les écrits` : 'Les écrits sont passés : place aux oraux'}</div>
-              <h2 className="mt-1.5 mb-2 text-[26px] min-[700px]:text-[30px] font-bold tracking-tight">{prenom ? `Bonjour ${prenom} 👋` : 'Mon parcours 👋'}</h2>
+              <h2 className="mt-1.5 mb-2 text-[26px] min-[700px]:text-[30px] font-bold tracking-tight">{NOUVELLE_APP ? 'Mon parcours guidé 🧭' : prenom ? `Bonjour ${prenom} 👋` : 'Mon parcours 👋'}</h2>
               <div className="flex flex-wrap gap-x-[18px] gap-y-1.5 mb-2.5 text-amber-200 text-sm font-semibold">
                 <span>📆 {aujourdhui.charAt(0).toUpperCase() + aujourdhui.slice(1)}</span>
                 {oj.tot > 0 && (!oj.parJour
@@ -7701,18 +7996,7 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
 // logo en haut, onglets, compte en bas. Sur mobile, l'en-tête et la BottomNav restent affichés.
 // ---------------------------------------------------------------------------
 function SideNav({ active, onChange, unreadSupport = 0, authUser, profile }) {
-  const tabs = [
-    { id: 'parcours', label: 'Mon parcours', icon: ListChecks },
-    { id: 'seances', label: 'Séances',      icon: Timer },
-    { id: 'epreuves', label: 'Épreuves',    icon: ClipboardList },
-    { id: 'notions', label: 'Notions acquises', icon: CheckCircle2 },
-    { id: 'revision', label: 'Révision',    icon: Repeat },
-    { id: 'chat',    label: 'Reprendre',  icon: RotateCcw  },
-    { id: 'history', label: 'Historique', icon: BookOpen   },
-    { id: 'stats',   label: 'Mes stats',  icon: BarChart2  },
-    { id: 'support', label: 'Support',    icon: HelpCircle },
-    { id: 'profile', label: 'Profil',     icon: User       },
-  ];
+  const tabs = SECTIONS_APP.filter(x => x.id !== 'compte');
   const m = authUser?.user_metadata || {};
   const nom = `${profile?.prenom || m.prenom || ''} ${profile?.nom || m.nom || ''}`.trim() || authUser?.email || '';
   return (
@@ -7753,23 +8037,22 @@ function SideNav({ active, onChange, unreadSupport = 0, authUser, profile }) {
         );
       })}
       {authUser && (
-        <div className="mt-auto border-t border-gray-100 px-2 pt-3.5 pb-4">
-          <div className="flex items-center gap-2.5">
-            <span className="w-10 h-10 rounded-full grid place-items-center bg-indigo-50 text-indigo-700 font-black text-base flex-shrink-0">
-              {(nom[0] || '?').toUpperCase()}
-            </span>
-            <span className="min-w-0">
-              <strong className="block text-sm text-gray-900 truncate">{nom}</strong>
-              <small className="block text-xs font-bold text-indigo-700 truncate">
-                {profile?.concours || 'Candidat(e)'}
-              </small>
-            </span>
-          </div>
-          <div className="flex gap-1.5 mt-2.5">
-            <a href="/espace" className="flex-1 text-center whitespace-nowrap py-[7px] px-0.5 rounded-lg border border-gray-200 text-[11.5px] font-bold text-gray-600 no-underline hover:border-indigo-600 hover:text-indigo-700">🏠 Mon espace</a>
-            <a href="/quizapp" className="flex-1 text-center whitespace-nowrap py-[7px] px-0.5 rounded-lg border border-gray-200 text-[11.5px] font-bold text-gray-600 no-underline hover:border-indigo-600 hover:text-indigo-700">🎯 Quiz CRPE</a>
-          </div>
-        </div>
+        <button
+          onClick={() => onChange('compte')}
+          aria-current={active === 'compte' ? 'page' : undefined}
+          className={`mt-auto mb-3 flex items-center gap-2.5 text-left rounded-xl border px-2.5 py-2.5 transition-colors ${
+            active === 'compte' ? 'border-indigo-600 bg-indigo-50' : 'border-transparent hover:bg-gray-50'}`}
+          title="Mon compte : profil, aide et support"
+        >
+          <span className="relative w-10 h-10 rounded-full grid place-items-center bg-indigo-50 text-indigo-700 font-black text-base flex-shrink-0">
+            {(nom[0] || '?').toUpperCase()}
+            {unreadSupport > 0 && <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white" />}
+          </span>
+          <span className="min-w-0">
+            <strong className="block text-sm text-gray-900 truncate">{nom}</strong>
+            <small className="block text-xs font-bold text-indigo-700 truncate">Mon compte · {profile?.concours || 'Candidat(e)'}</small>
+          </span>
+        </button>
       )}
     </nav>
   );
@@ -8263,8 +8546,12 @@ function AppContent({ authUser }) {
   });
   const [activeTab, setActiveTab] = useState(() => {
     const o = new URLSearchParams(window.location.search).get('onglet');
-    return ['parcours', 'notions', 'revision', 'history', 'stats', 'support', 'profile'].includes(o) ? o : 'parcours';
+    if (!NOUVELLE_APP) return ['parcours', 'notions', 'revision', 'history', 'stats', 'support', 'profile'].includes(o) ? o : 'parcours';
+    if (SOUS_ONGLETS[o]) return SOUS_ONGLETS[o][0].id;               // ?onglet=entrainer, progres, compte
+    return ECRANS_APP.includes(o) && o !== 'chat' ? o : 'accueil';
   });
+  // Dernier écran ouvert dans « S'entraîner » : on y revient quand on clique sur l'onglet
+  const [dernierEntrainement, setDernierEntrainement] = useState('parcours');
   const [chatMatiere, setChatMatiere] = useState(null);
   const [sessionKey, setSessionKey] = useState(0);
   const [showTopicPicker, setShowTopicPicker] = useState(false);
@@ -8597,7 +8884,12 @@ function AppContent({ authUser }) {
     }
   };
 
-  const handleTabChange = (tab) => {
+  const handleTabChange = (cible) => {
+    // Onglet principal (accueil, entrainer, quiz, progres, compte) → son écran ; sinon c'est déjà un écran
+    const tab = cible === 'entrainer' ? dernierEntrainement
+      : SOUS_ONGLETS[cible] ? SOUS_ONGLETS[cible][0].id
+      : cible;
+    if (SOUS_ONGLETS.entrainer.some(x => x.id === tab)) setDernierEntrainement(tab);
     // « Reprendre » pendant une série de questions : on y est déjà, rien à faire
     if (tab === 'chat' && (showMathBanqueView || showBanqueView)) return;
     // Les écrans de questions (banques maths/français, choix du thème ou de la classe) s'affichent à la place des onglets :
@@ -8628,10 +8920,11 @@ function AppContent({ authUser }) {
     setActiveTab(tab);
   };
 
-  // Onglet surligné : pendant une série de questions, « Reprendre » ; pendant le choix du thème ou de la classe, « Accueil »
-  const navActive = (showMathBanqueView || showBanqueView) ? (revision ? 'revision' : 'chat')
-    : (showTopicPicker || showClassPicker) ? 'parcours'
-    : activeTab;
+  // Onglet surligné : pendant une série de questions ou le choix du thème / de la classe, « S'entraîner »
+  const enSerie = showMathBanqueView || showBanqueView || showTopicPicker || showClassPicker;
+  const navActive = NOUVELLE_APP
+    ? (enSerie ? 'entrainer' : sectionDe(activeTab))
+    : (showMathBanqueView || showBanqueView) ? (revision ? 'revision' : 'chat') : (showTopicPicker || showClassPicker) ? 'parcours' : activeTab;
 
   if (!ready) {
     return (
@@ -8670,7 +8963,10 @@ function AppContent({ authUser }) {
         <EssaiInvitation onClose={() => { setEssaiInvitation(false); try { sessionStorage.setItem(ESSAI_INVITATION_CLE, '1'); } catch { /* rien */ } }} />
       )}
       <SiteHeader authUser={authUser} profile={profile} onSupport={() => handleTabChange('support')} />
-      <SideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />
+      {NOUVELLE_APP
+        ? <SideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />
+        : <AncienneSideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />}
+      <BasculeVersion />
       <TopBar progress={tuteurProgress} />
       <div
         className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${showMathBanqueView || showBanqueView ? 'min-[1100px]:max-w-[1240px]' : activeTab === 'parcours' && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : 'min-[1100px]:max-w-[900px]'}`}
@@ -8724,6 +9020,14 @@ function AppContent({ authUser }) {
           </AvecSommaire>
         ) : (
           <>
+            {NOUVELLE_APP && activeTab !== 'chat' && (
+              <SousOnglets section={sectionDe(activeTab)} actif={activeTab} onChange={handleTabChange} unreadSupport={unreadSupport} />
+            )}
+            {activeTab === 'accueil' && (
+              <AccueilView profile={profile} progress={tuteurProgress} banqueSession={banqueSession}
+                onReprendreSerie={handleResumeBanque} onAller={handleTabChange} />
+            )}
+            {activeTab === 'quiz' && <QuizView />}
             {activeTab === 'chat' && chatMatiere && (
               <ChatView
                 key={`${chatMatiere}-${sessionKey}`}
@@ -8780,7 +9084,9 @@ function AppContent({ authUser }) {
           </>
         )}
       </div>
-      <BottomNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} />
+      {NOUVELLE_APP
+        ? <BottomNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} />
+        : <AncienneBottomNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} />}
     </div>
     </SeanceContext.Provider>
     </Offre7Context.Provider>
