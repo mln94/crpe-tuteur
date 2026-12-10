@@ -158,6 +158,12 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .bonus-bloc .verrou { margin: 0 0 12px; font-weight: 600; }
 .bonus-bloc .date-soumission { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--paper); font-weight: 600; font-size: .9rem; }
 .sj.bonus .num { background: color-mix(in srgb, #f5c542 30%, var(--paper)); color: #8a6500; }
+.entrainement { margin: 30px 0 0; padding: 20px 18px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--paper); }
+.entrainement h2 { margin-top: 0; }
+.matieres { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.matieres li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.matieres li b { flex: 1; min-width: 160px; }
+.matieres .btn { margin: 0; font-size: .88rem; padding: 8px 14px; }
 .bonus-info { margin: 10px 0 0; padding: 12px 14px; border-left: 4px solid #d4a017; background: color-mix(in srgb, #f5c542 10%, var(--paper)); border-radius: 0 10px 10px 0; font-size: .92rem; }
 .q textarea { width: 100%; min-height: 130px; resize: vertical; font: inherit; line-height: 1.55; color: var(--ink); background: var(--paper); border: 2px solid var(--line-strong); border-radius: 10px; padding: 12px 14px; }
 .q textarea.long { min-height: 380px; }
@@ -243,11 +249,11 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       <p class="small">Les inscriptions au challenge sont closes. Pas encore de compte ? <a href="/?auth=register">Inscrivez-vous à PassCRPE</a> (un mois offert).</p>
     </div>
 
-    <!-- Connecté, informations manquantes : concours, académie, année du CRPE -->
+    <!-- Connecté, informations manquantes : concours, académie, année du CRPE, nombre de passages du CRPE -->
     <div id="profil" hidden tabindex="-1">
       <p class="hand">Avant de commencer</p>
       <h1>Complétez votre profil</h1>
-      <p class="intro">Elles complètent votre fiche PassCRPE pour que nos conseils et nos rappels correspondent à votre concours. Vous ne les remplissez qu'une fois.</p>
+      <p class="intro">Ces informations complètent votre fiche PassCRPE pour que nos conseils et nos rappels correspondent à votre concours. Vous ne les remplissez qu'une fois.</p>
       <form id="pform" novalidate>
         <div class="field" id="f-concours" hidden>
           <label for="concours">Votre concours</label>
@@ -311,6 +317,17 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
           </select>
           <span class="err" id="annee_examen-err"></span>
         </div>
+        <div class="field" id="f-tentatives_crpe" hidden>
+          <label for="tentatives_crpe">Combien de fois avez-vous déjà passé le CRPE ?</label>
+          <select id="tentatives_crpe">
+            <option value="" selected disabled>Choisissez une option</option>
+            <option value="0">Jamais, ce sera ma première fois</option>
+            <option value="1">1 fois</option>
+            <option value="2">2 fois</option>
+            <option value="3">3 fois ou plus</option>
+          </select>
+          <span class="err" id="tentatives_crpe-err"></span>
+        </div>
         <div class="msg" id="pmsg" role="alert"></div>
         <button class="btn" type="submit" id="psubmit">Accéder à mon tableau de bord</button>
       </form>
@@ -342,6 +359,12 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
           <p class="verrou" id="bonus-verrou"></p>
           <ul class="sujets" id="bonus-sujets"></ul>
           <p class="date-soumission">📅 La soumission de vos exercices sera disponible le 11 décembre à 8 h.</p>
+        </section>
+        <section class="entrainement" id="entrainement" hidden>
+          <h2 id="entrainement-titre">📚 Sujets blancs d'entraînement</h2>
+          <p class="sub" id="entrainement-intro"></p>
+          <ul class="matieres" id="entrainement-liste"></ul>
+          <p class="sub" id="entrainement-note"></p>
         </section>
       </div>
       <div class="msg" id="dmsg" role="alert" style="margin-top:16px"></div>
@@ -435,7 +458,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   }
 
   function demanderProfil(d) {
-    ["concours", "academie", "annee_examen"].forEach(function (k) { $("f-" + k).hidden = d.manquants.indexOf(k) < 0; });
+    ["concours", "academie", "annee_examen", "tentatives_crpe"].forEach(function (k) { $("f-" + k).hidden = d.manquants.indexOf(k) < 0; });
     $("pform").dataset.manquants = d.manquants.join(",");
     voir("profil");
   }
@@ -459,7 +482,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       .catch(function (e) { $("pmsg").textContent = e.message; })
       .finally(function () { b.disabled = false; b.textContent = "Accéder à mon tableau de bord"; });
   });
-  ["concours", "academie", "annee_examen"].forEach(function (k) {
+  ["concours", "academie", "annee_examen", "tentatives_crpe"].forEach(function (k) {
     $(k).addEventListener("change", function () { $(k + "-err").textContent = ""; this.removeAttribute("aria-invalid"); });
   });
 
@@ -494,6 +517,20 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         '</b><span class="etat ' + cls + '">' + esc(etat) + "</span></span>" +
         (s.disponible ? '<button type="button" class="btn" data-sujet="' + esc(s.id) + '">' + (s.nb_repondues || s.soumis_at ? "Continuer" : "Commencer") + "</button>" : "") + "</li>";
     }).join("");
+    var E = d.entrainement;
+    $("entrainement").hidden = !E;
+    if (E) {
+      $("entrainement-titre").textContent = "📚 Sujets blancs d'entraînement · CRPE Bac + " + E.bac;
+      $("entrainement-intro").textContent = "En plus du challenge, voici 14 sujets blancs adaptés à votre concours (" + (E.concours || "") +
+        ") : un sujet de niveau facile et un sujet de niveau intermédiaire pour chaque matière, à télécharger en PDF.";
+      $("entrainement-liste").innerHTML = E.matieres.map(function (m) {
+        return "<li><b>" + esc(m.libelle) + "</b>" +
+          '<button type="button" class="btn btn-ghost" data-entrainement="' + esc(m.cle) + '" data-niveau="facile">Facile</button>' +
+          '<button type="button" class="btn" data-entrainement="' + esc(m.cle) + '" data-niveau="intermediaire">Intermédiaire</button></li>';
+      }).join("");
+      $("entrainement-note").textContent = E.bac === "5" ? "Le CRPE Bac + 5 n'a pas d'épreuve écrite d'anglais : les sujets d'anglais sont un entraînement à la langue et à son enseignement."
+        : "Au concours, l'histoire-géographie et l'EMC forment un seul domaine de la seconde épreuve : les sujets permettent de s'entraîner sur chaque partie.";
+    }
     var B = d.bonus;
     $("bonus").hidden = !B;
     if (B) {
@@ -515,6 +552,16 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   $("apercu-option").addEventListener("change", function () {
     option = this.value;
     api(q("/api/challenge/tableau-de-bord")).then(afficherTableau).catch(function (e) { $("dmsg").textContent = e.message; });
+  });
+
+  // Téléchargement d'un sujet blanc d'entraînement (lien signé demandé au serveur)
+  $("done").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-entrainement]"); if (!b) return;
+    var txt = b.textContent; b.disabled = true; b.textContent = "Préparation…"; $("dmsg").textContent = "";
+    api(q("/api/challenge/entrainement/" + encodeURIComponent(b.dataset.entrainement) + "/" + b.dataset.niveau), { method: "POST" })
+      .then(function (r) { window.dataLayer && dataLayer.push({ event: "challenge_entrainement_telechargement", matiere: b.dataset.entrainement, niveau: b.dataset.niveau }); location.href = r.url; })
+      .catch(function (e) { $("dmsg").textContent = e.message; })
+      .finally(function () { b.disabled = false; b.textContent = txt; });
   });
 
   /* ── Un sujet : PDF + réponses ── */

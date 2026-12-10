@@ -426,6 +426,8 @@ const profilChallenge = (b) => {
   if (CONCOURS_VALIDES.has(b.concours)) p.concours = b.concours;
   if (ACADEMIES_VALIDES.has(b.academie)) p.academie = b.academie;
   if (ANNEES_EXAMEN.has(b.annee_examen)) p.annee_examen = b.annee_examen;
+  // Nombre de passages du CRPE : 0 à 3 (3 = « 3 fois ou plus »)
+  if (/^[0-3]$/.test(String(b.tentatives_crpe ?? ''))) p.tentatives_crpe = Number(b.tentatives_crpe);
   return p;
 };
 
@@ -726,7 +728,18 @@ async function challengeFichiers() {
   challengeFichiersCache = { at: Date.now(), set: new Set((data || []).map(f => f.name)) };
   return challengeFichiersCache.set;
 }
-const CHALLENGE_PROFIL_REQUIS = ['concours', 'academie', 'annee_examen'];
+// Informations demandées à l'ouverture du tableau de bord tant qu'elles manquent au compte : concours (il décide des sujets
+// d'entraînement Bac + 3 ou Bac + 5), académie, année du CRPE et nombre de passages du CRPE
+const CHALLENGE_PROFIL_REQUIS = ['concours', 'academie', 'annee_examen', 'tentatives_crpe'];
+const challengeProfilManque = (k, meta) => k === 'tentatives_crpe' ? !/^[0-3]$/.test(String(meta?.tentatives_crpe ?? ''))
+  : k === 'concours' ? !CONCOURS_VALIDES.has(meta?.concours) : !String(meta?.[k] ?? '').trim();
+/* Sujets blancs d'entraînement (Ressources/Sujets blancs/Bac + 3 et Bac + 5), dans le bucket du challenge (entrainement/bac3|bac5/) :
+   sept matières, niveaux facile et intermédiaire. Concours externe Bac + 3 : sujets Bac + 3 ; tous les autres concours (Bac + 5,
+   troisième concours, concours internes…) passent les épreuves du Bac + 5 : sujets Bac + 5. */
+const ENTRAINEMENT_MATIERES = [['Francais', 'Français'], ['Maths', 'Mathématiques'], ['Histoire-Geographie', 'Histoire-géographie'],
+  ['EMC', 'Enseignement moral et civique'], ['Sciences-Technologie', 'Sciences et technologie'], ['Arts', 'Arts'], ['Anglais', 'Anglais']];
+const ENTRAINEMENT_NIVEAUX = { facile: 'Facile', intermediaire: 'Intermediaire' };
+const entrainementBac = meta => meta?.concours === 'Concours externe et externe spécial — Bac+3' ? '3' : '5';
 
 app.get('/api/challenge/tableau-de-bord', async (req, res) => {
   const user = await getAuthenticatedUser(req);
@@ -734,7 +747,7 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
   try {
     const meta = user.user_metadata || {};
     const p = await challengeParticipant(user, req.query.option);
-    const manquants = CHALLENGE_PROFIL_REQUIS.filter(k => !String(meta[k] ?? '').trim());
+    const manquants = CHALLENGE_PROFIL_REQUIS.filter(k => challengeProfilManque(k, meta));
     let sujets = [];
     if (p) {
       const [fichiers, { data: rep }] = await Promise.all([challengeFichiers(),
@@ -759,7 +772,9 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
       }) };
     }
     res.set('Cache-Control', 'no-store');
-    res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets, bonus,
+    const entrainement = p ? { bac: entrainementBac(meta), concours: meta.concours || null,
+      matieres: ENTRAINEMENT_MATIERES.map(([cle, libelle]) => ({ cle, libelle })) } : null;
+    res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets, bonus, entrainement,
       acces_anticipe: !!p?.anticipe, apercu: !!p?.apercu, option: p?.option || null, options: p?.apercu ? CHALLENGE_OPTIONS.map(o => ({ cle: o, libelle: CHALLENGE_LIBELLES[o] })) : undefined,
       ouverture: CHALLENGE_SUJETS_DEBUT.toISOString(), fin_reponses: CHALLENGE_REPONSES_FIN.toISOString(),
       inscriptions_ouvertes: Date.now() <= CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS.getTime() });
@@ -776,7 +791,7 @@ app.post('/api/challenge/profil', async (req, res) => {
   if (!user) return res.status(401).json({ error: 'Non connecté.' });
   const profil = profilChallenge(req.body || {});
   const meta = user.user_metadata || {};
-  const manque = CHALLENGE_PROFIL_REQUIS.filter(k => !String(meta[k] ?? '').trim() && !profil[k]);
+  const manque = CHALLENGE_PROFIL_REQUIS.filter(k => challengeProfilManque(k, meta) && !(k in profil));
   if (manque.length) return res.status(400).json({ error: 'Complétez tous les champs.', manquants: manque });
   try {
     const nouveau = { ...meta, ...profil };
@@ -787,6 +802,7 @@ app.post('/api/challenge/profil', async (req, res) => {
     if (nouveau.concours) maj.concours = nouveau.concours;
     if (nouveau.academie) maj.academie = nouveau.academie;
     if (nouveau.annee_examen) maj.annee_crpe = nouveau.annee_examen;
+    if (Number.isInteger(nouveau.tentatives_crpe)) maj.tentatives_crpe = nouveau.tentatives_crpe;
     if (Object.keys(maj).length) {
       const { error: e2 } = await supabaseAdmin.from('challenge_inscriptions').update(maj)
         .eq('challenge', 'copie-parfaite-noel-2026').eq('email', String(user.email || '').toLowerCase());
@@ -916,6 +932,26 @@ Analyse cette copie en respectant strictement la structure et la longueur demand
   if (!valide) throw new Error(`Analyse vide (stop_reason : ${msg.stop_reason})`);
   return texte;
 }
+
+// Sujet blanc d'entraînement : lien de téléchargement signé (2 minutes), selon le concours du compte (Bac + 3 ou Bac + 5)
+app.post('/api/challenge/entrainement/:matiere/:niveau', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Non connecté.' });
+    if (!(await challengeParticipant(user, req.query.option))) return res.status(403).json({ error: "Vous n'êtes pas inscrit·e au challenge." });
+    const meta = user.user_metadata || {};
+    if (challengeProfilManque('concours', meta)) return res.status(403).json({ error: 'Indiquez d’abord votre concours.' });
+    const m = ENTRAINEMENT_MATIERES.find(([cle]) => cle === req.params.matiere), niveau = ENTRAINEMENT_NIVEAUX[req.params.niveau];
+    if (!m || !niveau) return res.status(404).json({ error: 'Sujet introuvable.' });
+    const bac = entrainementBac(meta), nom = `CRPE_BAC${bac}_Sujet_blanc_${niveau}_${m[0]}.pdf`;
+    const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrl(`entrainement/bac${bac}/${nom}`, 120, { download: `PassCRPE-${nom}` });
+    if (error) return res.status(404).json({ error: "Ce sujet n'est pas encore en ligne." });
+    res.json({ url: data.signedUrl });
+  } catch (err) {
+    console.error('[challenge entraînement]', err.message);
+    res.status(500).json({ error: 'Téléchargement indisponible. Réessayez.' });
+  }
+});
 
 // Questions du sujet et réponses déjà enregistrées
 app.get('/api/challenge/reponses/:id', async (req, res) => {
