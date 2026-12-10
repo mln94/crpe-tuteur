@@ -710,7 +710,7 @@ async function challengeParticipant(user, optionDemandee) {
 }
 // Sujets fermés pour tout le monde (accès anticipé compris) jusqu'au 10 décembre à minuit
 const challengeOuvert = () => Date.now() >= CHALLENGE_SUJETS_DEBUT.getTime();
-const challengeTitre = s => s.bonus ? CHALLENGE_LIBELLES[s.cle] : (s.id === 'maths' ? 'Sujet 1 · ' : s.id === 'francais' ? 'Sujet 2 · ' : 'Sujet 3 · ') + CHALLENGE_LIBELLES[s.cle] + (s.id === 'optionnel' ? ' (optionnel)' : '');
+const challengeTitre = s => s.entrainement ? s.titre : s.bonus ? CHALLENGE_LIBELLES[s.cle] : (s.id === 'maths' ? 'Sujet 1 · ' : s.id === 'francais' ? 'Sujet 2 · ' : 'Sujet 3 · ') + CHALLENGE_LIBELLES[s.cle] + (s.id === 'optionnel' ? ' (optionnel)' : '');
 // Bonus débloqués quand tous les sujets blancs de la personne (2 ou 3) sont soumis
 async function challengeBonusDebloque(user, p) {
   const { data, error } = await supabaseAdmin.from('challenge_reponses').select('sujet')
@@ -740,6 +740,21 @@ const ENTRAINEMENT_MATIERES = [['Francais', 'Français'], ['Maths', 'Mathématiq
   ['EMC', 'Enseignement moral et civique'], ['Sciences-Technologie', 'Sciences et technologie'], ['Arts', 'Arts'], ['Anglais', 'Anglais']];
 const ENTRAINEMENT_NIVEAUX = { facile: 'Facile', intermediaire: 'Intermediaire' };
 const entrainementBac = meta => meta?.concours === 'Concours externe et externe spécial — Bac+3' ? '3' : '5';
+const ENTRAINEMENT_LIBELLES_NIVEAU = { facile: 'Facile', intermediaire: 'Intermédiaire' };
+// Sujet d'entraînement demandé par la page (id « ent-<Matière>-<niveau> »), pour le concours du compte. cle : ligne de challenge_reponses
+function entrainementSujet(id, meta) {
+  const m = /^ent-([A-Za-z-]+)-(facile|intermediaire)$/.exec(String(id || ''));
+  const mat = m && ENTRAINEMENT_MATIERES.find(([cle]) => cle === m[1]);
+  if (!mat) return null;
+  const bac = entrainementBac(meta), nom = `CRPE_BAC${bac}_Sujet_blanc_${ENTRAINEMENT_NIVEAUX[m[2]]}_${mat[0]}.pdf`;
+  return { id, cle: `entrainement-bac${bac}-${mat[0].toLowerCase()}-${m[2]}`, entrainement: true, matiere: mat[0], niveau: m[2], bac,
+    titre: `Entraînement · ${mat[1]} · niveau ${ENTRAINEMENT_LIBELLES_NIVEAU[m[2]].toLowerCase()} (Bac + ${bac})`,
+    pdf: `entrainement/bac${bac}/${nom}`, nomPdf: `PassCRPE-${nom}` };
+}
+// Sujet en PDF sans questions saisies une à une : une seule zone de réponse, la copie entière
+const CHALLENGE_COPIE_LIBRE = [{ id: 'copie', partie: 'Votre copie', titre: 'Vos réponses', max: 40000,
+  consigne: "Rédigez vos réponses en reprenant la numérotation du sujet (par exemple « Partie 1 · Question 2 »). Vous pouvez ne traiter qu'une partie et compléter avant votre prochaine soumission." }];
+const challengeQuestionsDe = sujet => CHALLENGE_QUESTIONS[sujet.cle] || (sujet.bonus ? [] : CHALLENGE_COPIE_LIBRE);
 
 app.get('/api/challenge/tableau-de-bord', async (req, res) => {
   const user = await getAuthenticatedUser(req);
@@ -748,16 +763,17 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
     const meta = user.user_metadata || {};
     const p = await challengeParticipant(user, req.query.option);
     const manquants = CHALLENGE_PROFIL_REQUIS.filter(k => challengeProfilManque(k, meta));
-    let sujets = [];
+    let sujets = [], repTous = [];
     if (p) {
       const [fichiers, { data: rep }] = await Promise.all([challengeFichiers(),
-        supabaseAdmin.from('challenge_reponses').select('sujet, reponses, soumis_at, nb_soumissions').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id)]);
+        supabaseAdmin.from('challenge_reponses').select('sujet, reponses, soumis_at, nb_soumissions, analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id)]);
+      repTous = rep || [];
       sujets = p.sujets.map(s => {
         const r = (rep || []).find(x => x.sujet === s.cle);
-        const questions = CHALLENGE_QUESTIONS[s.cle] || [];
+        const questions = challengeQuestionsDe(s);
         return { id: s.id, cle: s.cle, titre: challengeTitre(s), disponible: challengeOuvert(user) && fichiers.has(s.cle + '.pdf'),
           nb_questions: questions.length, nb_repondues: r ? questions.filter(q => String(r.reponses?.[q.id] || '').trim()).length : 0,
-          soumis_at: r?.soumis_at || null };
+          soumis_at: r?.soumis_at || null, nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0 };
       });
     }
     let bonus = null;
@@ -773,7 +789,11 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
     }
     res.set('Cache-Control', 'no-store');
     const entrainement = p ? { bac: entrainementBac(meta), concours: meta.concours || null,
-      matieres: ENTRAINEMENT_MATIERES.map(([cle, libelle]) => ({ cle, libelle })) } : null;
+      max_analyses: CHALLENGE_MAX_ANALYSES,
+      matieres: ENTRAINEMENT_MATIERES.map(([cle, libelle]) => ({ cle, libelle, niveaux: Object.keys(ENTRAINEMENT_NIVEAUX).map(niveau => {
+        const sj = entrainementSujet(`ent-${cle}-${niveau}`, meta), r = repTous.find(x => x.sujet === sj.cle);
+        return { niveau, id: sj.id, redige: !!String(r?.reponses?.copie || '').trim(), nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0 };
+      }) })) } : null;
     res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets, bonus, entrainement,
       acces_anticipe: !!p?.anticipe, apercu: !!p?.apercu, option: p?.option || null, options: p?.apercu ? CHALLENGE_OPTIONS.map(o => ({ cle: o, libelle: CHALLENGE_LIBELLES[o] })) : undefined,
       ouverture: CHALLENGE_SUJETS_DEBUT.toISOString(), fin_reponses: CHALLENGE_REPONSES_FIN.toISOString(),
@@ -825,8 +845,10 @@ async function challengeSujetAutorise(req, res) {
   if (!user) { res.status(401).json({ error: 'Non connecté.' }); return null; }
   const p = await challengeParticipant(user, req.query.option);
   if (!p) { res.status(403).json({ error: "Vous n'êtes pas inscrit·e au challenge." }); return null; }
-  const sujet = p.sujets.find(s => s.id === req.params.id) || CHALLENGE_BONUS.find(s => s.id === req.params.id);
+  const sujet = p.sujets.find(s => s.id === req.params.id) || CHALLENGE_BONUS.find(s => s.id === req.params.id)
+    || entrainementSujet(req.params.id, user.user_metadata);
   if (!sujet) { res.status(404).json({ error: 'Sujet introuvable.' }); return null; }
+  if (sujet.entrainement && challengeProfilManque('concours', user.user_metadata)) { res.status(403).json({ error: 'Indiquez d’abord votre concours.' }); return null; }
   if (!challengeOuvert(user)) { res.status(403).json({ error: 'Les sujets seront disponibles le 10 décembre à minuit.' }); return null; }
   if (sujet.bonus && !(await challengeBonusDebloque(user, p)).debloque) {
     res.status(403).json({ error: 'Les exercices bonus se débloquent quand vous avez soumis tous vos sujets blancs.' }); return null;
@@ -840,8 +862,8 @@ app.post('/api/challenge/document/:id', async (req, res) => {
     const ok = await challengeSujetAutorise(req, res); if (!ok) return;
     if (ok.sujet.bonus) return res.status(404).json({ error: "Les exercices bonus n'ont pas de PDF : l'énoncé est sur la page." });
     // Nom du fichier téléchargé en ASCII (Supabase réencode les accents dans l'en-tête)
-    const nom = `PassCRPE-Challenge-Copie-Parfaite-${ok.sujet.cle}.pdf`;
-    const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrl(`sujets/${ok.sujet.cle}.pdf`, 120, { download: nom });
+    const nom = ok.sujet.nomPdf || `PassCRPE-Challenge-Copie-Parfaite-${ok.sujet.cle}.pdf`;
+    const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrl(challengeCheminPdf(ok.sujet), 120, { download: nom });
     if (error) return res.status(404).json({ error: "Ce sujet n'est pas encore en ligne." });
     res.json({ url: data.signedUrl });
   } catch (err) {
@@ -864,7 +886,7 @@ Exigences absolues :
 - Appuie-toi sur le sujet fourni (texte, numéros de lignes, barème) et sur les attendus du jury du CRPE (terminologie grammaticale officielle, justification systématique, rédaction soignée).
 - Ne rédige pas la réponse à la place du candidat : nomme l'erreur ou le manque, donne la règle, la notion ou l'élément attendu, et dis comment corriger. Pour une erreur factuelle simple (nature d'un mot, résultat d'un calcul), tu peux donner la bonne réponse avec sa justification.
 - Signale aussi les fautes d'orthographe, de syntaxe ou de ponctuation de la copie : le jury les sanctionne.
-- Une question sans réponse : rappelle seulement en une ligne ce qu'elle attend.
+- Questions sans réponse : regroupe-les toutes dans une seule puce finale de « À corriger » (**Non traitées** : liste des références), sans les détailler.
 
 Forme (impérative) :
 - Français impeccable, vouvoiement, ton direct et encourageant, sans formule creuse ni préambule.
@@ -882,12 +904,14 @@ Deux ou trois actions prioritaires, concrètes.`;
 
 // PDF des sujets (base64), gardés en mémoire le temps de vie du serveur
 const challengePdfCache = new Map();
-async function challengeSujetPdf(cle) {
-  if (challengePdfCache.has(cle)) return challengePdfCache.get(cle);
-  const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).download(`sujets/${cle}.pdf`);
+const challengeCheminPdf = sujet => sujet.pdf || `sujets/${sujet.cle}.pdf`;
+async function challengeSujetPdf(sujet) {
+  const chemin = challengeCheminPdf(sujet);
+  if (challengePdfCache.has(chemin)) return challengePdfCache.get(chemin);
+  const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).download(chemin);
   if (error || !data) return null;
   const b64 = Buffer.from(await data.arrayBuffer()).toString('base64');
-  challengePdfCache.set(cle, b64);
+  challengePdfCache.set(chemin, b64);
   return b64;
 }
 
@@ -895,7 +919,10 @@ async function challengeAnalyser(user, sujet, questions, reponses, analysesAvant
   const numero = analysesAvant.length + 1;
   const copie = questions.map(q => `## ${q.partie} · ${q.titre}\nConsigne : ${q.consigne}\nRéponse du candidat :\n${reponses[q.id] ? reponses[q.id].trim() : '(pas de réponse)'}`).join('\n\n');
   const precedente = analysesAvant.length ? analysesAvant[analysesAvant.length - 1].texte : null;
-  const consigne = `Sujet : ${challengeTitre(sujet)}. ${sujet.bonus ? "Exercices d'entraînement : l'énoncé complet de chaque exercice figure dans sa consigne." : 'Le sujet complet (texte et questions) est dans le PDF joint ; les consignes ci-dessous en sont un résumé.'}
+  const libre = questions === CHALLENGE_COPIE_LIBRE;
+  const consigne = `Sujet : ${challengeTitre(sujet)}. ${sujet.bonus ? "Exercices d'entraînement : l'énoncé complet de chaque exercice figure dans sa consigne."
+    : libre ? "Le sujet complet (documents, questions et barème) est dans le PDF joint. Le candidat a rédigé sa copie d'un seul tenant, en reprenant la numérotation du sujet : rattache chaque réponse à sa question, et considère comme non traitées les questions absentes."
+    : 'Le sujet complet (texte et questions) est dans le PDF joint ; les consignes ci-dessous en sont un résumé.'}
 Soumission n° ${numero} sur ${CHALLENGE_MAX_ANALYSES}.${precedente ? `\n\nTon analyse de la soumission précédente, pour mesurer les progrès (commence le bilan par une demi-phrase sur ce qui a progressé ou non) :\n<analyse_precedente>\n${precedente}\n</analyse_precedente>` : ''}
 
 <copie>
@@ -905,7 +932,7 @@ ${copie}
 Analyse cette copie en respectant strictement la structure et la longueur demandées.`;
   const contenu = [];
   if (!sujet.bonus) {
-    const pdf = await challengeSujetPdf(sujet.cle);
+    const pdf = await challengeSujetPdf(sujet);
     if (pdf) contenu.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf }, title: challengeTitre(sujet), cache_control: { type: 'ephemeral' } });
   }
   contenu.push({ type: 'text', text: consigne });
@@ -961,7 +988,7 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
       .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
     if (error) throw new Error(error.message);
     res.set('Cache-Control', 'no-store');
-    res.json({ titre: challengeTitre(ok.sujet), questions: CHALLENGE_QUESTIONS[ok.sujet.cle] || [], reponses: data?.reponses || {},
+    res.json({ titre: challengeTitre(ok.sujet), questions: challengeQuestionsDe(ok.sujet), reponses: data?.reponses || {},
       soumis_at: data?.soumis_at || null, nb_soumissions: data?.nb_soumissions || 0, enregistre_at: data?.updated_at || null,
       analyses: Array.isArray(data?.analyses) ? data.analyses : [], max_analyses: CHALLENGE_MAX_ANALYSES,
       ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime(), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,
@@ -980,7 +1007,7 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
   try {
     const ok = await challengeSujetAutorise(req, res); if (!ok) return;
     if (Date.now() > CHALLENGE_REPONSES_FIN.getTime()) return res.status(410).json({ error: 'Les réponses étaient à rendre avant le 21 décembre à 23 h 59.' });
-    const questions = CHALLENGE_QUESTIONS[ok.sujet.cle];
+    const questions = challengeQuestionsDe(ok.sujet);
     if (!questions?.length) return res.status(400).json({ error: 'La saisie des réponses de ce sujet arrive bientôt.' });
     const b = req.body || {}, src = b.reponses && typeof b.reponses === 'object' ? b.reponses : {};
     const reponses = {};
@@ -1020,7 +1047,7 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
     const ligne = { ...base, reponses, updated_at: maintenant, analyses, nb_soumissions: (avant?.nb_soumissions || 0) + 1, ...(complete ? { soumis_at: maintenant } : {}) };
     const { error } = await supabaseAdmin.from('challenge_reponses').upsert(ligne, { onConflict: 'challenge,user_id,sujet' });
     if (error) throw new Error(error.message);
-    if (complete && process.env.KLAVIYO_PRIVATE_API_KEY) {
+    if (complete && !ok.sujet.entrainement && process.env.KLAVIYO_PRIVATE_API_KEY) {
       try { await klaviyoSetProperties(ok.user.email, { [`challenge_${ok.sujet.id}_soumis`]: true, [`challenge_${ok.sujet.id}_soumis_at`]: maintenant }); }
       catch (e) { console.error('[challenge réponses Klaviyo]', e.message); }
     }

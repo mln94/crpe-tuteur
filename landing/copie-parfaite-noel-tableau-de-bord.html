@@ -164,6 +164,12 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .matieres li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .matieres li b { flex: 1; min-width: 160px; }
 .matieres .btn { margin: 0; font-size: .88rem; padding: 8px 14px; }
+.matieres li { flex-direction: column; align-items: stretch; }
+.matieres li > b { min-width: 0; }
+.niveaux { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
+.niveau { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--blue) 4%, var(--paper)); border: 1px solid var(--line); }
+.niveau .nom { flex: 1 0 100%; font-weight: 700; font-size: .9rem; }
+.niveau .etat { flex: 1 0 100%; margin: 0; }
 .bonus-info { margin: 10px 0 0; padding: 12px 14px; border-left: 4px solid #d4a017; background: color-mix(in srgb, #f5c542 10%, var(--paper)); border-radius: 0 10px 10px 0; font-size: .92rem; }
 .q textarea { width: 100%; min-height: 130px; resize: vertical; font: inherit; line-height: 1.55; color: var(--ink); background: var(--paper); border: 2px solid var(--line-strong); border-radius: 10px; padding: 12px 14px; }
 .q textarea.long { min-height: 380px; }
@@ -509,9 +515,9 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     $("sujets-titre").textContent = d.sujets.length === 3 ? "Vos 3 sujets blancs" : d.sujets.length === 2 ? "Vos 2 sujets blancs : mathématiques et français" : "Vos sujets blancs";
     $("sujets").innerHTML = d.sujets.map(function (s, i) {
       var etat = !s.disponible ? (avant ? "En attente · prêt le 10 décembre" : "Bientôt en ligne")
-        : s.soumis_at ? "✓ Réponses soumises le " + dateCourte(s.soumis_at)
-        : s.nb_repondues ? s.nb_repondues + " / " + s.nb_questions + " réponses rédigées (brouillon)"
-        : s.nb_questions ? s.nb_questions + " questions à rédiger" : "Sujet à télécharger";
+        : s.soumis_at ? "✓ Copie soumise le " + dateCourte(s.soumis_at) + (s.nb_analyses ? " · " + s.nb_analyses + " / 4 analyses IA" : "")
+        : s.nb_repondues ? (s.nb_questions > 1 ? s.nb_repondues + " / " + s.nb_questions + " réponses rédigées (brouillon)" : "Copie en cours (brouillon)")
+        : s.nb_questions > 1 ? s.nb_questions + " questions à rédiger" : "Copie à rédiger";
       var cls = s.soumis_at ? "ok" : s.nb_repondues ? "encours" : "";
       return '<li class="sj' + (s.disponible ? "" : " off") + '"><span class="num" aria-hidden="true">' + (i + 1) + '</span><span class="t"><b>' + esc(s.titre) +
         '</b><span class="etat ' + cls + '">' + esc(etat) + "</span></span>" +
@@ -522,11 +528,15 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     if (E) {
       $("entrainement-titre").textContent = "📚 Sujets blancs d'entraînement · CRPE Bac + " + E.bac;
       $("entrainement-intro").textContent = "En plus du challenge, voici 14 sujets blancs adaptés à votre concours (" + (E.concours || "") +
-        ") : un sujet de niveau facile et un sujet de niveau intermédiaire pour chaque matière, à télécharger en PDF.";
+        ") : un sujet facile et un sujet intermédiaire par matière. Choisissez votre niveau, téléchargez le sujet, rédigez vos réponses ici et soumettez-les à l'IA (" + E.max_analyses + " soumissions par sujet et par niveau).";
+      var NOMS = { facile: "🟢 Facile", intermediaire: "🟠 Intermédiaire" };
       $("entrainement-liste").innerHTML = E.matieres.map(function (m) {
-        return "<li><b>" + esc(m.libelle) + "</b>" +
-          '<button type="button" class="btn btn-ghost" data-entrainement="' + esc(m.cle) + '" data-niveau="facile">Facile</button>' +
-          '<button type="button" class="btn" data-entrainement="' + esc(m.cle) + '" data-niveau="intermediaire">Intermédiaire</button></li>';
+        return "<li><b>" + esc(m.libelle) + '</b><div class="niveaux">' + m.niveaux.map(function (n) {
+          var etat = n.nb_analyses ? n.nb_analyses + " / " + E.max_analyses + " analyses IA utilisées" : n.redige ? "Copie en cours (brouillon)" : "Pas encore commencé";
+          return '<div class="niveau"><span class="nom">' + NOMS[n.niveau] + '</span><span class="etat' + (n.nb_analyses ? " ok" : n.redige ? " encours" : "") + '">' + esc(etat) + "</span>" +
+            '<button type="button" class="btn btn-ghost" data-entrainement="' + esc(m.cle) + '" data-niveau="' + n.niveau + '">Télécharger</button>' +
+            '<button type="button" class="btn" data-sujet="' + esc(n.id) + '">' + (n.redige ? "Continuer" : "Rédiger") + "</button></div>";
+        }).join("") + "</div></li>";
       }).join("");
       $("entrainement-note").textContent = E.bac === "5" ? "Le CRPE Bac + 5 n'a pas d'épreuve écrite d'anglais : les sujets d'anglais sont un entraînement à la langue et à son enseignement."
         : "Au concours, l'histoire-géographie et l'EMC forment un seul domaine de la seconde épreuve : les sujets permettent de s'entraîner sur chaque partie.";
