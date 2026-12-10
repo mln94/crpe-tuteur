@@ -170,6 +170,14 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .niveau { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--blue) 4%, var(--paper)); border: 1px solid var(--line); }
 .niveau .nom { flex: 1 0 100%; font-weight: 700; font-size: .9rem; }
 .niveau .etat { flex: 1 0 100%; margin: 0; }
+.sj.niv { flex-wrap: wrap; }
+.sj.niv .niveaux { flex: 1 0 100%; }
+.sj .ancien { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .85rem; color: var(--muted); }
+.sj .ancien .btn { font-size: .85rem; padding: 6px 12px; }
+.q-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 6px; }
+.q-actions .btn { margin: 0; font-size: .85rem; padding: 7px 14px; }
+.q-actions .q-etat { font-size: .78rem; color: var(--muted); }
+.q-actions .q-etat.ok { color: var(--ok); font-weight: 600; }
 .bonus-info { margin: 10px 0 0; padding: 12px 14px; border-left: 4px solid #d4a017; background: color-mix(in srgb, #f5c542 10%, var(--paper)); border-radius: 0 10px 10px 0; font-size: .92rem; }
 .q textarea { width: 100%; min-height: 130px; resize: vertical; font: inherit; line-height: 1.55; color: var(--ink); background: var(--paper); border: 2px solid var(--line-strong); border-radius: 10px; padding: 12px 14px; }
 .q textarea.long { min-height: 380px; }
@@ -357,7 +365,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         </div>
         <h2 id="sujets-titre">Vos sujets blancs</h2>
         <p class="attente" id="attente" hidden>⏳ Les sujets sont en attente : ils seront prêts le 10 décembre à minuit. Revenez à ce moment-là pour les télécharger et rédiger vos réponses.</p>
-        <p class="sub" id="sujets-intro">Choisissez un sujet : téléchargez-le, puis rédigez et soumettez vos réponses ici, à votre rythme, jusqu'au 21 décembre à 23 h 59.</p>
+        <p class="sub" id="sujets-intro">Pour chaque discipline, choisissez votre niveau (facile ou intermédiaire) : téléchargez le sujet, rédigez vos réponses exercice par exercice, enregistrez-les et soumettez à l'IA ceux que vous voulez faire corriger (4 soumissions par exercice et par niveau), jusqu'au 21 décembre à 23 h 59.</p>
         <ul class="sujets" id="sujets"></ul>
         <section class="bonus-bloc" id="bonus" hidden>
           <h2>🎁 Exercices bonus <span class="bonus-tag">BONUS</span></h2>
@@ -510,35 +518,40 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       $("apercu-option").innerHTML = d.options.map(function (o) { return '<option value="' + esc(o.cle) + '"' + (o.cle === d.option ? " selected" : "") + ">" + esc(o.libelle) + "</option>"; }).join("");
     }
     var avant = Date.now() < new Date(d.ouverture).getTime();
+    var NOMS = { facile: "🟢 Facile", intermediaire: "🟠 Intermédiaire" };
+    function blocNiveaux(niveaux, actif) {
+      return '<div class="niveaux">' + niveaux.map(function (n) {
+        var mat = n.id.split("-").slice(1, -1).join("-");
+        var etat = n.soumis_at ? "✓ Copie complète soumise" + (n.nb_analyses ? " · " + n.nb_analyses + " analyse" + (n.nb_analyses > 1 ? "s" : "") + " IA" : "")
+          : n.nb_analyses ? n.nb_analyses + " analyse" + (n.nb_analyses > 1 ? "s" : "") + " IA · " + n.nb_repondues + " / " + n.nb_questions + " exercices rédigés"
+          : n.nb_repondues ? n.nb_repondues + " / " + n.nb_questions + " exercices rédigés (brouillon)" : n.nb_questions + " exercices";
+        return '<div class="niveau"><span class="nom">' + NOMS[n.niveau] + '</span><span class="etat' + (n.soumis_at || n.nb_analyses ? " ok" : n.nb_repondues ? " encours" : "") + '">' + esc(etat) + "</span>" +
+          (actif ? '<button type="button" class="btn btn-ghost" data-entrainement="' + esc(mat) + '" data-niveau="' + n.niveau + '">Télécharger</button>' +
+            '<button type="button" class="btn" data-sujet="' + esc(n.id) + '">' + (n.nb_repondues ? "Continuer" : "Rédiger") + "</button>" : "") + "</div>";
+      }).join("") + "</div>";
+    }
     $("attente").hidden = !avant;
     // Sans sujet optionnel : seulement Mathématiques et Français
     $("sujets-titre").textContent = d.sujets.length === 3 ? "Vos 3 sujets blancs" : d.sujets.length === 2 ? "Vos 2 sujets blancs : mathématiques et français" : "Vos sujets blancs";
     $("sujets").innerHTML = d.sujets.map(function (s, i) {
-      var etat = !s.disponible ? (avant ? "En attente · prêt le 10 décembre" : "Bientôt en ligne")
-        : s.soumis_at ? "✓ Copie soumise le " + dateCourte(s.soumis_at) + (s.nb_analyses ? " · " + s.nb_analyses + " / 4 analyses IA" : "")
-        : s.nb_repondues ? (s.nb_questions > 1 ? s.nb_repondues + " / " + s.nb_questions + " réponses rédigées (brouillon)" : "Copie en cours (brouillon)")
-        : s.nb_questions > 1 ? s.nb_questions + " questions à rédiger" : "Copie à rédiger";
-      var cls = s.soumis_at ? "ok" : s.nb_repondues ? "encours" : "";
-      return '<li class="sj' + (s.disponible ? "" : " off") + '"><span class="num" aria-hidden="true">' + (i + 1) + '</span><span class="t"><b>' + esc(s.titre) +
-        '</b><span class="etat ' + cls + '">' + esc(etat) + "</span></span>" +
-        (s.disponible ? '<button type="button" class="btn" data-sujet="' + esc(s.id) + '">' + (s.nb_repondues || s.soumis_at ? "Continuer" : "Commencer") + "</button>" : "") + "</li>";
+      var titre = s.titre + (s.application ? " · épreuve d'application" : "");
+      return '<li class="sj niv"><span class="num" aria-hidden="true">' + (i + 1) + '</span><span class="t"><b>' + esc(titre) + "</b>" +
+        (avant ? '<span class="etat">En attente · prêt le 10 décembre</span>' : "") + "</span>" + blocNiveaux(s.niveaux, !avant) +
+        (s.ancien ? '<div class="ancien">Votre copie déjà commencée sur le sujet n° 1 du challenge' + (s.soumis_at ? " (soumise le " + esc(dateCourte(s.soumis_at)) + ")" : "") +
+          ' <button type="button" class="btn btn-ghost" data-sujet="' + esc(s.id) + '">Ouvrir</button></div>' : "") + "</li>";
     }).join("");
     var E = d.entrainement;
     $("entrainement").hidden = !E;
     if (E) {
-      $("entrainement-titre").textContent = "📚 Sujets blancs d'entraînement · CRPE Bac + " + E.bac;
-      $("entrainement-intro").textContent = "En plus du challenge, voici 14 sujets blancs adaptés à votre concours (" + (E.concours || "") +
-        ") : un sujet facile et un sujet intermédiaire par matière. Choisissez votre niveau, téléchargez le sujet, rédigez vos réponses ici et soumettez-les à l'IA (" + E.max_analyses + " soumissions par sujet et par niveau).";
-      var NOMS = { facile: "🟢 Facile", intermediaire: "🟠 Intermédiaire" };
+      $("entrainement").hidden = !E.matieres.length;
+      $("entrainement-titre").textContent = "📚 Autres disciplines · CRPE Bac + " + E.bac;
+      $("entrainement-intro").textContent = "Pour aller plus loin, les sujets blancs des autres disciplines, adaptés à votre concours (" + (E.concours || "") +
+        ") : même fonctionnement, un niveau facile et un niveau intermédiaire, " + E.max_analyses + " soumissions à l'IA par exercice et par niveau." +
+        (E.bac === "5" ? " Au CRPE Bac + 5, ces disciplines relèvent de l'épreuve écrite d'application." : "");
       $("entrainement-liste").innerHTML = E.matieres.map(function (m) {
-        return "<li><b>" + esc(m.libelle) + '</b><div class="niveaux">' + m.niveaux.map(function (n) {
-          var etat = n.nb_analyses ? n.nb_analyses + " / " + E.max_analyses + " analyses IA utilisées" : n.redige ? "Copie en cours (brouillon)" : "Pas encore commencé";
-          return '<div class="niveau"><span class="nom">' + NOMS[n.niveau] + '</span><span class="etat' + (n.nb_analyses ? " ok" : n.redige ? " encours" : "") + '">' + esc(etat) + "</span>" +
-            '<button type="button" class="btn btn-ghost" data-entrainement="' + esc(m.cle) + '" data-niveau="' + n.niveau + '">Télécharger</button>' +
-            '<button type="button" class="btn" data-sujet="' + esc(n.id) + '">' + (n.redige ? "Continuer" : "Rédiger") + "</button></div>";
-        }).join("") + "</div></li>";
+        return "<li><b>" + esc(m.libelle + (m.application ? " · épreuve d'application" : "")) + "</b>" + blocNiveaux(m.niveaux, !avant) + "</li>";
       }).join("");
-      $("entrainement-note").textContent = E.bac === "5" ? "Le CRPE Bac + 5 n'a pas d'épreuve écrite d'anglais : les sujets d'anglais sont un entraînement à la langue et à son enseignement."
+      $("entrainement-note").textContent = E.bac === "5" ? "Les sujets d'anglais sont un entraînement à la langue et à son enseignement."
         : "Au concours, l'histoire-géographie et l'EMC forment un seul domaine de la seconde épreuve : les sujets permettent de s'entraîner sur chaque partie.";
     }
     var B = d.bonus;
@@ -586,6 +599,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   });
 
   function ouvrirSujet(id, r) {
+    enregistres = {};
     courant = { id: id, questions: r.questions, ouvert: r.ouvert, bonus: !!r.bonus, analyses: r.analyses || [], max: r.max_analyses || 4 };
     $("sujet-pdf").hidden = r.pdf === false;
     $("sujet-bonus-info").hidden = !r.bonus;
@@ -604,7 +618,9 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       var v = r.reponses[x.id] || "";
       html += '<div class="q"><label for="q-' + esc(x.id) + '">' + esc(x.titre) + '</label><p class="consigne">' + esc(x.consigne) + "</p>" +
         '<textarea id="q-' + esc(x.id) + '" data-q="' + esc(x.id) + '" maxlength="' + x.max + '"' + (x.max > 8000 ? ' class="long"' : "") + (r.ouvert ? "" : " readonly") + ">" + esc(v) + "</textarea>" +
-        '<span class="cpt" id="cpt-' + esc(x.id) + '">' + v.length.toLocaleString("fr-FR") + " / " + x.max.toLocaleString("fr-FR") + " caractères</span></div>";
+        '<span class="cpt" id="cpt-' + esc(x.id) + '">' + v.length.toLocaleString("fr-FR") + " / " + x.max.toLocaleString("fr-FR") + " caractères</span>" +
+        '<div class="q-actions"><span class="q-etat" id="qetat-' + esc(x.id) + '"></span>' +
+        (r.ouvert ? '<button type="button" class="btn btn-ghost" data-enregistrer="' + esc(x.id) + '">Enregistrer cette réponse</button>' : "") + "</div></div>";
     });
     $("questions").innerHTML = html;
     $("rsave").hidden = $("rsubmit").hidden = !r.ouvert;
@@ -636,20 +652,51 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     });
     return html + (liste ? "</ul>" : "");
   }
-  function restant() { return Math.max(0, courant.max - courant.analyses.length); }
+  // Soumissions déjà utilisées par exercice (une ancienne analyse sans liste d'exercices compte pour tous)
+  function usage() {
+    var u = {};
+    courant.questions.forEach(function (x) { u[x.id] = 0; });
+    courant.analyses.forEach(function (a) { (a.exercices || Object.keys(u)).forEach(function (id) { if (id in u) u[id]++; }); });
+    return u;
+  }
+  function aSoumettre() {
+    var u = usage();
+    return courant.questions.filter(function (x) { return $("q-" + x.id).value.trim() && u[x.id] < courant.max; });
+  }
+  function restant() { var u = usage(); return courant.questions.some(function (x) { return u[x.id] < courant.max; }) ? 1 : 0; }
+  function etatsExercices(enregistre) {
+    var u = usage();
+    courant.questions.forEach(function (x) {
+      var e = $("qetat-" + x.id); if (!e) return;
+      var n = courant.max - u[x.id];
+      var txt = (enregistre && enregistre[x.id] ? "✓ Enregistrée à " + enregistre[x.id] + " · " : "") +
+        (n ? n + " soumission" + (n > 1 ? "s" : "") + " à l'IA restante" + (n > 1 ? "s" : "") : "Plus de soumission à l'IA pour cet exercice");
+      e.textContent = txt; e.classList.toggle("ok", !!(enregistre && enregistre[x.id]));
+    });
+  }
+  var enregistres = {};
+  $("questions").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-enregistrer]"); if (!b) return;
+    var id = b.dataset.enregistrer; b.disabled = true;
+    enregistrer(false).then(function (r) {
+      enregistres[id] = new Date(r.enregistre_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      etatsExercices(enregistres);
+    }).catch(function () {}).finally(function () { b.disabled = false; });
+  });
   function afficherAnalyses(i) {
     var A = courant.analyses, box = $("analyse");
     box.classList.remove("chargement");
     var n = restant();
-    $("rrestant").textContent = n ? n + " soumission" + (n > 1 ? "s" : "") + " restante" + (n > 1 ? "s" : "") + " sur " + courant.max : "Plus de soumission disponible";
+    $("rrestant").textContent = n ? courant.max + " soumissions à l'IA par exercice" : "Plus de soumission disponible";
+    etatsExercices(enregistres);
     $("rsubmit").disabled = !n;
     $("rsubmit").textContent = A.length ? "Soumettre ma nouvelle version à l'IA" : "Soumettre ma copie à l'IA";
     if (!A.length) { box.hidden = true; box.innerHTML = ""; return; }
     var a = A[i];
     var onglets = A.length > 1 ? '<div class="onglets" role="group" aria-label="Analyses précédentes">' + A.map(function (_, k) {
       return '<button type="button" data-analyse="' + k + '" aria-pressed="' + (k === i) + '">Soumission ' + (k + 1) + "</button>"; }).join("") + "</div>" : "";
-    box.innerHTML = '<div class="entete"><b>Analyse de votre copie · soumission ' + (i + 1) + " / " + courant.max + "</b>" + onglets + "</div>" +
-      '<p class="date">Le ' + dateCourte(a.at) + (a.nb_questions ? " · " + a.nb_repondues + " / " + a.nb_questions + " questions rédigées" : "") + "</p>" + mdAnalyse(a.texte);
+    box.innerHTML = '<div class="entete"><b>Analyse de votre copie · soumission ' + (i + 1) + "</b>" + onglets + "</div>" +
+      '<p class="date">Le ' + dateCourte(a.at) + (a.exercices ? " · " + a.exercices.length + " exercice" + (a.exercices.length > 1 ? "s" : "") + " analysé" + (a.exercices.length > 1 ? "s" : "") : "") + "</p>" + mdAnalyse(a.texte);
     box.hidden = false;
   }
   $("analyse").addEventListener("click", function (ev) {
@@ -685,16 +732,17 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   $("rform").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var r = lireReponses(), vides = courant.questions.filter(function (x) { return !r[x.id].trim(); });
-    if (!restant()) { $("rmsg").textContent = "Vous avez utilisé vos " + courant.max + " soumissions pour ce sujet."; return; }
     if (vides.length === courant.questions.length) { $("rmsg").textContent = "Rédigez au moins une réponse avant de soumettre votre copie."; $("q-" + vides[0].id).focus(); return; }
+    var envoi = aSoumettre();
+    if (!envoi.length) { $("rmsg").textContent = "Les exercices rédigés ont déjà utilisé leurs " + courant.max + " soumissions. Rédigez un autre exercice pour le soumettre."; return; }
     if (courant.bonus && Date.now() < new Date("2026-12-11T08:00:00+01:00").getTime()) {
       $("rmsg").textContent = "La soumission à l'IA sera disponible le 11 décembre à 8 h. Vos réponses sont enregistrées en brouillon d'ici là.";
       enregistrer(false).catch(function () {}); return;
     }
-    var n = restant();
-    $("rconfirm-txt").textContent = (vides.length ? "Vous avez rédigé " + (courant.questions.length - vides.length) + " réponse" + (courant.questions.length - vides.length > 1 ? "s" : "") + " sur " + courant.questions.length + ". "
-      : "Vous avez répondu aux " + courant.questions.length + " questions. ") +
-      "L'IA va analyser votre copie et vous donner des conseils pour la rendre parfaite. Il vous reste " + n + " soumission" + (n > 1 ? "s" : "") + " pour ce sujet" + (n === 1 ? " : c'est la dernière" : "") + ". Soumettre maintenant ?";
+    var u = usage();
+    $("rconfirm-txt").textContent = "L'IA va corriger " + (envoi.length > 1 ? "ces " + envoi.length + " exercices" : "cet exercice") + " : " +
+      envoi.map(function (x) { return x.titre.split(" (")[0] + " (soumission " + (u[x.id] + 1) + " / " + courant.max + ")"; }).join(" ; ") +
+      ". Les exercices sans réponse ne sont pas envoyés. Soumettre maintenant ?";
     $("rconfirm").hidden = false; $("rconfirm-ok").focus();
   });
   $("rconfirm-non").addEventListener("click", function () { $("rconfirm").hidden = true; });

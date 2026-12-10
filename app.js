@@ -717,7 +717,9 @@ async function challengeBonusDebloque(user, p) {
     .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id).not('soumis_at', 'is', null);
   if (error) throw new Error(error.message);
   const soumis = new Set((data || []).map(r => r.sujet));
-  return { debloque: p.sujets.every(s => soumis.has(s.cle)), nb_soumis: p.sujets.filter(s => soumis.has(s.cle)).length, nb_sujets: p.sujets.length };
+  const bac = entrainementBac(user.user_metadata), m = s => (CHALLENGE_MATIERE_ENTRAINEMENT[s.cle] || '').toLowerCase();
+  const fait = s => soumis.has(s.cle) || Object.keys(ENTRAINEMENT_NIVEAUX).some(n => soumis.has(`entrainement-bac${bac}-${m(s)}-${n}`));
+  return { debloque: p.sujets.every(fait), nb_soumis: p.sujets.filter(fait).length, nb_sujets: p.sujets.length };
 }
 // Fichiers présents dans le bucket (mis en cache 60 s)
 let challengeFichiersCache = { at: 0, set: null };
@@ -741,6 +743,43 @@ const ENTRAINEMENT_MATIERES = [['Francais', 'Français'], ['Maths', 'Mathématiq
 const ENTRAINEMENT_NIVEAUX = { facile: 'Facile', intermediaire: 'Intermediaire' };
 const entrainementBac = meta => meta?.concours === 'Concours externe et externe spécial — Bac+3' ? '3' : '5';
 const ENTRAINEMENT_LIBELLES_NIVEAU = { facile: 'Facile', intermediaire: 'Intermédiaire' };
+// Exercices de chaque sujet blanc d'entraînement, dans l'ordre du PDF : « titre|points ». Clé : <bac>-<Matière>-<niveau>.
+// Un champ de réponse par exercice ; chaque exercice a ses propres soumissions à l'IA.
+const ENTRAINEMENT_EXERCICES = {
+  '3-Francais-facile': ['I. Étude de la langue|3,5 points', 'II. Lexique et compréhension lexicale|1,5 point', 'III. Réflexion et développement|5 points'],
+  '3-Francais-intermediaire': ['I. Étude de la langue|3,5 points', 'II. Lexique et compréhension lexicale|1,5 point', 'III. Réflexion et développement|5 points'],
+  '3-Maths-facile': ['Exercice 1 – Proportionnalité et pourcentages|2 points', 'Exercice 2 – Statistiques|2 points', 'Exercice 3 – Grandeurs et mesures|2 points', 'Exercice 4 – Vrai ou faux|2 points', 'Exercice 5 – Programme de calcul|2 points'],
+  '3-Maths-intermediaire': ['Exercice 1 – Probabilités et tableau à double entrée|2 points', 'Exercice 2 – Fonctions et tableur|2,5 points', 'Exercice 3 – Géométrie plane|2 points', 'Exercice 4 – Vrai ou faux|1,75 point', 'Exercice 5 – Volumes|1,75 point'],
+  '3-Histoire-Geographie-facile': ['Partie 1 – Repères chronologiques|5 points', 'Partie 2 – Histoire|8 points', 'Partie 3 – Géographie|7 points'],
+  '3-Histoire-Geographie-intermediaire': ['Partie 1 – Histoire|10 points', 'Partie 2 – Géographie|10 points'],
+  '3-EMC-facile': ['Partie 1 – Les symboles de la République|6 points', "Partie 2 – Les droits de l'enfant|7 points", "Partie 3 – Vivre ensemble à l'école|7 points"],
+  '3-EMC-intermediaire': ['Partie 1 – Les principes de la République|7 points', "Partie 2 – La laïcité à l'école|6 points", "Partie 3 – La démocratie et l'engagement|7 points"],
+  '3-Sciences-Technologie-facile': ['1. La matière (physique-chimie)|6 points', '2. Le vivant (sciences de la vie et de la Terre)|8 points', '3. Les objets techniques (technologie)|6 points'],
+  '3-Sciences-Technologie-intermediaire': ['1. Énergie et signaux (physique-chimie)|7 points', '2. Le vivant (sciences de la vie et de la Terre)|7 points', '3. La Terre dans le système solaire|6 points'],
+  '3-Arts-facile': ['1. Arts plastiques|10 points', '2. Éducation musicale|10 points'],
+  '3-Arts-intermediaire': ['1. Arts plastiques|10 points', '2. Éducation musicale|10 points'],
+  '3-Anglais-facile': ['Compréhension|10 points', 'Expression|10 points'],
+  '3-Anglais-intermediaire': ['Compréhension|10 points', 'Expression|10 points'],
+  '5-Francais-facile': ['I. Étude de la langue|8 points', 'II. Lexique et compréhension lexicale|3 points', 'III. Réflexion et développement|9 points'],
+  '5-Francais-intermediaire': ['I. Étude de la langue|8 points', 'II. Lexique et compréhension lexicale|3 points', 'III. Réflexion et développement|9 points'],
+  '5-Maths-facile': ['Exercice 1 – Problème de la vie courante|4 points', 'Exercice 2 – Probabilités|4 points', 'Exercice 3 – Échelles, aires et volumes|4,5 points', 'Exercice 4 – Vrai ou faux|3,5 points', 'Exercice 5 – Suite de motifs et tableur|4 points'],
+  '5-Maths-intermediaire': ['Exercice 1 – Fonctions et modélisation|4,5 points', 'Exercice 2 – Arithmétique|4 points', 'Exercice 3 – Géométrie, trigonométrie et volumes|4,5 points', 'Exercice 4 – Statistiques|3,5 points', 'Exercice 5 – Vrai ou faux|3,5 points'],
+  '5-Histoire-Geographie-facile': ['Composante histoire|10 points', 'Composante géographie|10 points'],
+  '5-Histoire-Geographie-intermediaire': ['Composante histoire|12 points', 'Composante géographie|8 points'],
+  '5-EMC-facile': ['Question 1 – Connaissances|5 points', 'Question 2 – Séquence|5 points', "Question 3 – Conseil d'élèves|6 points", 'Question 4 – Évaluation|4 points'],
+  '5-EMC-intermediaire': ['Question 1 – Connaissances|5 points', 'Question 2 – Programme|3 points', 'Question 3 – Séance|8 points', 'Question 4 – Coéducation et prévention|4 points'],
+  '5-Sciences-Technologie-facile': ['Partie 1. Les besoins des plantes|7 points', 'Partie 2. Le compost et les décomposeurs|7 points', 'Partie 3. Un arrosage automatique|6 points'],
+  '5-Sciences-Technologie-intermediaire': ['Partie 1. Mouvements et vitesses|6 points', 'Partie 2. La digestion|7 points', 'Partie 3. Circuits électriques|7 points'],
+  '5-Arts-facile': ['A – Arts plastiques (cycle 2)|10 points', 'B – Éducation musicale (cycle 3)|10 points'],
+  '5-Arts-intermediaire': ['A – Arts plastiques (cycle 3)|10 points', 'B – Éducation musicale (cycle 2)|10 points'],
+  '5-Anglais-facile': ['Partie 1 – Compréhension|8 points', 'Partie 2 – Expression|6 points', "Partie 3 – Enseigner l'anglais|6 points"],
+  '5-Anglais-intermediaire': ['Partie 1 – Compréhension|8 points', 'Partie 2 – Expression|6 points', "Partie 3 – Enseigner l'anglais|6 points"],
+};
+// Bac + 5 : hors français et mathématiques, les disciplines relèvent de l'épreuve écrite d'application
+const entrainementApplication = (bac, matiere) => bac === '5' && !['Francais', 'Maths'].includes(matiere);
+// Sujet du challenge (cle de challenge_inscriptions) → matière des sujets d'entraînement
+const CHALLENGE_MATIERE_ENTRAINEMENT = { maths: 'Maths', francais: 'Francais', 'histoire-geographie': 'Histoire-Geographie', emc: 'EMC',
+  anglais: 'Anglais', 'sciences-technologie': 'Sciences-Technologie', arts: 'Arts' };
 // Sujet d'entraînement demandé par la page (id « ent-<Matière>-<niveau> »), pour le concours du compte. cle : ligne de challenge_reponses
 function entrainementSujet(id, meta) {
   const m = /^ent-([A-Za-z-]+)-(facile|intermediaire)$/.exec(String(id || ''));
@@ -748,13 +787,24 @@ function entrainementSujet(id, meta) {
   if (!mat) return null;
   const bac = entrainementBac(meta), nom = `CRPE_BAC${bac}_Sujet_blanc_${ENTRAINEMENT_NIVEAUX[m[2]]}_${mat[0]}.pdf`;
   return { id, cle: `entrainement-bac${bac}-${mat[0].toLowerCase()}-${m[2]}`, entrainement: true, matiere: mat[0], niveau: m[2], bac,
-    titre: `Entraînement · ${mat[1]} · niveau ${ENTRAINEMENT_LIBELLES_NIVEAU[m[2]].toLowerCase()} (Bac + ${bac})`,
-    pdf: `entrainement/bac${bac}/${nom}`, nomPdf: `PassCRPE-${nom}` };
+    titre: `${mat[1]}${entrainementApplication(bac, mat[0]) ? " (épreuve d'application)" : ''} · niveau ${ENTRAINEMENT_LIBELLES_NIVEAU[m[2]].toLowerCase()} · Bac + ${bac}`,
+    pdf: `entrainement/bac${bac}/${nom}`, nomPdf: `PassCRPE-${nom}`,
+    questions: (ENTRAINEMENT_EXERCICES[`${bac}-${mat[0]}-${m[2]}`] || []).map((e, i) => {
+      const [titre, points] = e.split('|'), long = /Réflexion|Expression|Séance|Séquence|Composante|Arts|Éducation musicale/.test(titre);
+      return { id: `e${i + 1}`, partie: mat[1], titre: `${titre} (${points})`, max: long ? 20000 : 12000,
+        consigne: "Rédigez ici vos réponses à toutes les questions de cet exercice, en reprenant leur numérotation (1, 2, 3 a…)." };
+    }) };
 }
 // Sujet en PDF sans questions saisies une à une : une seule zone de réponse, la copie entière
 const CHALLENGE_COPIE_LIBRE = [{ id: 'copie', partie: 'Votre copie', titre: 'Vos réponses', max: 40000,
   consigne: "Rédigez vos réponses en reprenant la numérotation du sujet (par exemple « Partie 1 · Question 2 »). Vous pouvez ne traiter qu'une partie et compléter avant votre prochaine soumission." }];
-const challengeQuestionsDe = sujet => CHALLENGE_QUESTIONS[sujet.cle] || (sujet.bonus ? [] : CHALLENGE_COPIE_LIBRE);
+// État d'un sujet d'entraînement pour le tableau de bord
+function entrainementEtat(sj, lignes) {
+  const r = lignes.find(x => x.sujet === sj.cle), qs = sj.questions;
+  return { niveau: sj.niveau, id: sj.id, nb_questions: qs.length, nb_repondues: qs.filter(q => String(r?.reponses?.[q.id] || '').trim()).length,
+    nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0, soumis_at: r?.soumis_at || null };
+}
+const challengeQuestionsDe = sujet => sujet.questions || CHALLENGE_QUESTIONS[sujet.cle] || (sujet.bonus ? [] : CHALLENGE_COPIE_LIBRE);
 
 app.get('/api/challenge/tableau-de-bord', async (req, res) => {
   const user = await getAuthenticatedUser(req);
@@ -773,7 +823,11 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
         const questions = challengeQuestionsDe(s);
         return { id: s.id, cle: s.cle, titre: challengeTitre(s), disponible: challengeOuvert(user) && fichiers.has(s.cle + '.pdf'),
           nb_questions: questions.length, nb_repondues: r ? questions.filter(q => String(r.reponses?.[q.id] || '').trim()).length : 0,
-          soumis_at: r?.soumis_at || null, nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0 };
+          soumis_at: r?.soumis_at || null, nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0,
+          // Copie déjà commencée sur l'ancien sujet n° 1 : toujours accessible
+          ancien: !!(r && (Object.keys(r.reponses || {}).length || r.soumis_at)),
+          application: entrainementApplication(entrainementBac(meta), CHALLENGE_MATIERE_ENTRAINEMENT[s.cle]),
+          niveaux: Object.keys(ENTRAINEMENT_NIVEAUX).map(n => entrainementEtat(entrainementSujet(`ent-${CHALLENGE_MATIERE_ENTRAINEMENT[s.cle]}-${n}`, meta), repTous)) };
       });
     }
     let bonus = null;
@@ -790,10 +844,10 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const entrainement = p ? { bac: entrainementBac(meta), concours: meta.concours || null,
       max_analyses: CHALLENGE_MAX_ANALYSES,
-      matieres: ENTRAINEMENT_MATIERES.map(([cle, libelle]) => ({ cle, libelle, niveaux: Object.keys(ENTRAINEMENT_NIVEAUX).map(niveau => {
-        const sj = entrainementSujet(`ent-${cle}-${niveau}`, meta), r = repTous.find(x => x.sujet === sj.cle);
-        return { niveau, id: sj.id, redige: !!String(r?.reponses?.copie || '').trim(), nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0 };
-      }) })) } : null;
+      // Les disciplines du challenge sont dans « Vos sujets blancs » : ici, les autres
+      matieres: ENTRAINEMENT_MATIERES.filter(([cle]) => !p.sujets.some(s => CHALLENGE_MATIERE_ENTRAINEMENT[s.cle] === cle))
+        .map(([cle, libelle]) => ({ cle, libelle, application: entrainementApplication(entrainementBac(meta), cle),
+          niveaux: Object.keys(ENTRAINEMENT_NIVEAUX).map(niveau => entrainementEtat(entrainementSujet(`ent-${cle}-${niveau}`, meta), repTous)) })) } : null;
     res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets, bonus, entrainement,
       acces_anticipe: !!p?.anticipe, apercu: !!p?.apercu, option: p?.option || null, options: p?.apercu ? CHALLENGE_OPTIONS.map(o => ({ cle: o, libelle: CHALLENGE_LIBELLES[o] })) : undefined,
       ouverture: CHALLENGE_SUJETS_DEBUT.toISOString(), fin_reponses: CHALLENGE_REPONSES_FIN.toISOString(),
@@ -886,7 +940,7 @@ Exigences absolues :
 - Appuie-toi sur le sujet fourni (texte, numéros de lignes, barème) et sur les attendus du jury du CRPE (terminologie grammaticale officielle, justification systématique, rédaction soignée).
 - Ne rédige pas la réponse à la place du candidat : nomme l'erreur ou le manque, donne la règle, la notion ou l'élément attendu, et dis comment corriger. Pour une erreur factuelle simple (nature d'un mot, résultat d'un calcul), tu peux donner la bonne réponse avec sa justification.
 - Signale aussi les fautes d'orthographe, de syntaxe ou de ponctuation de la copie : le jury les sanctionne.
-- Questions sans réponse : regroupe-les toutes dans une seule puce finale de « À corriger » (**Non traitées** : liste des références), sans les détailler.
+- N'analyse que les exercices présents dans la copie : ne mentionne jamais les exercices ou questions que le candidat n'a pas soumis. À l'intérieur d'un exercice soumis, une question oubliée se signale en quelques mots.
 
 Forme (impérative) :
 - Français impeccable, vouvoiement, ton direct et encourageant, sans formule creuse ni préambule.
@@ -915,15 +969,23 @@ async function challengeSujetPdf(sujet) {
   return b64;
 }
 
-async function challengeAnalyser(user, sujet, questions, reponses, analysesAvant) {
-  const numero = analysesAvant.length + 1;
-  const copie = questions.map(q => `## ${q.partie} · ${q.titre}\nConsigne : ${q.consigne}\nRéponse du candidat :\n${reponses[q.id] ? reponses[q.id].trim() : '(pas de réponse)'}`).join('\n\n');
+// Nombre de soumissions déjà utilisées par exercice (une analyse sans liste d'exercices compte pour tous)
+function challengeUsageExercices(analyses, questions) {
+  const u = Object.fromEntries(questions.map(q => [q.id, 0]));
+  for (const a of analyses) for (const id of (Array.isArray(a.exercices) ? a.exercices : Object.keys(u))) if (id in u) u[id]++;
+  return u;
+}
+
+async function challengeAnalyser(user, sujet, questions, reponses, analysesAvant, usage = {}) {
+  // questions : uniquement les exercices rédigés envoyés à l'analyse
+  const copie = questions.map(q => `## ${q.titre} (soumission ${(usage[q.id] || 0) + 1} sur ${CHALLENGE_MAX_ANALYSES} pour cet exercice)\nConsigne : ${q.consigne}\nRéponse du candidat :\n${reponses[q.id].trim()}`).join('\n\n');
   const precedente = analysesAvant.length ? analysesAvant[analysesAvant.length - 1].texte : null;
-  const libre = questions === CHALLENGE_COPIE_LIBRE;
+  const libre = questions.some(q => q.id === 'copie');
   const consigne = `Sujet : ${challengeTitre(sujet)}. ${sujet.bonus ? "Exercices d'entraînement : l'énoncé complet de chaque exercice figure dans sa consigne."
+    : sujet.entrainement ? "Le sujet complet (documents, questions et barème) est dans le PDF joint. Chaque partie de la copie correspond à un exercice du sujet : le candidat y répond aux questions de cet exercice en reprenant leur numérotation ; rattache chaque réponse à sa question."
     : libre ? "Le sujet complet (documents, questions et barème) est dans le PDF joint. Le candidat a rédigé sa copie d'un seul tenant, en reprenant la numérotation du sujet : rattache chaque réponse à sa question, et considère comme non traitées les questions absentes."
     : 'Le sujet complet (texte et questions) est dans le PDF joint ; les consignes ci-dessous en sont un résumé.'}
-Soumission n° ${numero} sur ${CHALLENGE_MAX_ANALYSES}.${precedente ? `\n\nTon analyse de la soumission précédente, pour mesurer les progrès (commence le bilan par une demi-phrase sur ce qui a progressé ou non) :\n<analyse_precedente>\n${precedente}\n</analyse_precedente>` : ''}
+La copie ne contient que les exercices que le candidat a choisi de soumettre : analyse-les tous, et n'évoque jamais les autres exercices du sujet.${precedente ? `\n\nTon analyse de la soumission précédente, pour mesurer les progrès (commence le bilan par une demi-phrase sur ce qui a progressé ou non) :\n<analyse_precedente>\n${precedente}\n</analyse_precedente>` : ''}
 
 <copie>
 ${copie}
@@ -1030,20 +1092,23 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
       if (error) throw new Error(error.message);
       return res.json({ ok: true, enregistre_at: maintenant, soumis_at: avant?.soumis_at || null, nb_soumissions: avant?.nb_soumissions || 0 });
     }
-    if (analysesAvant.length >= CHALLENGE_MAX_ANALYSES)
-      return res.status(429).json({ error: `Vous avez utilisé vos ${CHALLENGE_MAX_ANALYSES} soumissions pour ce sujet.`, analyses: analysesAvant });
+    // 4 soumissions par exercice : seuls les exercices rédigés et pas encore épuisés partent à l'IA
+    const usage = challengeUsageExercices(analysesAvant, questions);
+    const aAnalyser = questions.filter(q => reponses[q.id] && usage[q.id] < CHALLENGE_MAX_ANALYSES);
+    if (!aAnalyser.length)
+      return res.status(429).json({ error: `Les exercices rédigés ont déjà utilisé leurs ${CHALLENGE_MAX_ANALYSES} soumissions. Rédigez un autre exercice pour le soumettre.`, analyses: analysesAvant });
     // Brouillon enregistré d'abord : si l'analyse échoue, rien n'est perdu et la soumission n'est pas décomptée
     { const { error } = await supabaseAdmin.from('challenge_reponses').upsert({ ...base, reponses, updated_at: maintenant }, { onConflict: 'challenge,user_id,sujet' });
       if (error) throw new Error(error.message); }
     let texte;
-    try { texte = await challengeAnalyser(ok.user, ok.sujet, questions, reponses, analysesAvant); }
+    try { texte = await challengeAnalyser(ok.user, ok.sujet, aAnalyser, reponses, analysesAvant, usage); }
     catch (e) {
       console.error('[challenge analyse IA]', e.status || '', e.message);
       return res.status(502).json({ error: "L'analyse de votre copie n'a pas pu aboutir. Vos réponses sont bien enregistrées et cette soumission n'est pas décomptée : réessayez dans quelques instants.", enregistre_at: maintenant });
     }
     maintenant = new Date().toISOString();
     const complete = questions.every(q => reponses[q.id]);
-    const analyses = [...analysesAvant, { at: maintenant, texte, nb_repondues: Object.keys(reponses).length, nb_questions: questions.length }];
+    const analyses = [...analysesAvant, { at: maintenant, texte, exercices: aAnalyser.map(q => q.id), nb_repondues: aAnalyser.length, nb_questions: questions.length }];
     const ligne = { ...base, reponses, updated_at: maintenant, analyses, nb_soumissions: (avant?.nb_soumissions || 0) + 1, ...(complete ? { soumis_at: maintenant } : {}) };
     const { error } = await supabaseAdmin.from('challenge_reponses').upsert(ligne, { onConflict: 'challenge,user_id,sujet' });
     if (error) throw new Error(error.message);
