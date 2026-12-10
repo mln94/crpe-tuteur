@@ -695,7 +695,7 @@ const CHALLENGE_QUESTIONS = {
 const challengeAccesAnticipe = user => user?.app_metadata?.challenge_acces_anticipe === true;
 // Les trois sujets de la personne : [{ id: 'maths' | 'francais' | 'optionnel', cle: 'maths' | 'francais' | 'emc'… }]
 async function challengeParticipant(user, optionDemandee) {
-  const { data, error } = await supabaseAdmin.from('challenge_inscriptions').select('id, sujet_optionnel')
+  const { data, error } = await supabaseAdmin.from('challenge_inscriptions').select('id, sujet_optionnel, sujet_application_choisi_at')
     .eq('challenge', 'copie-parfaite-noel-2026').eq('email', String(user.email || '').toLowerCase()).maybeSingle();
   if (error) throw new Error(error.message);
   const anticipe = challengeAccesAnticipe(user);
@@ -706,7 +706,8 @@ async function challengeParticipant(user, optionDemandee) {
   if (apercu) option = CHALLENGE_OPTIONS.includes(optionDemandee) ? optionDemandee : CHALLENGE_OPTIONS[0];
   const sujets = [{ id: 'maths', cle: 'maths' }, { id: 'francais', cle: 'francais' }];
   if (CHALLENGE_OPTIONS.includes(option)) sujets.push({ id: 'optionnel', cle: option });
-  return { anticipe, apercu, option: CHALLENGE_OPTIONS.includes(option) ? option : null, sujets };
+  return { anticipe, apercu, option: CHALLENGE_OPTIONS.includes(option) ? option : null, sujets,
+    applicationChoisie: !!data?.sujet_application_choisi_at };
 }
 // Sujets fermés pour tout le monde (accès anticipé compris) jusqu'au 10 décembre à minuit
 const challengeOuvert = () => Date.now() >= CHALLENGE_SUJETS_DEBUT.getTime();
@@ -733,6 +734,13 @@ async function challengeFichiers() {
 // Informations demandées à l'ouverture du tableau de bord tant qu'elles manquent au compte : concours (il décide des sujets
 // d'entraînement Bac + 3 ou Bac + 5), académie, année du CRPE et nombre de passages du CRPE
 const CHALLENGE_PROFIL_REQUIS = ['concours', 'academie', 'annee_examen', 'tentatives_crpe'];
+// Sujet 3 demandé sur le tableau de bord : aux Bac + 5 qui n'ont pas encore choisi leur épreuve écrite d'application
+// (4 disciplines), et à ceux dont le concours est inconnu (le formulaire propose alors 5 sujets en Bac + 3, 4 en Bac + 5)
+const CONCOURS_BAC3 = 'Concours externe et externe spécial — Bac+3';
+const CHALLENGE_APPLICATIONS_BAC5 = ['histoire-geographie', 'emc', 'sciences-technologie', 'arts'];
+const challengeOptionsPour = concours => concours === CONCOURS_BAC3 ? CHALLENGE_OPTIONS : CHALLENGE_APPLICATIONS_BAC5;
+const challengeApplicationADemander = (p, meta) => !!p && !p.apercu &&
+  (!CONCOURS_VALIDES.has(meta?.concours) || (meta.concours !== CONCOURS_BAC3 && !p.applicationChoisie));
 const challengeProfilManque = (k, meta) => k === 'tentatives_crpe' ? !/^[0-3]$/.test(String(meta?.tentatives_crpe ?? ''))
   : k === 'concours' ? !CONCOURS_VALIDES.has(meta?.concours) : !String(meta?.[k] ?? '').trim();
 /* Sujets blancs d'entraînement (Ressources/Sujets blancs/Bac + 3 et Bac + 5), dans le bucket du challenge (entrainement/bac3|bac5/) :
@@ -787,7 +795,7 @@ function entrainementSujet(id, meta) {
   if (!mat) return null;
   const bac = entrainementBac(meta), nom = `CRPE_BAC${bac}_Sujet_blanc_${ENTRAINEMENT_NIVEAUX[m[2]]}_${mat[0]}.pdf`;
   return { id, cle: `entrainement-bac${bac}-${mat[0].toLowerCase()}-${m[2]}`, entrainement: true, matiere: mat[0], niveau: m[2], bac,
-    titre: `${mat[1]}${entrainementApplication(bac, mat[0]) ? " (épreuve d'application)" : ''} · niveau ${ENTRAINEMENT_LIBELLES_NIVEAU[m[2]].toLowerCase()} · Bac + ${bac}`,
+    titre: `${mat[1]}${entrainementApplication(bac, mat[0]) ? " (épreuve écrite d'application)" : ''} · niveau ${ENTRAINEMENT_LIBELLES_NIVEAU[m[2]].toLowerCase()} · Bac + ${bac}`,
     pdf: `entrainement/bac${bac}/${nom}`, nomPdf: `PassCRPE-${nom}`,
     questions: (ENTRAINEMENT_EXERCICES[`${bac}-${mat[0]}-${m[2]}`] || []).map((e, i) => {
       const [titre, points] = e.split('|'), long = /Réflexion|Expression|Séance|Séquence|Composante|Arts|Éducation musicale/.test(titre);
@@ -813,6 +821,7 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
     const meta = user.user_metadata || {};
     const p = await challengeParticipant(user, req.query.option);
     const manquants = CHALLENGE_PROFIL_REQUIS.filter(k => challengeProfilManque(k, meta));
+    if (challengeApplicationADemander(p, meta)) manquants.push('sujet_application');
     let sujets = [], repTous = [];
     if (p) {
       const [fichiers, { data: rep }] = await Promise.all([challengeFichiers(),
@@ -845,10 +854,11 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
     const entrainement = p ? { bac: entrainementBac(meta), concours: meta.concours || null,
       max_analyses: CHALLENGE_MAX_ANALYSES,
       // Les disciplines du challenge sont dans « Vos sujets blancs » : ici, les autres
-      matieres: ENTRAINEMENT_MATIERES.filter(([cle]) => !p.sujets.some(s => CHALLENGE_MATIERE_ENTRAINEMENT[s.cle] === cle))
+      // Bac + 5 : seulement l'épreuve d'application choisie (sujet 3), pas les autres disciplines
+      matieres: entrainementBac(meta) === '5' ? [] : ENTRAINEMENT_MATIERES.filter(([cle]) => !p.sujets.some(s => CHALLENGE_MATIERE_ENTRAINEMENT[s.cle] === cle))
         .map(([cle, libelle]) => ({ cle, libelle, application: entrainementApplication(entrainementBac(meta), cle),
           niveaux: Object.keys(ENTRAINEMENT_NIVEAUX).map(niveau => entrainementEtat(entrainementSujet(`ent-${cle}-${niveau}`, meta), repTous)) })) } : null;
-    res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets, bonus, entrainement,
+    res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets, bonus, entrainement, sujet_optionnel: p?.option || null, concours: meta.concours || null,
       acces_anticipe: !!p?.anticipe, apercu: !!p?.apercu, option: p?.option || null, options: p?.apercu ? CHALLENGE_OPTIONS.map(o => ({ cle: o, libelle: CHALLENGE_LIBELLES[o] })) : undefined,
       ouverture: CHALLENGE_SUJETS_DEBUT.toISOString(), fin_reponses: CHALLENGE_REPONSES_FIN.toISOString(),
       inscriptions_ouvertes: Date.now() <= CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS.getTime() });
@@ -866,6 +876,14 @@ app.post('/api/challenge/profil', async (req, res) => {
   const profil = profilChallenge(req.body || {});
   const meta = user.user_metadata || {};
   const manque = CHALLENGE_PROFIL_REQUIS.filter(k => challengeProfilManque(k, meta) && !(k in profil));
+  // Épreuve d'application : demandée aux Bac + 5 qui ne l'ont pas encore rechoisie (concours du formulaire, sinon du compte)
+  const application = req.body?.sujet_application;
+  let p = null;
+  try { p = await challengeParticipant(user); } catch (e) { console.error('[challenge profil participant]', e.message); }
+  // Demandé selon le compte avant le formulaire ; les sujets proposés dépendent du concours final (formulaire, sinon compte)
+  const demanderApplication = challengeApplicationADemander(p, meta);
+  const applicationValide = challengeOptionsPour(profil.concours || meta.concours).includes(application);
+  if (demanderApplication && !applicationValide) manque.push('sujet_application');
   if (manque.length) return res.status(400).json({ error: 'Complétez tous les champs.', manquants: manque });
   try {
     const nouveau = { ...meta, ...profil };
@@ -877,13 +895,14 @@ app.post('/api/challenge/profil', async (req, res) => {
     if (nouveau.academie) maj.academie = nouveau.academie;
     if (nouveau.annee_examen) maj.annee_crpe = nouveau.annee_examen;
     if (Number.isInteger(nouveau.tentatives_crpe)) maj.tentatives_crpe = nouveau.tentatives_crpe;
+    if (demanderApplication) { maj.sujet_optionnel = application; maj.sujet_application_choisi_at = new Date().toISOString(); }
     if (Object.keys(maj).length) {
       const { error: e2 } = await supabaseAdmin.from('challenge_inscriptions').update(maj)
         .eq('challenge', 'copie-parfaite-noel-2026').eq('email', String(user.email || '').toLowerCase());
       if (e2) console.error('[challenge profil inscription]', e2.message);
     }
     if (process.env.KLAVIYO_PRIVATE_API_KEY) {
-      try { await klaviyoSetProperties(user.email, proprietesExamen(nouveau)); }
+      try { await klaviyoSetProperties(user.email, { ...proprietesExamen(nouveau), ...(demanderApplication ? { challenge_sujet_optionnel: application } : {}) }); }
       catch (e) { console.error('[challenge profil Klaviyo]', e.message); }
     }
     res.json({ ok: true });

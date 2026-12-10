@@ -267,7 +267,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     <div id="profil" hidden tabindex="-1">
       <p class="hand">Avant de commencer</p>
       <h1>Complétez votre profil</h1>
-      <p class="intro">Ces informations complètent votre fiche PassCRPE pour que nos conseils et nos rappels correspondent à votre concours. Vous ne les remplissez qu'une fois.</p>
+      <p class="intro">Ces informations complètent votre fiche PassCRPE pour que vos sujets, nos conseils et nos rappels correspondent à votre concours. Vous ne les remplissez qu'une fois.</p>
       <form id="pform" novalidate>
         <div class="field" id="f-concours" hidden>
           <label for="concours">Votre concours</label>
@@ -341,6 +341,12 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
             <option value="3">3 fois ou plus</option>
           </select>
           <span class="err" id="tentatives_crpe-err"></span>
+        </div>
+        <div class="field" id="f-sujet_application" hidden>
+          <label for="sujet_application" id="sujet_application-label">Votre épreuve écrite d'application</label>
+          <p class="aide" id="sujet_application-aide" style="margin:0 0 6px;font-size:.85rem;color:var(--muted)"></p>
+          <select id="sujet_application"></select>
+          <span class="err" id="sujet_application-err"></span>
         </div>
         <div class="msg" id="pmsg" role="alert"></div>
         <button class="btn" type="submit" id="psubmit">Accéder à mon tableau de bord</button>
@@ -472,15 +478,38 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   }
 
   function demanderProfil(d) {
-    ["concours", "academie", "annee_examen", "tentatives_crpe"].forEach(function (k) { $("f-" + k).hidden = d.manquants.indexOf(k) < 0; });
+    ["concours", "academie", "annee_examen", "tentatives_crpe", "sujet_application"].forEach(function (k) { $("f-" + k).hidden = d.manquants.indexOf(k) < 0; });
     $("pform").dataset.manquants = d.manquants.join(",");
+    sujetActuel = d.sujet_optionnel || ""; concoursCompte = d.concours || "";
+    applicationSelonConcours();
     voir("profil");
+  }
+  // Sujet 3 : 4 épreuves écrites d'application en Bac + 5, 5 sujets en Bac + 3, selon le concours (formulaire, sinon compte)
+  var sujetActuel = "", concoursCompte = "";
+  var SUJETS3 = [["histoire-geographie", "Histoire-géographie"], ["emc", "Enseignement moral et civique"], ["sciences-technologie", "Sciences et technologie"],
+    ["arts", "Arts (arts plastiques et éducation musicale)"], ["anglais", "Anglais"]];
+  function applicationSelonConcours() {
+    var m = $("pform").dataset.manquants.split(",");
+    if (m.indexOf("sujet_application") < 0) return;
+    var concours = m.indexOf("concours") >= 0 ? $("concours").value : concoursCompte;
+    // Concours pas encore choisi : la question apparaît dès qu'il l'est
+    $("f-sujet_application").hidden = !concours;
+    if (!concours) return;
+    var bac3 = concours === "Concours externe et externe spécial — Bac+3", el = $("sujet_application"), avant = el.value || sujetActuel;
+    var liste = bac3 ? SUJETS3 : SUJETS3.filter(function (o) { return o[0] !== "anglais"; });
+    $("sujet_application-label").textContent = bac3 ? "Votre sujet optionnel (CRPE Bac + 3)" : "Votre épreuve écrite d'application (CRPE Bac + 5)";
+    $("sujet_application-aide").textContent = bac3 ? "En plus du français et des mathématiques, choisissez le sujet que vous voulez travailler : ce sera votre sujet 3."
+      : "Au CRPE Bac + 5, l'épreuve écrite d'application porte sur l'une de ces quatre disciplines. Choisissez la vôtre : ce sera votre sujet 3, le seul affiché en plus du français et des mathématiques.";
+    el.innerHTML = '<option value="" disabled>' + (bac3 ? "Choisissez votre sujet" : "Choisissez votre épreuve d'application") + "</option>" +
+      liste.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + "</option>"; }).join("");
+    el.value = liste.some(function (o) { return o[0] === avant; }) ? avant : "";
   }
   $("pform").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var manquants = this.dataset.manquants.split(","), corps = {}, premier = null;
     $("pmsg").textContent = "";
     manquants.forEach(function (k) {
+      if ($("f-" + k).hidden) return;
       var el = $(k);
       if (!el.value) { $(k + "-err").textContent = "Choisissez une option."; el.setAttribute("aria-invalid", "true"); premier = premier || el; }
       else corps[k] = el.value;
@@ -496,8 +525,8 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       .catch(function (e) { $("pmsg").textContent = e.message; })
       .finally(function () { b.disabled = false; b.textContent = "Accéder à mon tableau de bord"; });
   });
-  ["concours", "academie", "annee_examen", "tentatives_crpe"].forEach(function (k) {
-    $(k).addEventListener("change", function () { $(k + "-err").textContent = ""; this.removeAttribute("aria-invalid"); });
+  ["concours", "academie", "annee_examen", "tentatives_crpe", "sujet_application"].forEach(function (k) {
+    $(k).addEventListener("change", function () { $(k + "-err").textContent = ""; this.removeAttribute("aria-invalid"); if (k === "concours") applicationSelonConcours(); });
   });
 
   function dateCourte(iso) {
@@ -534,7 +563,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     // Sans sujet optionnel : seulement Mathématiques et Français
     $("sujets-titre").textContent = d.sujets.length === 3 ? "Vos 3 sujets blancs" : d.sujets.length === 2 ? "Vos 2 sujets blancs : mathématiques et français" : "Vos sujets blancs";
     $("sujets").innerHTML = d.sujets.map(function (s, i) {
-      var titre = s.titre + (s.application ? " · épreuve d'application" : "");
+      var titre = s.application ? s.titre.replace(" (optionnel)", "") + " · épreuve écrite d'application" : s.titre;
       return '<li class="sj niv"><span class="num" aria-hidden="true">' + (i + 1) + '</span><span class="t"><b>' + esc(titre) + "</b>" +
         (avant ? '<span class="etat">En attente · prêt le 10 décembre</span>' : "") + "</span>" + blocNiveaux(s.niveaux, !avant) +
         (s.ancien ? '<div class="ancien">Votre copie déjà commencée sur le sujet n° 1 du challenge' + (s.soumis_at ? " (soumise le " + esc(dateCourte(s.soumis_at)) + ")" : "") +
