@@ -172,6 +172,20 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .confirm .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .confirm .btn { margin: 0; font-size: .95rem; padding: 10px 18px; }
 .soumis { margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, var(--paper)); color: var(--ok); font-weight: 600; font-size: .92rem; }
+.analyse { margin: 18px 0 0; padding: 18px 18px 8px; border: 2px solid var(--blue); border-radius: 14px; background: color-mix(in srgb, var(--blue) 5%, var(--paper)); }
+.analyse .entete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
+.analyse .entete b { font-family: var(--font-display); font-size: 1.1rem; }
+.analyse .onglets { display: flex; flex-wrap: wrap; gap: 6px; }
+.analyse .onglets button { font: inherit; font-size: .8rem; font-weight: 700; padding: 4px 10px; border-radius: 99px; border: 1.5px solid var(--line-strong); background: var(--paper); color: var(--ink); cursor: pointer; }
+.analyse .onglets button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+.analyse .date { margin: 0 0 8px; font-size: .8rem; color: var(--muted); }
+.analyse h3 { font-family: var(--font-display); font-size: 1rem; margin: 16px 0 6px; }
+.analyse h3:first-child { margin-top: 4px; }
+.analyse p { margin: 0 0 10px; line-height: 1.55; }
+.analyse ul { margin: 0 0 10px; padding-left: 20px; }
+.analyse li { margin: 0 0 6px; line-height: 1.55; }
+.analyse.chargement { border-style: dashed; color: var(--muted); padding-bottom: 18px; }
+.restant { font-size: .85rem; font-weight: 600; color: var(--muted); }
 .bientot { margin: 18px 0 0; padding: 16px; border: 2px dashed var(--line-strong); border-radius: 12px; color: var(--muted); }
 @media (max-width: 560px) { .sj { flex-wrap: wrap; } .sj .btn { width: 100%; } }
 footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 16px 24px; }
@@ -346,15 +360,17 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         <span class="sub" style="margin:0">Lisez le sujet en PDF, puis rédigez vos réponses ci-dessous.</span>
         <button type="button" class="btn" id="sujet-pdf">Télécharger le sujet (PDF)</button>
       </div>
-      <p class="bonus-info" id="sujet-bonus-info" hidden>🎁 <b>Exercices bonus</b>, facultatifs. Rédigez vos réponses sous chaque énoncé : elles sont enregistrées automatiquement. La soumission de vos exercices sera disponible le 11 décembre à 8 h.</p>
+      <p class="bonus-info" id="sujet-bonus-info" hidden>🎁 <b>Exercices bonus</b>, facultatifs. Rédigez vos réponses sous chaque énoncé : elles sont enregistrées automatiquement. La soumission à l'IA sera disponible le 11 décembre à 8 h.</p>
       <div class="soumis" id="sujet-soumis" hidden></div>
+      <section class="analyse" id="analyse" hidden aria-live="polite" tabindex="-1"></section>
       <div class="bientot" id="sujet-bientot" hidden>La saisie des réponses de ce sujet arrive très bientôt sur la plateforme. En attendant, téléchargez le sujet et commencez à le travailler.</div>
       <form id="rform" novalidate hidden>
         <div id="questions"></div>
         <div class="actions">
           <span class="statut" id="rstatut" aria-live="polite"></span>
+          <span class="restant" id="rrestant"></span>
           <button type="button" class="btn btn-ghost" id="rsave">Enregistrer le brouillon</button>
-          <button type="submit" class="btn" id="rsubmit">Soumettre mes réponses</button>
+          <button type="submit" class="btn" id="rsubmit">Soumettre ma copie à l'IA</button>
         </div>
         <div class="confirm" id="rconfirm" hidden>
           <p id="rconfirm-txt"></p>
@@ -513,7 +529,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   });
 
   function ouvrirSujet(id, r) {
-    courant = { id: id, questions: r.questions, ouvert: r.ouvert, bonus: !!r.bonus };
+    courant = { id: id, questions: r.questions, ouvert: r.ouvert, bonus: !!r.bonus, analyses: r.analyses || [], max: r.max_analyses || 4 };
     $("sujet-pdf").hidden = r.pdf === false;
     $("sujet-bonus-info").hidden = !r.bonus;
     document.querySelector(".barre-sujet .sub").textContent = r.bonus ? "Lisez chaque énoncé, puis rédigez votre réponse juste en dessous." : "Lisez le sujet en PDF, puis rédigez vos réponses ci-dessous.";
@@ -536,15 +552,52 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     $("questions").innerHTML = html;
     $("rsave").hidden = $("rsubmit").hidden = !r.ouvert;
     afficherSoumission(r.soumis_at, r.nb_soumissions);
+    afficherAnalyses(courant.analyses.length - 1);
     $("rstatut").textContent = !r.ouvert ? "Les réponses étaient à rendre avant le 21 décembre à 23 h 59."
       : r.enregistre_at ? "Dernier enregistrement : " + dateCourte(r.enregistre_at) : "Vos réponses sont enregistrées automatiquement pendant que vous écrivez.";
     voir("sujet");
   }
-  function afficherSoumission(soumis, nb) {
+  function afficherSoumission(soumis) {
     $("sujet-soumis").hidden = !soumis;
-    if (soumis) $("sujet-soumis").textContent = "✓ Réponses soumises le " + dateCourte(soumis) + (nb > 1 ? " (" + nb + "e soumission)" : "") +
-      ". Vous pouvez encore les modifier et les soumettre de nouveau jusqu'au 21 décembre.";
+    if (soumis) $("sujet-soumis").textContent = "✓ Copie complète soumise le " + dateCourte(soumis) +
+      ". Vous pouvez encore l'améliorer et la soumettre de nouveau jusqu'au 21 décembre.";
   }
+
+  /* ── Analyses de l'IA : 4 soumissions par sujet ── */
+  // Mise en forme limitée (### titre, - puce, **gras**) ; le texte est échappé avant
+  function mdAnalyse(t) {
+    var html = "", liste = false;
+    String(t || "").split("\n").forEach(function (l) {
+      l = l.trim();
+      var li = /^[-*•] +/.test(l), titre = /^#{1,4} +/.test(l);
+      if (liste && !li) { html += "</ul>"; liste = false; }
+      if (!l) return;
+      var c = esc(l.replace(/^#{1,4} +|^[-*•] +/, "")).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+      if (titre) html += "<h3>" + c + "</h3>";
+      else if (li) { if (!liste) { html += "<ul>"; liste = true; } html += "<li>" + c + "</li>"; }
+      else html += "<p>" + c + "</p>";
+    });
+    return html + (liste ? "</ul>" : "");
+  }
+  function restant() { return Math.max(0, courant.max - courant.analyses.length); }
+  function afficherAnalyses(i) {
+    var A = courant.analyses, box = $("analyse");
+    box.classList.remove("chargement");
+    var n = restant();
+    $("rrestant").textContent = n ? n + " soumission" + (n > 1 ? "s" : "") + " restante" + (n > 1 ? "s" : "") + " sur " + courant.max : "Plus de soumission disponible";
+    $("rsubmit").disabled = !n;
+    $("rsubmit").textContent = A.length ? "Soumettre ma nouvelle version à l'IA" : "Soumettre ma copie à l'IA";
+    if (!A.length) { box.hidden = true; box.innerHTML = ""; return; }
+    var a = A[i];
+    var onglets = A.length > 1 ? '<div class="onglets" role="group" aria-label="Analyses précédentes">' + A.map(function (_, k) {
+      return '<button type="button" data-analyse="' + k + '" aria-pressed="' + (k === i) + '">Soumission ' + (k + 1) + "</button>"; }).join("") + "</div>" : "";
+    box.innerHTML = '<div class="entete"><b>Analyse de votre copie · soumission ' + (i + 1) + " / " + courant.max + "</b>" + onglets + "</div>" +
+      '<p class="date">Le ' + dateCourte(a.at) + (a.nb_questions ? " · " + a.nb_repondues + " / " + a.nb_questions + " questions rédigées" : "") + "</p>" + mdAnalyse(a.texte);
+    box.hidden = false;
+  }
+  $("analyse").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-analyse]"); if (b) afficherAnalyses(+b.dataset.analyse);
+  });
   function lireReponses() {
     var o = {};
     courant.questions.forEach(function (x) { o[x.id] = $("q-" + x.id).value; });
@@ -558,10 +611,10 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     return api(q("/api/challenge/reponses/" + encodeURIComponent(courant.id)), { method: "PUT", body: JSON.stringify({ reponses: envoyees, soumettre: !!soumettre }) })
       .then(function (r) {
         $("rstatut").textContent = "Enregistré à " + new Date(r.enregistre_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-        afficherSoumission(r.soumis_at, r.nb_soumissions);
+        afficherSoumission(r.soumis_at);
         return r;
       })
-      .catch(function (e) { modifie = true; $("rstatut").textContent = "Non enregistré"; $("rmsg").textContent = e.message; throw e; });
+      .catch(function (e) { modifie = soumettre ? modifie : true; $("rstatut").textContent = soumettre ? "" : "Non enregistré"; $("rmsg").textContent = e.message; throw e; });
   }
   $("questions").addEventListener("input", function (ev) {
     var t = ev.target.closest("textarea"); if (!t) return;
@@ -575,26 +628,30 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   $("rform").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var r = lireReponses(), vides = courant.questions.filter(function (x) { return !r[x.id].trim(); });
-    courant.questions.forEach(function (x) { $("q-" + x.id).toggleAttribute("aria-invalid", vides.indexOf(x) >= 0); });
-    if (vides.length) {
-      $("rmsg").textContent = "Répondez à toutes les questions avant de soumettre : " + vides.length + " réponse" + (vides.length > 1 ? "s manquent" : " manque") + " (" + vides.map(function (x) { return x.partie.split(" ·")[0] + " " + x.titre.split(" (")[0]; }).join(", ") + ").";
-      $("q-" + vides[0].id).focus(); return;
-    }
+    if (!restant()) { $("rmsg").textContent = "Vous avez utilisé vos " + courant.max + " soumissions pour ce sujet."; return; }
+    if (vides.length === courant.questions.length) { $("rmsg").textContent = "Rédigez au moins une réponse avant de soumettre votre copie."; $("q-" + vides[0].id).focus(); return; }
     if (courant.bonus && Date.now() < new Date("2026-12-11T08:00:00+01:00").getTime()) {
-      $("rmsg").textContent = "La soumission de vos exercices sera disponible le 11 décembre à 8 h. Vos réponses sont enregistrées en brouillon d'ici là.";
+      $("rmsg").textContent = "La soumission à l'IA sera disponible le 11 décembre à 8 h. Vos réponses sont enregistrées en brouillon d'ici là.";
       enregistrer(false).catch(function () {}); return;
     }
-    $("rconfirm-txt").textContent = "Vous avez répondu aux " + courant.questions.length + " questions. Soumettre vos réponses maintenant ?";
+    var n = restant();
+    $("rconfirm-txt").textContent = (vides.length ? "Vous avez rédigé " + (courant.questions.length - vides.length) + " réponse" + (courant.questions.length - vides.length > 1 ? "s" : "") + " sur " + courant.questions.length + ". "
+      : "Vous avez répondu aux " + courant.questions.length + " questions. ") +
+      "L'IA va analyser votre copie et vous donner des conseils pour la rendre parfaite. Il vous reste " + n + " soumission" + (n > 1 ? "s" : "") + " pour ce sujet" + (n === 1 ? " : c'est la dernière" : "") + ". Soumettre maintenant ?";
     $("rconfirm").hidden = false; $("rconfirm-ok").focus();
   });
   $("rconfirm-non").addEventListener("click", function () { $("rconfirm").hidden = true; });
   $("rconfirm-ok").addEventListener("click", function () {
-    var b = this; b.disabled = true;
-    enregistrer(true).then(function () {
-      $("rconfirm").hidden = true;
-      window.dataLayer && dataLayer.push({ event: "challenge_reponses_soumises", sujet: courant.id });
-      $("sujet-soumis").focus && $("sujet-soumis").scrollIntoView({ behavior: "smooth", block: "center" });
-    }).catch(function () {}).finally(function () { b.disabled = false; });
+    var b = this, box = $("analyse"); b.disabled = true; $("rsubmit").disabled = true; $("rconfirm").hidden = true;
+    box.className = "analyse chargement"; box.hidden = false;
+    box.innerHTML = "<p><b>Analyse de votre copie en cours…</b></p><p>L'IA relit chacune de vos réponses : cela prend en général moins d'une minute. Restez sur cette page.</p>";
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
+    enregistrer(true).then(function (r) {
+      if (r.analyses) courant.analyses = r.analyses;
+      window.dataLayer && dataLayer.push({ event: "challenge_reponses_soumises", sujet: courant.id, soumission: courant.analyses.length });
+      afficherAnalyses(courant.analyses.length - 1);
+      box.focus({ preventScroll: true }); box.scrollIntoView({ behavior: "smooth", block: "start" });
+    }).catch(function () { afficherAnalyses(courant.analyses.length - 1); }).finally(function () { b.disabled = false; });
   });
   function revenirAuxSujets() {
     var suite = modifie ? enregistrer(false).catch(function () {}) : Promise.resolve();

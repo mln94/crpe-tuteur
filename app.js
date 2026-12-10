@@ -650,7 +650,7 @@ const CHALLENGE_QUESTIONS = {
     { id: 'a1-1', partie: 'A.1 · Étude de la langue', titre: 'Question 1 (1,5 point)', consigne: "Récrire le passage des lignes 18 à 21 en remplaçant « vous » par « tu » (« vous » désigne un seul instituteur).", max: 3000 },
     { id: 'a1-2', partie: 'A.1 · Étude de la langue', titre: 'Question 2 (1,5 point)', consigne: 'Donner la nature des six mots soulignés (a à f) et justifier les réponses.', max: 4000 },
     { id: 'a1-3', partie: 'A.1 · Étude de la langue', titre: 'Question 3 (1,5 point)', consigne: "Formes verbales « voyiez » (l. 6) et « parlât » (l. 15) : a) mode et temps ; b) ce qui justifie ce mode ; c) emploi du temps de « parlât » et forme du français courant d'aujourd'hui.", max: 4000 },
-    { id: 'a1-4', partie: 'A.1 · Étude de la langue', titre: 'Question 4 (1,5 point)', consigne: 'Donner la nature et la fonction des deux propositions soulignées (a et b).', max: 4000 },
+    { id: 'a1-4', partie: 'A.1 · Étude de la langue', titre: 'Question 4 (1,5 point)', consigne: "Donner la nature et la fonction des deux propositions subordonnées soulignées : a) « à laquelle vous pourrez vous tenir » (l. 19) ; b) la subordonnée introduite par « si » (l. 22 à 23).", max: 4000 },
     { id: 'a2-1a', partie: 'A.2 · Lexique', titre: 'Question 1a (1 point)', consigne: "Analyser la formation du mot « incontestée » (l. 15) et préciser le sens de son préfixe.", max: 3000 },
     { id: 'a2-1b', partie: 'A.2 · Lexique', titre: 'Question 1b (1 point)', consigne: "Relever dans le texte un autre mot construit avec le même préfixe sous une autre forme, puis citer d'autres mots présentant des orthographes différentes pour ce préfixe.", max: 3000 },
     { id: 'a2-2', partie: 'A.2 · Lexique', titre: 'Question 2 (1 point)', consigne: "Expliquer le sens des mots « auxiliaire » et « suppléant » (l. 13), puis la nuance apportée par « à certains égards ».", max: 3000 },
@@ -834,16 +834,100 @@ app.post('/api/challenge/document/:id', async (req, res) => {
   }
 });
 
+/* ── Analyse IA des copies du challenge ──
+   Claude Opus 5.5 relit la copie (avec le PDF du sujet pour les sujets blancs, l'énoncé complet pour les bonus) et renvoie
+   des conseils courts et précis pour viser la copie parfaite. 4 soumissions par sujet (CHALLENGE_MAX_ANALYSES). */
+const CHALLENGE_MAX_ANALYSES = 4;
+const CHALLENGE_MODELE_ANALYSE = 'claude-opus-5-5';
+const CHALLENGE_SYSTEME_ANALYSE = `Tu es correcteur expert du CRPE (concours de recrutement de professeurs des écoles), membre de jury, rigoureux et bienveillant. Un candidat du challenge PassCRPE « La Copie Parfaite avant Noël » te soumet sa copie pour l'améliorer avant de la soumettre de nouveau.
+
+Ton but : lui dire précisément ce qui sépare sa copie d'une copie parfaite, et comment combler l'écart.
+
+Exigences absolues :
+- Exactitude totale. Vérifie chaque analyse grammaticale, chaque calcul, chaque définition avant de l'écrire. N'affirme rien dont tu n'es pas certain ; si une réponse est juste, ne lui invente pas de défaut.
+- Appuie-toi sur le sujet fourni (texte, numéros de lignes, barème) et sur les attendus du jury du CRPE (terminologie grammaticale officielle, justification systématique, rédaction soignée).
+- Ne rédige pas la réponse à la place du candidat : nomme l'erreur ou le manque, donne la règle, la notion ou l'élément attendu, et dis comment corriger. Pour une erreur factuelle simple (nature d'un mot, résultat d'un calcul), tu peux donner la bonne réponse avec sa justification.
+- Signale aussi les fautes d'orthographe, de syntaxe ou de ponctuation de la copie : le jury les sanctionne.
+- Une question sans réponse : rappelle seulement en une ligne ce qu'elle attend.
+
+Forme (impérative) :
+- Français impeccable, vouvoiement, ton direct et encourageant, sans formule creuse ni préambule.
+- Court : 300 mots au maximum, moins si la copie est bonne. Va droit au but : une ou deux phrases par point.
+- Utilise uniquement cette mise en forme : titres « ### », listes « - » sur un seul niveau (jamais de sous-liste), gras « **…** ». Pas de tableau, pas d'émoji.
+- Structure :
+### Bilan
+Deux phrases maximum : niveau global de la copie et principal levier de progrès.
+### À corriger
+Une puce par question qui perd des points, dans l'ordre du sujet, commençant par sa référence en gras (ex. **A.1 Q2**) : le problème précis, puis la correction ou la méthode attendue. Ne cite pas les questions déjà parfaites ici.
+### Déjà réussi
+Une seule ligne listant les questions parfaites (omets cette partie s'il n'y en a aucune).
+### Pour la prochaine soumission
+Deux ou trois actions prioritaires, concrètes.`;
+
+// PDF des sujets (base64), gardés en mémoire le temps de vie du serveur
+const challengePdfCache = new Map();
+async function challengeSujetPdf(cle) {
+  if (challengePdfCache.has(cle)) return challengePdfCache.get(cle);
+  const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).download(`sujets/${cle}.pdf`);
+  if (error || !data) return null;
+  const b64 = Buffer.from(await data.arrayBuffer()).toString('base64');
+  challengePdfCache.set(cle, b64);
+  return b64;
+}
+
+async function challengeAnalyser(user, sujet, questions, reponses, analysesAvant) {
+  const numero = analysesAvant.length + 1;
+  const copie = questions.map(q => `## ${q.partie} · ${q.titre}\nConsigne : ${q.consigne}\nRéponse du candidat :\n${reponses[q.id] ? reponses[q.id].trim() : '(pas de réponse)'}`).join('\n\n');
+  const precedente = analysesAvant.length ? analysesAvant[analysesAvant.length - 1].texte : null;
+  const consigne = `Sujet : ${challengeTitre(sujet)}. ${sujet.bonus ? "Exercices d'entraînement : l'énoncé complet de chaque exercice figure dans sa consigne." : 'Le sujet complet (texte et questions) est dans le PDF joint ; les consignes ci-dessous en sont un résumé.'}
+Soumission n° ${numero} sur ${CHALLENGE_MAX_ANALYSES}.${precedente ? `\n\nTon analyse de la soumission précédente, pour mesurer les progrès (commence le bilan par une demi-phrase sur ce qui a progressé ou non) :\n<analyse_precedente>\n${precedente}\n</analyse_precedente>` : ''}
+
+<copie>
+${copie}
+</copie>
+
+Analyse cette copie en respectant strictement la structure et la longueur demandées.`;
+  const contenu = [];
+  if (!sujet.bonus) {
+    const pdf = await challengeSujetPdf(sujet.cle);
+    if (pdf) contenu.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf }, title: challengeTitre(sujet), cache_control: { type: 'ephemeral' } });
+  }
+  contenu.push({ type: 'text', text: consigne });
+  const debut = Date.now();
+  const meta = { user_id: user.id, type_evenement: 'challenge_analyse', matiere: sujet.cle };
+  let msg;
+  try {
+    msg = await client.beta.messages.create({
+      model: CHALLENGE_MODELE_ANALYSE,
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default', // en cas de refus du modèle, l'API relance la même demande sur un modèle de repli
+      output_config: { effort: 'high' },
+      system: [{ type: 'text', text: CHALLENGE_SYSTEME_ANALYSE, cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content: contenu }],
+    }, { timeout: 240_000, maxRetries: 1 });
+  } catch (e) {
+    logConsommation({ meta, model: CHALLENGE_MODELE_ANALYSE, usage: null, dureeMs: Date.now() - debut, success: false, erreur: `${e.status || ''} ${e.message}`.trim() });
+    throw e;
+  }
+  const texte = (msg.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+  const valide = msg.stop_reason !== 'refusal' && texte;
+  logConsommation({ meta, model: msg.model, usage: msg.usage, dureeMs: Date.now() - debut, success: !!valide, erreur: valide ? null : `stop_reason ${msg.stop_reason}` });
+  if (!valide) throw new Error(`Analyse vide (stop_reason : ${msg.stop_reason})`);
+  return texte;
+}
+
 // Questions du sujet et réponses déjà enregistrées
 app.get('/api/challenge/reponses/:id', async (req, res) => {
   try {
     const ok = await challengeSujetAutorise(req, res); if (!ok) return;
-    const { data, error } = await supabaseAdmin.from('challenge_reponses').select('reponses, soumis_at, nb_soumissions, updated_at')
+    const { data, error } = await supabaseAdmin.from('challenge_reponses').select('reponses, soumis_at, nb_soumissions, updated_at, analyses')
       .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
     if (error) throw new Error(error.message);
     res.set('Cache-Control', 'no-store');
     res.json({ titre: challengeTitre(ok.sujet), questions: CHALLENGE_QUESTIONS[ok.sujet.cle] || [], reponses: data?.reponses || {},
       soumis_at: data?.soumis_at || null, nb_soumissions: data?.nb_soumissions || 0, enregistre_at: data?.updated_at || null,
+      analyses: Array.isArray(data?.analyses) ? data.analyses : [], max_analyses: CHALLENGE_MAX_ANALYSES,
       ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime(), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,
       soumission_debut: ok.sujet.bonus ? CHALLENGE_BONUS_SOUMISSION.toISOString() : null });
   } catch (err) {
@@ -853,7 +937,9 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
 });
 
 // Enregistrement (brouillon) ou soumission des réponses : { reponses: { <id>: texte }, soumettre: bool }.
-// Soumettre exige une réponse à chaque question ; on peut ensuite modifier et soumettre de nouveau jusqu'au 21 décembre.
+// Soumettre envoie la copie à l'IA, qui renvoie une analyse courte (conseils pour une copie parfaite) : possible à tout moment,
+// même avec des réponses manquantes, CHALLENGE_MAX_ANALYSES fois par sujet, jusqu'au 21 décembre. Les analyses sont gardées
+// dans challenge_reponses.analyses. soumis_at n'est posé que pour une copie complète (déblocage des bonus, Klaviyo).
 app.put('/api/challenge/reponses/:id', async (req, res) => {
   try {
     const ok = await challengeSujetAutorise(req, res); if (!ok) return;
@@ -870,23 +956,40 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
     const soumettre = b.soumettre === true;
     if (soumettre && ok.sujet.bonus && Date.now() < CHALLENGE_BONUS_SOUMISSION.getTime())
       return res.status(403).json({ error: "La soumission des exercices bonus sera disponible le 11 décembre à 8 h. D'ici là, vos réponses s'enregistrent en brouillon." });
-    if (soumettre) {
-      const vides = questions.filter(q => !reponses[q.id]);
-      if (vides.length) return res.status(400).json({ error: 'Répondez à toutes les questions avant de soumettre.', vides: vides.map(q => q.id) });
-    }
-    const { data: avant } = await supabaseAdmin.from('challenge_reponses').select('nb_soumissions, soumis_at')
+    if (soumettre && !Object.keys(reponses).length) return res.status(400).json({ error: 'Rédigez au moins une réponse avant de soumettre votre copie.' });
+    const { data: avant } = await supabaseAdmin.from('challenge_reponses').select('nb_soumissions, soumis_at, analyses')
       .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
-    const maintenant = new Date().toISOString();
-    const ligne = { challenge: 'copie-parfaite-noel-2026', user_id: ok.user.id, email: String(ok.user.email || '').toLowerCase(), sujet: ok.sujet.cle,
-      reponses, updated_at: maintenant, ...(soumettre ? { soumis_at: maintenant, nb_soumissions: (avant?.nb_soumissions || 0) + 1 } : {}) };
+    const analysesAvant = Array.isArray(avant?.analyses) ? avant.analyses : [];
+    const base = { challenge: 'copie-parfaite-noel-2026', user_id: ok.user.id, email: String(ok.user.email || '').toLowerCase(), sujet: ok.sujet.cle };
+    let maintenant = new Date().toISOString();
+    if (!soumettre) {
+      const { error } = await supabaseAdmin.from('challenge_reponses').upsert({ ...base, reponses, updated_at: maintenant }, { onConflict: 'challenge,user_id,sujet' });
+      if (error) throw new Error(error.message);
+      return res.json({ ok: true, enregistre_at: maintenant, soumis_at: avant?.soumis_at || null, nb_soumissions: avant?.nb_soumissions || 0 });
+    }
+    if (analysesAvant.length >= CHALLENGE_MAX_ANALYSES)
+      return res.status(429).json({ error: `Vous avez utilisé vos ${CHALLENGE_MAX_ANALYSES} soumissions pour ce sujet.`, analyses: analysesAvant });
+    // Brouillon enregistré d'abord : si l'analyse échoue, rien n'est perdu et la soumission n'est pas décomptée
+    { const { error } = await supabaseAdmin.from('challenge_reponses').upsert({ ...base, reponses, updated_at: maintenant }, { onConflict: 'challenge,user_id,sujet' });
+      if (error) throw new Error(error.message); }
+    let texte;
+    try { texte = await challengeAnalyser(ok.user, ok.sujet, questions, reponses, analysesAvant); }
+    catch (e) {
+      console.error('[challenge analyse IA]', e.status || '', e.message);
+      return res.status(502).json({ error: "L'analyse de votre copie n'a pas pu aboutir. Vos réponses sont bien enregistrées et cette soumission n'est pas décomptée : réessayez dans quelques instants.", enregistre_at: maintenant });
+    }
+    maintenant = new Date().toISOString();
+    const complete = questions.every(q => reponses[q.id]);
+    const analyses = [...analysesAvant, { at: maintenant, texte, nb_repondues: Object.keys(reponses).length, nb_questions: questions.length }];
+    const ligne = { ...base, reponses, updated_at: maintenant, analyses, nb_soumissions: (avant?.nb_soumissions || 0) + 1, ...(complete ? { soumis_at: maintenant } : {}) };
     const { error } = await supabaseAdmin.from('challenge_reponses').upsert(ligne, { onConflict: 'challenge,user_id,sujet' });
     if (error) throw new Error(error.message);
-    if (soumettre && process.env.KLAVIYO_PRIVATE_API_KEY) {
+    if (complete && process.env.KLAVIYO_PRIVATE_API_KEY) {
       try { await klaviyoSetProperties(ok.user.email, { [`challenge_${ok.sujet.id}_soumis`]: true, [`challenge_${ok.sujet.id}_soumis_at`]: maintenant }); }
       catch (e) { console.error('[challenge réponses Klaviyo]', e.message); }
     }
-    res.json({ ok: true, enregistre_at: maintenant, soumis_at: soumettre ? maintenant : avant?.soumis_at || null,
-      nb_soumissions: soumettre ? ligne.nb_soumissions : avant?.nb_soumissions || 0 });
+    res.json({ ok: true, enregistre_at: maintenant, soumis_at: complete ? maintenant : avant?.soumis_at || null,
+      nb_soumissions: ligne.nb_soumissions, analyses, max_analyses: CHALLENGE_MAX_ANALYSES });
   } catch (err) {
     console.error('[challenge réponses enregistrement]', err.message);
     res.status(500).json({ error: "Vos réponses n'ont pas pu être enregistrées. Réessayez." });
