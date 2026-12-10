@@ -189,6 +189,19 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .q-ia .corps li, .q-ia .corps p { margin: 0 0 6px; line-height: 1.55; }
 .q-ia.ancienne { border-color: var(--line-strong); }
 .q-ia + .q-ia { margin-top: 8px; }
+/* Fenêtre « réponses manquantes » */
+.pop-manque { border: 1px solid var(--line-strong); border-radius: 14px; padding: 22px 24px 20px; max-width: 460px; width: calc(100% - 32px);
+  background: var(--paper); color: var(--ink); box-shadow: 0 18px 50px rgba(15, 25, 60, .28); }
+.pop-manque::backdrop { background: rgba(14, 19, 40, .55); }
+.pop-manque h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: 1.2rem; }
+.pop-manque p { margin: 0 0 10px; color: var(--muted); }
+.pop-manque h3 { margin: 14px 0 6px; font-size: .9rem; }
+.pop-manque ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.pop-manque li button { width: 100%; text-align: left; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  color: var(--ink); font: inherit; cursor: pointer; }
+.pop-manque li button:hover, .pop-manque li button:focus-visible { border-color: var(--blue); }
+.pop-manque li small { display: block; color: var(--muted); }
+.pop-manque .actions { display: flex; justify-content: flex-end; margin-top: 18px; }
 .q-ia:not([open]) { border-color: var(--line-strong); background: var(--paper); }
 .q-ia .note { flex: none; padding: 2px 10px; border-radius: 99px; background: var(--blue); color: #fff; font-size: .82rem; }
 .q-ia .reprise { font-weight: 600; font-size: .78rem; color: var(--muted); }
@@ -450,6 +463,12 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         </div>
         <div class="msg" id="rmsg" role="alert" style="margin-top:12px"></div>
       </form>
+      <dialog class="pop-manque" id="pop-manque" aria-labelledby="pop-manque-titre">
+        <h2 id="pop-manque-titre"></h2>
+        <p>Pour lancer la correction de l'IA, chaque question doit avoir une réponse rédigée et enregistrée.</p>
+        <div id="pop-manque-liste"></div>
+        <div class="actions"><button type="button" class="btn" id="pop-manque-ok">Compléter ma copie</button></div>
+      </dialog>
       <div class="ia-attente" id="ia-attente" hidden role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>
         <span><b>L'IA corrige votre copie…</b><span id="ia-attente-txt"></span></span></div>
       <p style="margin:22px 0 0"><button type="button" class="linkish" id="retour-bas">← Retour à mes sujets</button></p>
@@ -833,12 +852,14 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     courant.questions.forEach(function (x) { $("q-" + x.id).toggleAttribute("aria-invalid", manque.indexOf(x) >= 0); });
     if (manque.length) {
       var vides = manque.filter(function (x) { return !$("q-" + x.id).value.trim(); }), nonEnr = manque.filter(function (x) { return vides.indexOf(x) < 0; });
-      var nom = function (x) { return x.titre.split(" (")[0]; };
-      $("rmsg").textContent = "Il manque " + manque.length + " réponse" + (manque.length > 1 ? "s" : "") + " pour lancer la correction de l'IA. " +
-        (vides.length ? "À rédiger : " + vides.map(nom).join(", ") + ". " : "") +
-        (nonEnr.length ? "À enregistrer : " + nonEnr.map(nom).join(", ") + ". " : "") +
-        "Rédigez chaque réponse puis cliquez sur « Enregistrer cette réponse ».";
-      $("q-" + manque[0].id).focus(); return;
+      var liste = function (titre, qs, aide) { return qs.length ? "<h3>" + titre + "</h3><ul>" + qs.map(function (x) {
+        return '<li><button type="button" data-aller="' + esc(x.id) + '">' + esc(x.titre.split(" (")[0]) + "<small>" + aide + "</small></button></li>"; }).join("") + "</ul>" : ""; };
+      $("pop-manque-titre").textContent = "Il manque " + manque.length + " réponse" + (manque.length > 1 ? "s" : "");
+      $("pop-manque-liste").innerHTML = liste("À rédiger", vides, "Réponse vide") +
+        liste("À enregistrer", nonEnr, "Cliquez sur « Enregistrer cette réponse » sous le texte");
+      $("rmsg").textContent = "";
+      $("pop-manque").dataset.premiere = manque[0].id;
+      $("pop-manque").showModal(); return;
     }
     var envoi = aSoumettre();
     if (!envoi.length) { $("rmsg").textContent = "Aucune réponse modifiée depuis la dernière correction : modifiez au moins une réponse avant de lancer une nouvelle version."; return; }
@@ -853,6 +874,18 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       (garde ? ". Les " + garde + " exercice" + (garde > 1 ? "s" : "") + " non modifié" + (garde > 1 ? "s gardent leur" : " garde sa") + " note et " + (garde > 1 ? "leur" : "sa") + " correction" : "") + ". Lancer la correction ?";
     $("rconfirm").hidden = false; $("rconfirm-ok").focus();
   });
+  // Fenêtre des réponses manquantes : un clic sur une question y amène le curseur
+  function allerA(id) {
+    $("pop-manque").close();
+    var t = $("q-" + id); if (!t) return;
+    t.scrollIntoView({ behavior: "smooth", block: "center" }); t.focus({ preventScroll: true });
+  }
+  $("pop-manque").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-aller]");
+    if (b) return allerA(b.dataset.aller);
+    if (ev.target === this) this.close(); // clic sur le fond
+  });
+  $("pop-manque-ok").addEventListener("click", function () { allerA($("pop-manque").dataset.premiere); });
   $("rconfirm-non").addEventListener("click", function () { $("rconfirm").hidden = true; });
   $("rconfirm-ok").addEventListener("click", function () {
     var b = this, box = $("analyse"), envoi = aSoumettre(); b.disabled = true; $("rsubmit").disabled = true; $("rconfirm").hidden = true;
