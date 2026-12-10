@@ -151,7 +151,14 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .partie { font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; margin: 26px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
 .q { margin: 0 0 18px; }
 .q label { display: block; font-weight: 700; margin-bottom: 4px; }
-.q .consigne { margin: 0 0 8px; font-size: .9rem; color: var(--muted); }
+.q .consigne { margin: 0 0 8px; font-size: .9rem; color: var(--muted); white-space: pre-line; }
+.bonus-bloc { margin: 30px 0 0; padding: 20px 18px; border: 2px dashed #d4a017; border-radius: 14px; background: color-mix(in srgb, #f5c542 10%, var(--paper)); }
+.bonus-bloc h2 { margin-top: 0; }
+.bonus-tag { display: inline-block; margin-left: 6px; padding: 2px 10px; border-radius: 99px; background: #d4a017; color: #fff; font-family: var(--font-body, inherit); font-size: .75rem; font-weight: 800; letter-spacing: .04em; vertical-align: middle; }
+.bonus-bloc .verrou { margin: 0 0 12px; font-weight: 600; }
+.bonus-bloc .date-soumission { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--paper); font-weight: 600; font-size: .9rem; }
+.sj.bonus .num { background: color-mix(in srgb, #f5c542 30%, var(--paper)); color: #8a6500; }
+.bonus-info { margin: 10px 0 0; padding: 12px 14px; border-left: 4px solid #d4a017; background: color-mix(in srgb, #f5c542 10%, var(--paper)); border-radius: 0 10px 10px 0; font-size: .92rem; }
 .q textarea { width: 100%; min-height: 130px; resize: vertical; font: inherit; line-height: 1.55; color: var(--ink); background: var(--paper); border: 2px solid var(--line-strong); border-radius: 10px; padding: 12px 14px; }
 .q textarea.long { min-height: 380px; }
 .q textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
@@ -315,6 +322,13 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         <p class="attente" id="attente" hidden>⏳ Les sujets sont en attente : ils seront prêts le 10 décembre à minuit. Revenez à ce moment-là pour les télécharger et rédiger vos réponses.</p>
         <p class="sub" id="sujets-intro">Choisissez un sujet : téléchargez-le, puis rédigez et soumettez vos réponses ici, à votre rythme, jusqu'au 21 décembre à 23 h 59.</p>
         <ul class="sujets" id="sujets"></ul>
+        <section class="bonus-bloc" id="bonus" hidden>
+          <h2>🎁 Exercices bonus <span class="bonus-tag">BONUS</span></h2>
+          <p class="sub">Facultatifs : 6 exercices de français et 6 de mathématiques (2 faciles, 2 intermédiaires, 2 difficiles) pour aller plus loin.</p>
+          <p class="verrou" id="bonus-verrou"></p>
+          <ul class="sujets" id="bonus-sujets"></ul>
+          <p class="date-soumission">📅 La soumission de vos exercices sera disponible le 11 décembre à 8 h.</p>
+        </section>
       </div>
       <div class="msg" id="dmsg" role="alert" style="margin-top:16px"></div>
       <div class="done-foot">
@@ -332,6 +346,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         <span class="sub" style="margin:0">Lisez le sujet en PDF, puis rédigez vos réponses ci-dessous.</span>
         <button type="button" class="btn" id="sujet-pdf">Télécharger le sujet (PDF)</button>
       </div>
+      <p class="bonus-info" id="sujet-bonus-info" hidden>🎁 <b>Exercices bonus</b>, facultatifs. Rédigez vos réponses sous chaque énoncé : elles sont enregistrées automatiquement. La soumission de vos exercices sera disponible le 11 décembre à 8 h.</p>
       <div class="soumis" id="sujet-soumis" hidden></div>
       <div class="bientot" id="sujet-bientot" hidden>La saisie des réponses de ce sujet arrive très bientôt sur la plateforme. En attendant, téléchargez le sujet et commencez à le travailler.</div>
       <form id="rform" novalidate hidden>
@@ -461,6 +476,22 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         '</b><span class="etat ' + cls + '">' + esc(etat) + "</span></span>" +
         (s.disponible ? '<button type="button" class="btn" data-sujet="' + esc(s.id) + '">' + (s.nb_repondues || s.soumis_at ? "Continuer" : "Commencer") + "</button>" : "") + "</li>";
     }).join("");
+    var B = d.bonus;
+    $("bonus").hidden = !B;
+    if (B) {
+      $("bonus-verrou").textContent = B.debloque ? "🔓 Bravo, vous avez soumis vos sujets blancs : vos exercices bonus sont débloqués !"
+        : "🔒 Débloqués quand vous aurez soumis vos " + B.nb_sujets + " sujets blancs (" + B.nb_soumis + " / " + B.nb_sujets + " soumis pour l'instant).";
+      $("bonus-sujets").innerHTML = B.sujets.map(function (s) {
+        var etat = !s.disponible ? "🔒 Verrouillé"
+          : s.soumis_at ? "✓ Réponses soumises le " + dateCourte(s.soumis_at)
+          : s.nb_repondues ? s.nb_repondues + " / " + s.nb_questions + " exercices rédigés (brouillon)"
+          : s.nb_questions + " exercices";
+        var cls = s.soumis_at ? "ok" : s.nb_repondues ? "encours" : "";
+        return '<li class="sj bonus' + (s.disponible ? "" : " off") + '"><span class="num" aria-hidden="true">🎁</span><span class="t"><b>' + esc(s.titre) +
+          '</b><span class="etat ' + cls + '">' + esc(etat) + "</span></span>" +
+          (s.disponible ? '<button type="button" class="btn" data-sujet="' + esc(s.id) + '">' + (s.nb_repondues || s.soumis_at ? "Continuer" : "Commencer") + "</button>" : "") + "</li>";
+      }).join("");
+    }
     voir("done");
   }
   $("apercu-option").addEventListener("change", function () {
@@ -480,7 +511,11 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   });
 
   function ouvrirSujet(id, r) {
-    courant = { id: id, questions: r.questions, ouvert: r.ouvert };
+    courant = { id: id, questions: r.questions, ouvert: r.ouvert, bonus: !!r.bonus };
+    $("sujet-pdf").hidden = r.pdf === false;
+    $("sujet-bonus-info").hidden = !r.bonus;
+    document.querySelector(".barre-sujet .sub").textContent = r.bonus ? "Lisez chaque énoncé, puis rédigez votre réponse juste en dessous." : "Lisez le sujet en PDF, puis rédigez vos réponses ci-dessous.";
+    $("retour").textContent = $("retour-bas").textContent = "← Retour au tableau de bord";
     // Une entrée d'historique par sujet ouvert : le bouton retour du navigateur ramène à la liste des sujets
     if (!history.state || history.state.sujet !== id) history.pushState({ sujet: id }, "", "#" + id);
     modifie = false;
@@ -542,6 +577,10 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     if (vides.length) {
       $("rmsg").textContent = "Répondez à toutes les questions avant de soumettre : " + vides.length + " réponse" + (vides.length > 1 ? "s manquent" : " manque") + " (" + vides.map(function (x) { return x.partie.split(" ·")[0] + " " + x.titre.split(" (")[0]; }).join(", ") + ").";
       $("q-" + vides[0].id).focus(); return;
+    }
+    if (courant.bonus && Date.now() < new Date("2026-12-11T08:00:00+01:00").getTime()) {
+      $("rmsg").textContent = "La soumission de vos exercices sera disponible le 11 décembre à 8 h. Vos réponses sont enregistrées en brouillon d'ici là.";
+      enregistrer(false).catch(function () {}); return;
     }
     $("rconfirm-txt").textContent = "Vous avez répondu aux " + courant.questions.length + " questions. Soumettre vos réponses maintenant ?";
     $("rconfirm").hidden = false; $("rconfirm-ok").focus();

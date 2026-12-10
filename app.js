@@ -636,7 +636,10 @@ app.get('/api/challenge/mon-inscription', async (req, res) => {
 const CHALLENGE_BUCKET = 'challenge-noel-2026';
 const CHALLENGE_SUJETS_DEBUT = new Date('2026-12-10T00:00:00+01:00');
 const CHALLENGE_REPONSES_FIN = new Date('2026-12-21T23:59:59+01:00');
+const CHALLENGE_BONUS_SOUMISSION = new Date('2026-12-11T08:00:00+01:00');
+const CHALLENGE_BONUS = [{ id: 'bonus_francais', cle: 'bonus-francais', bonus: true }, { id: 'bonus_maths', cle: 'bonus-maths', bonus: true }];
 const CHALLENGE_LIBELLES = { maths: 'Mathématiques', francais: 'Français', 'histoire-geographie': 'Histoire-géographie',
+  'bonus-francais': 'Bonus · Français', 'bonus-maths': 'Bonus · Mathématiques',
   emc: 'Enseignement moral et civique', anglais: 'Anglais (langue vivante)', 'sciences-technologie': 'Sciences et technologie', arts: 'Arts' };
 const CHALLENGE_OPTIONS = ['histoire-geographie', 'emc', 'anglais', 'sciences-technologie', 'arts'];
 // Questions de chaque sujet, dans l'ordre du PDF (sujet blanc n° 1 Bac+3). max : nombre de caractères autorisés pour la réponse.
@@ -652,6 +655,36 @@ const CHALLENGE_QUESTIONS = {
     { id: 'a2-2', partie: 'A.2 · Lexique', titre: 'Question 2 (1 point)', consigne: "Expliquer le sens des mots « auxiliaire » et « suppléant » (l. 13), puis la nuance apportée par « à certains égards ».", max: 3000 },
     { id: 'a2-3', partie: 'A.2 · Lexique', titre: 'Question 3 (1 point)', consigne: "De « Si étroit que vous semble » (l. 27) à la fin : commenter le choix du vocabulaire qui caractérise les limites de l'action du maître et la conscience de l'enfant.", max: 4000 },
     { id: 'a3', partie: 'A.3 · Expression écrite', titre: 'Développement (10 points)', consigne: "En quoi la double exigence de Jules Ferry (parler « avec force et autorité » d'une vérité incontestée, « avec la plus grande réserve » dès qu'on risque de heurter la conscience de l'enfant) éclaire-t-elle encore aujourd'hui la posture du professeur des écoles ? Développement structuré et argumenté d'une trentaine de lignes.", max: 12000 },
+  ],
+  // Exercices bonus : débloqués quand la personne a soumis tous ses sujets blancs (2 ou 3). Énoncé complet dans la consigne
+  // (pas de PDF). Soumission possible à partir du 11 décembre à 8 h (CHALLENGE_BONUS_SOUMISSION).
+  'bonus-francais': [
+    { id: 'f1', partie: '🟢 Facile', titre: 'Exercice 1 · Accords du participe passé', max: 3000,
+      consigne: "Accordez les mots entre parenthèses et justifiez chaque accord :\n« Les élèves que j'ai (accompagner) au musée sont (revenir) (enchanté). Les peintures qu'ils ont (voir) les ont (émerveiller). »" },
+    { id: 'f2', partie: '🟢 Facile', titre: 'Exercice 2 · Nature et fonction', max: 3000,
+      consigne: "« Chaque matin, la maîtresse lit une histoire à ses élèves attentifs. »\nDonnez la nature et la fonction de : a) Chaque matin ; b) la maîtresse ; c) une histoire ; d) à ses élèves attentifs ; e) attentifs." },
+    { id: 'f3', partie: '🟠 Intermédiaire', titre: 'Exercice 3 · Conjugaison', max: 3000,
+      consigne: "Conjuguez au temps demandé, puis expliquez la difficulté de chaque forme :\na) Il faut que vous (croire) : subjonctif présent\nb) Nous (appeler) : futur simple\nc) Ils (acquérir) : passé simple\nd) Tu (résoudre) : présent de l'indicatif\ne) Bien qu'elle (finir) : subjonctif passé" },
+    { id: 'f4', partie: '🟠 Intermédiaire', titre: 'Exercice 4 · Lexique', max: 4000,
+      consigne: "a) Analysez la formation du mot « illisible » et précisez le sens du préfixe. Pourquoi ce préfixe prend-il ici la forme « il- » ?\nb) Donnez trois mots de la famille de « terre » et nommez le procédé de formation de chacun (préfixation, suffixation, dérivation parasynthétique, composition)." },
+    { id: 'f5', partie: '🔴 Difficile', titre: 'Exercice 5 · Analyse de la phrase complexe', max: 4000,
+      consigne: "« Le maître, qui avait remarqué que l'enfant ne comprenait pas, reprit l'explication dès que la classe fut silencieuse. »\nDélimitez les propositions, puis donnez la nature et la fonction de chaque proposition subordonnée." },
+    { id: 'f6', partie: '🔴 Difficile', titre: "Exercice 6 · Analyse d'une production d'élève", max: 5000,
+      consigne: "Un élève de CM1 a écrit : « Les enfant jouent dans la cour. Ils sont contant car le maître leurs a donné des bonbon. »\na) Relevez et classez les erreurs (orthographe grammaticale, orthographe lexicale, homophones).\nb) Formulez une hypothèse sur l'origine de chaque erreur.\nc) Proposez une activité de remédiation pour l'une d'elles." },
+  ],
+  'bonus-maths': [
+    { id: 'm1', partie: '🟢 Facile', titre: 'Exercice 1 · Calcul', max: 3000,
+      consigne: "Calculez sans calculatrice en détaillant les étapes :\na) 3/4 + 5/6 (résultat sous forme de fraction irréductible)\nb) 2,5 × 0,4\nc) 15 % de 240\nd) (−3) × 4 − 2 × (−5)" },
+    { id: 'm2', partie: '🟢 Facile', titre: 'Exercice 2 · Rectangle', max: 3000,
+      consigne: "Un rectangle mesure 12 cm sur 5 cm.\na) Calculez son périmètre et son aire.\nb) Calculez la longueur de sa diagonale.\nc) On double sa longueur et sa largeur : par combien sont multipliés le périmètre et l'aire ? Justifiez." },
+    { id: 'm3', partie: '🟠 Intermédiaire', titre: 'Exercice 3 · Pourcentages', max: 3000,
+      consigne: "Le prix d'un livre augmente de 20 %, puis baisse de 20 %.\na) Le prix final est-il égal au prix initial ? Justifiez.\nb) Le livre coûtait 25 € au départ : quel est son prix final ?\nc) Après la hausse de 20 %, quel pourcentage de baisse aurait-il fallu appliquer pour revenir exactement au prix initial ?" },
+    { id: 'm4', partie: '🟠 Intermédiaire', titre: 'Exercice 4 · Vitesses', max: 3000,
+      consigne: "Un cycliste parcourt 45 km en 1 h 30 min.\na) Calculez sa vitesse moyenne en km/h.\nb) À cette vitesse, combien de temps lui faut-il pour parcourir 72 km ? (en heures et minutes)\nc) Il fait l'aller de 45 km à 30 km/h et revient par le même trajet à 20 km/h. Calculez sa vitesse moyenne sur l'aller-retour. Pourquoi n'est-elle pas de 25 km/h ?" },
+    { id: 'm5', partie: '🔴 Difficile', titre: 'Exercice 5 · Arithmétique', max: 4000,
+      consigne: "a) Décomposez 756 et 1 008 en produits de facteurs premiers.\nb) Déduisez-en leur PGCD.\nc) Un fleuriste dispose de 756 roses et de 1 008 tulipes. Il veut composer le plus grand nombre possible de bouquets identiques en utilisant toutes ses fleurs. Combien de bouquets peut-il faire, et quelle est la composition de chacun ?" },
+    { id: 'm6', partie: '🔴 Difficile', titre: 'Exercice 6 · Programme de calcul', max: 4000,
+      consigne: "Programme : choisir un nombre ; lui ajouter 3 ; multiplier le résultat par le nombre de départ ; soustraire le carré du nombre de départ.\na) Testez le programme avec 4, puis avec −2.\nb) Quelle conjecture pouvez-vous faire ?\nc) Démontrez-la.\nd) Quel nombre faut-il choisir au départ pour obtenir 2 026 ? Donnez la valeur exacte." },
   ],
 };
 // Accès anticipé (app_metadata.challenge_acces_anticipe, posé côté serveur uniquement) : tableau de bord ouvert sans inscription
@@ -674,7 +707,15 @@ async function challengeParticipant(user, optionDemandee) {
 }
 // Sujets fermés pour tout le monde (accès anticipé compris) jusqu'au 10 décembre à minuit
 const challengeOuvert = () => Date.now() >= CHALLENGE_SUJETS_DEBUT.getTime();
-const challengeTitre = s => (s.id === 'maths' ? 'Sujet 1 · ' : s.id === 'francais' ? 'Sujet 2 · ' : 'Sujet 3 · ') + CHALLENGE_LIBELLES[s.cle] + (s.id === 'optionnel' ? ' (optionnel)' : '');
+const challengeTitre = s => s.bonus ? CHALLENGE_LIBELLES[s.cle] : (s.id === 'maths' ? 'Sujet 1 · ' : s.id === 'francais' ? 'Sujet 2 · ' : 'Sujet 3 · ') + CHALLENGE_LIBELLES[s.cle] + (s.id === 'optionnel' ? ' (optionnel)' : '');
+// Bonus débloqués quand tous les sujets blancs de la personne (2 ou 3) sont soumis
+async function challengeBonusDebloque(user, p) {
+  const { data, error } = await supabaseAdmin.from('challenge_reponses').select('sujet')
+    .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id).not('soumis_at', 'is', null);
+  if (error) throw new Error(error.message);
+  const soumis = new Set((data || []).map(r => r.sujet));
+  return { debloque: p.sujets.every(s => soumis.has(s.cle)), nb_soumis: p.sujets.filter(s => soumis.has(s.cle)).length, nb_sujets: p.sujets.length };
+}
 // Fichiers présents dans le bucket (mis en cache 60 s)
 let challengeFichiersCache = { at: 0, set: null };
 async function challengeFichiers() {
@@ -705,8 +746,19 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
           soumis_at: r?.soumis_at || null };
       });
     }
+    let bonus = null;
+    if (p) {
+      const etat = await challengeBonusDebloque(user, p);
+      const { data: repB } = await supabaseAdmin.from('challenge_reponses').select('sujet, reponses, soumis_at')
+        .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id).in('sujet', CHALLENGE_BONUS.map(b => b.cle));
+      bonus = { ...etat, soumission: CHALLENGE_BONUS_SOUMISSION.toISOString(), sujets: CHALLENGE_BONUS.map(b => {
+        const r = (repB || []).find(x => x.sujet === b.cle), questions = CHALLENGE_QUESTIONS[b.cle];
+        return { id: b.id, cle: b.cle, titre: challengeTitre(b), disponible: etat.debloque && challengeOuvert(), nb_questions: questions.length,
+          nb_repondues: r ? questions.filter(q => String(r.reponses?.[q.id] || '').trim()).length : 0, soumis_at: r?.soumis_at || null };
+      }) };
+    }
     res.set('Cache-Control', 'no-store');
-    res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets,
+    res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets, bonus,
       acces_anticipe: !!p?.anticipe, apercu: !!p?.apercu, option: p?.option || null, options: p?.apercu ? CHALLENGE_OPTIONS.map(o => ({ cle: o, libelle: CHALLENGE_LIBELLES[o] })) : undefined,
       ouverture: CHALLENGE_SUJETS_DEBUT.toISOString(), fin_reponses: CHALLENGE_REPONSES_FIN.toISOString(),
       inscriptions_ouvertes: Date.now() <= CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS.getTime() });
@@ -756,9 +808,12 @@ async function challengeSujetAutorise(req, res) {
   if (!user) { res.status(401).json({ error: 'Non connecté.' }); return null; }
   const p = await challengeParticipant(user, req.query.option);
   if (!p) { res.status(403).json({ error: "Vous n'êtes pas inscrit·e au challenge." }); return null; }
-  const sujet = p.sujets.find(s => s.id === req.params.id);
+  const sujet = p.sujets.find(s => s.id === req.params.id) || CHALLENGE_BONUS.find(s => s.id === req.params.id);
   if (!sujet) { res.status(404).json({ error: 'Sujet introuvable.' }); return null; }
   if (!challengeOuvert(user)) { res.status(403).json({ error: 'Les sujets seront disponibles le 10 décembre à minuit.' }); return null; }
+  if (sujet.bonus && !(await challengeBonusDebloque(user, p)).debloque) {
+    res.status(403).json({ error: 'Les exercices bonus se débloquent quand vous avez soumis tous vos sujets blancs.' }); return null;
+  }
   return { user, sujet };
 }
 
@@ -766,6 +821,7 @@ async function challengeSujetAutorise(req, res) {
 app.post('/api/challenge/document/:id', async (req, res) => {
   try {
     const ok = await challengeSujetAutorise(req, res); if (!ok) return;
+    if (ok.sujet.bonus) return res.status(404).json({ error: "Les exercices bonus n'ont pas de PDF : l'énoncé est sur la page." });
     // Nom du fichier téléchargé en ASCII (Supabase réencode les accents dans l'en-tête)
     const nom = `PassCRPE-Challenge-Copie-Parfaite-${ok.sujet.cle}.pdf`;
     const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrl(`sujets/${ok.sujet.cle}.pdf`, 120, { download: nom });
@@ -787,7 +843,8 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ titre: challengeTitre(ok.sujet), questions: CHALLENGE_QUESTIONS[ok.sujet.cle] || [], reponses: data?.reponses || {},
       soumis_at: data?.soumis_at || null, nb_soumissions: data?.nb_soumissions || 0, enregistre_at: data?.updated_at || null,
-      ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime() });
+      ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime(), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,
+      soumission_debut: ok.sujet.bonus ? CHALLENGE_BONUS_SOUMISSION.toISOString() : null });
   } catch (err) {
     console.error('[challenge réponses]', err.message);
     res.status(500).json({ error: 'Réponses indisponibles. Réessayez.' });
@@ -810,6 +867,8 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
       if (t.trim()) reponses[q.id] = t;
     }
     const soumettre = b.soumettre === true;
+    if (soumettre && ok.sujet.bonus && Date.now() < CHALLENGE_BONUS_SOUMISSION.getTime())
+      return res.status(403).json({ error: "La soumission des exercices bonus sera disponible le 11 décembre à 8 h. D'ici là, vos réponses s'enregistrent en brouillon." });
     if (soumettre) {
       const vides = questions.filter(q => !reponses[q.id]);
       if (vides.length) return res.status(400).json({ error: 'Répondez à toutes les questions avant de soumettre.', vides: vides.map(q => q.id) });
