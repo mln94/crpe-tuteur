@@ -659,6 +659,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
 
   function ouvrirSujet(id, r) {
     enregistres = {};
+    sauve = Object.assign({}, r.reponses || {}); // réponses telles qu'enregistrées sur le serveur
     courant = { id: id, questions: r.questions, ouvert: r.ouvert, bonus: !!r.bonus, analyses: r.analyses || [], max: r.max_analyses || 4 };
     $("sujet-pdf").hidden = r.pdf === false;
     $("sujet-bonus-info").hidden = !r.bonus;
@@ -754,7 +755,11 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       }).join("");
     });
   }
-  var enregistres = {};
+  var enregistres = {}, sauve = {};
+  // Questions sans réponse enregistrée : champ vide, ou texte pas encore enregistré
+  function manquantes() {
+    return courant.questions.filter(function (x) { var v = $("q-" + x.id).value.trim(); return !v || v !== String(sauve[x.id] || "").trim(); });
+  }
   $("questions").addEventListener("click", function (ev) {
     var b = ev.target.closest("[data-enregistrer]"); if (!b) return;
     var id = b.dataset.enregistrer; b.disabled = true;
@@ -804,6 +809,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     var envoyees = lireReponses(); modifie = false;
     return api(q("/api/challenge/reponses/" + encodeURIComponent(courant.id)), { method: "PUT", body: JSON.stringify({ reponses: envoyees, soumettre: !!soumettre }) })
       .then(function (r) {
+        courant.questions.forEach(function (x) { sauve[x.id] = envoyees[x.id]; });
         $("rstatut").textContent = "Enregistré à " + new Date(r.enregistre_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
         afficherSoumission(r.soumis_at);
         return r;
@@ -821,13 +827,18 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   });
   $("rform").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    var r = lireReponses(), vides = courant.questions.filter(function (x) { return !r[x.id].trim(); });
-    courant.questions.forEach(function (x) { $("q-" + x.id).toggleAttribute("aria-invalid", vides.indexOf(x) >= 0); });
     if (!restant()) { $("rmsg").textContent = "Vous avez utilisé vos " + courant.max + " versions pour ce sujet : votre note est définitive."; return; }
-    if (vides.length) {
-      $("rmsg").textContent = "Répondez à toutes les questions avant de lancer la correction : " + vides.length + " réponse" + (vides.length > 1 ? "s manquent" : " manque") + " (" +
-        vides.map(function (x) { return x.titre.split(" (")[0]; }).join(", ") + ").";
-      $("q-" + vides[0].id).focus(); return;
+    // Correction possible seulement quand toutes les réponses sont rédigées et enregistrées
+    var manque = manquantes();
+    courant.questions.forEach(function (x) { $("q-" + x.id).toggleAttribute("aria-invalid", manque.indexOf(x) >= 0); });
+    if (manque.length) {
+      var vides = manque.filter(function (x) { return !$("q-" + x.id).value.trim(); }), nonEnr = manque.filter(function (x) { return vides.indexOf(x) < 0; });
+      var nom = function (x) { return x.titre.split(" (")[0]; };
+      $("rmsg").textContent = "Il manque " + manque.length + " réponse" + (manque.length > 1 ? "s" : "") + " pour lancer la correction de l'IA. " +
+        (vides.length ? "À rédiger : " + vides.map(nom).join(", ") + ". " : "") +
+        (nonEnr.length ? "À enregistrer : " + nonEnr.map(nom).join(", ") + ". " : "") +
+        "Rédigez chaque réponse puis cliquez sur « Enregistrer cette réponse ».";
+      $("q-" + manque[0].id).focus(); return;
     }
     var envoi = aSoumettre();
     if (!envoi.length) { $("rmsg").textContent = "Aucune réponse modifiée depuis la dernière correction : modifiez au moins une réponse avant de lancer une nouvelle version."; return; }
