@@ -810,7 +810,8 @@ const CHALLENGE_COPIE_LIBRE = [{ id: 'copie', partie: 'Votre copie', titre: 'Vos
 function entrainementEtat(sj, lignes) {
   const r = lignes.find(x => x.sujet === sj.cle), qs = sj.questions;
   return { niveau: sj.niveau, id: sj.id, nb_questions: qs.length, nb_repondues: qs.filter(q => String(r?.reponses?.[q.id] || '').trim()).length,
-    nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0, soumis_at: r?.soumis_at || null };
+    nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0, soumis_at: r?.soumis_at || null,
+    note: r?.derniere_note ?? null, note_definitive: r?.note_definitive ?? null };
 }
 const challengeQuestionsDe = sujet => sujet.questions || CHALLENGE_QUESTIONS[sujet.cle] || (sujet.bonus ? [] : CHALLENGE_COPIE_LIBRE);
 
@@ -825,7 +826,7 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
     let sujets = [], repTous = [];
     if (p) {
       const [fichiers, { data: rep }] = await Promise.all([challengeFichiers(),
-        supabaseAdmin.from('challenge_reponses').select('sujet, reponses, soumis_at, nb_soumissions, analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id)]);
+        supabaseAdmin.from('challenge_reponses').select('sujet, reponses, soumis_at, nb_soumissions, analyses, derniere_note, note_definitive').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id)]);
       repTous = rep || [];
       sujets = p.sujets.map(s => {
         const r = (rep || []).find(x => x.sujet === s.cle);
@@ -965,8 +966,9 @@ Forme (impérative) :
 - Français impeccable, vouvoiement, ton direct et encourageant, sans formule creuse ni préambule.
 - Réponds au format JSON demandé :
   - « bilan » : deux phrases au maximum sur l'ensemble des exercices soumis (niveau et principal levier de progrès).
-  - « exercices » : une entrée par exercice soumis, avec son identifiant exact et son « analyse » : 120 mots au maximum, des puces « - » sur un seul niveau, une par point qui perd des points, commençant par la référence de la question en gras (ex. **Q2**) : le problème précis, puis la correction ou la méthode attendue. Termine par une puce **Réussi** listant ce qui est parfait, s'il y a lieu. Si l'exercice est parfait, dis-le en une phrase.
+  - « exercices » : une entrée par exercice soumis, avec son identifiant exact, sa « note » et son « analyse ». La note est celle que donnerait le jury du CRPE, sur le barème indiqué pour l'exercice (« noté sur N points »), au quart de point près, entre 0 et N : sévère mais juste, cohérente avec ta correction (une réponse parfaite obtient tous les points). L'« analyse » : 60 mots au maximum, trois ou quatre puces, des puces « - » sur un seul niveau, une par point qui perd des points, commençant par la référence de la question en gras (ex. **Q2**) : le problème précis, puis la correction ou la méthode attendue. Termine par une puce **Réussi** listant ce qui est parfait, s'il y a lieu. Si l'exercice est parfait, dis-le en une phrase.
   - « priorites » : deux ou trois actions prioritaires, concrètes, d'une phrase chacune.
+  - Longueur totale : toute ta réponse tient en 450 mots au maximum, quel que soit le nombre d'exercices ; avec beaucoup d'exercices, raccourcis chaque analyse et ne garde que les points qui coûtent le plus de points.
 - Dans les textes, utilise uniquement le gras « **…** » et les puces « - ». Pas de titre, pas de tableau, pas d'émoji.`;
 
 // Coût des analyses : tarifs Claude par million de tokens, en dollars (entrée, sortie, écriture et lecture du cache)
@@ -986,15 +988,20 @@ function challengeCout(usage, model) {
 }
 // Analyses renvoyées à la page : sans les tokens ni le coût (réservés à l'admin dans Supabase)
 const challengeAnalysesPubliques = analyses => (Array.isArray(analyses) ? analyses : []).map(a => ({
-  at: a.at, exercices: a.exercices, textes: a.textes, bilan: a.bilan, priorites: a.priorites, par_exercice: a.par_exercice, texte: a.texte }));
+  at: a.at, exercices: a.exercices, textes: a.textes, bilan: a.bilan, priorites: a.priorites, par_exercice: a.par_exercice, texte: a.texte,
+  notes: a.notes, points: a.points, reprises: a.reprises, note_globale: a.note_globale, definitive: a.definitive }));
+// Barème d'un exercice, lu dans son titre (« (4 points) », « (1,5 point) ») ; copie libre sur 20, exercice bonus sur 5
+const challengePoints = q => { const m = /\(([\d,.]+) points?\)/.exec(q.titre || ''); return m ? parseFloat(m[1].replace(',', '.')) : q.id === 'copie' ? 20 : 5; };
+const auQuart = n => Math.round(n * 4) / 4;
 // Dernier texte corrigé de chaque exercice et sa dernière correction (les nouvelles soumissions n'envoient que le neuf ou le modifié)
 function challengeDernieresCorrections(analyses) {
-  const texte = {}, correction = {};
-  for (const a of analyses) {
+  const texte = {}, correction = {}, note = {}, version = {};
+  analyses.forEach((a, k) => {
     for (const [id, t] of Object.entries(a.textes || {})) texte[id] = t;
     for (const [id, c] of Object.entries(a.par_exercice || {})) correction[id] = c;
-  }
-  return { texte, correction };
+    for (const [id, n] of Object.entries(a.notes || {})) { note[id] = n; version[id] = (a.reprises?.[id]) || k + 1; }
+  });
+  return { texte, correction, note, version };
 }
 
 // PDF des sujets (base64), gardés en mémoire le temps de vie du serveur
@@ -1013,7 +1020,7 @@ async function challengeSujetPdf(sujet) {
 async function challengeAnalyser(user, sujet, questions, reponses, analysesAvant) {
   // questions : uniquement les exercices nouveaux ou modifiés envoyés à l'analyse
   const { correction } = challengeDernieresCorrections(analysesAvant);
-  const copie = questions.map(q => `<exercice id="${q.id}">\n## ${q.partie} · ${q.titre}\nConsigne : ${q.consigne}\nRéponse du candidat :\n${reponses[q.id].trim()}` +
+  const copie = questions.map(q => `<exercice id="${q.id}" bareme="${challengePoints(q)}">\n## ${q.partie} · ${q.titre} · noté sur ${String(challengePoints(q)).replace('.', ',')} points\nConsigne : ${q.consigne}\nRéponse du candidat :\n${reponses[q.id].trim()}` +
     (correction[q.id] ? `\n\nTa correction précédente de cet exercice (signale en une demi-phrase ce qui a progressé ou non) :\n${correction[q.id]}` : '') + '\n</exercice>').join('\n\n');
   const libre = questions.some(q => q.id === 'copie');
   const consigne = `Sujet : ${challengeTitre(sujet)}. ${sujet.bonus ? "Exercices d'entraînement : l'énoncé complet de chaque exercice figure dans sa consigne."
@@ -1036,8 +1043,8 @@ Analyse ces exercices en respectant strictement le format et les longueurs deman
   const ids = questions.map(q => q.id);
   const schema = { type: 'object', additionalProperties: false, required: ['bilan', 'exercices', 'priorites'], properties: {
     bilan: { type: 'string' },
-    exercices: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'analyse'],
-      properties: { id: { type: 'string', enum: ids }, analyse: { type: 'string' } } } },
+    exercices: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'note', 'analyse'],
+      properties: { id: { type: 'string', enum: ids }, note: { type: 'number' }, analyse: { type: 'string' } } } },
     priorites: { type: 'array', items: { type: 'string' } } } };
   const debut = Date.now();
   const meta = { user_id: user.id, type_evenement: 'challenge_analyse', matiere: sujet.cle };
@@ -1045,10 +1052,10 @@ Analyse ces exercices en respectant strictement le format et les longueurs deman
   try {
     msg = await client.beta.messages.create({
       model: CHALLENGE_MODELE_ANALYSE,
-      max_tokens: 16000,
+      max_tokens: 2000, // réponse visée : 1 500 tokens de sortie au plus (réflexion comprise) ; marge pour ne jamais la couper
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default', // en cas de refus du modèle, l'API relance la même demande sur un modèle de repli
-      output_config: { effort: 'high', format: { type: 'json_schema', schema } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema } }, // « high » réfléchissait plus de 2 000 tokens avant d'écrire
       system: [{ type: 'text', text: CHALLENGE_SYSTEME_ANALYSE, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: contenu }],
     }, { timeout: 240_000, maxRetries: 1 });
@@ -1063,8 +1070,14 @@ Analyse ces exercices en respectant strictement le format et les longueurs deman
   logConsommation({ meta, model: msg.model, usage: msg.usage, dureeMs: Date.now() - debut, success: valide, erreur: valide ? null : `stop_reason ${msg.stop_reason}` });
   if (!valide) throw new Error(`Analyse invalide (stop_reason : ${msg.stop_reason})`);
   const par_exercice = {};
-  for (const e of res.exercices) if (ids.includes(e.id) && String(e.analyse || '').trim()) par_exercice[e.id] = String(e.analyse).trim();
-  return { bilan: String(res.bilan || '').trim(), priorites: (res.priorites || []).map(String).filter(Boolean), par_exercice,
+  const notes = {};
+  for (const e of res.exercices) if (ids.includes(e.id) && String(e.analyse || '').trim()) {
+    const q = questions.find(x => x.id === e.id), max = challengePoints(q);
+    par_exercice[e.id] = String(e.analyse).trim();
+    notes[e.id] = Math.min(max, Math.max(0, auQuart(Number(e.note) || 0)));
+  }
+  if (ids.some(id => !(id in notes))) throw new Error('Analyse incomplète : un exercice sans correction');
+  return { bilan: String(res.bilan || '').trim(), priorites: (res.priorites || []).map(String).filter(Boolean), par_exercice, notes,
     ...challengeCout(msg.usage, msg.model), duree_ms: Date.now() - debut };
 }
 
@@ -1138,11 +1151,14 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
       if (error) throw new Error(error.message);
       return res.json({ ok: true, enregistre_at: maintenant, soumis_at: avant?.soumis_at || null, nb_soumissions: avant?.nb_soumissions || 0 });
     }
-    // 4 soumissions par sujet ; seuls les exercices nouveaux ou modifiés depuis leur dernière correction partent à l'IA
+    // 4 versions par sujet, copie complète obligatoire ; seuls les exercices nouveaux ou modifiés (ou jamais notés) partent à
+    // l'IA, les autres gardent leur correction et leur note de la version précédente. La 4e version donne la note définitive.
     if (analysesAvant.length >= CHALLENGE_MAX_ANALYSES)
       return res.status(429).json({ error: `Vous avez utilisé vos ${CHALLENGE_MAX_ANALYSES} soumissions pour ce sujet.`, analyses: challengeAnalysesPubliques(analysesAvant) });
-    const { texte: dejaCorrige } = challengeDernieresCorrections(analysesAvant);
-    const aAnalyser = questions.filter(q => reponses[q.id] && reponses[q.id].trim() !== String(dejaCorrige[q.id] ?? '').trim());
+    const vides = questions.filter(q => !reponses[q.id]);
+    if (vides.length) return res.status(400).json({ error: 'Répondez à toutes les questions avant de soumettre votre copie à la correction.', vides: vides.map(q => q.id) });
+    const prec = challengeDernieresCorrections(analysesAvant), dejaCorrige = prec.texte;
+    const aAnalyser = questions.filter(q => reponses[q.id] && (!(q.id in prec.note) || reponses[q.id].trim() !== String(dejaCorrige[q.id] ?? '').trim()));
     if (!aAnalyser.length)
       return res.status(400).json({ error: "Aucune réponse nouvelle ou modifiée depuis la dernière correction : rédigez ou modifiez au moins une réponse avant de soumettre.", analyses: challengeAnalysesPubliques(analysesAvant) });
     // Réponses enregistrées d'abord : si l'analyse échoue, rien n'est perdu et la soumission n'est pas décomptée
@@ -1156,10 +1172,19 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
     }
     maintenant = new Date().toISOString();
     const complete = questions.every(q => reponses[q.id]);
-    const entree = { at: maintenant, exercices: aAnalyser.map(q => q.id), textes: Object.fromEntries(aAnalyser.map(q => [q.id, reponses[q.id]])), ...analyse };
+    // Version complète : exercices recorrigés + exercices repris tels quels (correction, note et version d'origine)
+    const repris = questions.filter(q => !aAnalyser.includes(q));
+    const notes = { ...Object.fromEntries(repris.map(q => [q.id, prec.note[q.id]])), ...analyse.notes };
+    const points = Object.fromEntries(questions.map(q => [q.id, challengePoints(q)]));
+    const total = questions.reduce((t, q) => t + points[q.id], 0);
+    const entree = { at: maintenant, exercices: aAnalyser.map(q => q.id), textes: Object.fromEntries(aAnalyser.map(q => [q.id, reponses[q.id]])), ...analyse,
+      par_exercice: { ...Object.fromEntries(repris.map(q => [q.id, prec.correction[q.id]])), ...analyse.par_exercice }, notes, points,
+      reprises: Object.fromEntries(repris.map(q => [q.id, prec.version[q.id]])),
+      note_globale: auQuart(questions.reduce((t, q) => t + notes[q.id], 0) / total * 20), definitive: analysesAvant.length + 1 === CHALLENGE_MAX_ANALYSES };
     const analyses = [...analysesAvant, entree];
     const totaux = analyses.reduce((t, a) => ({ i: t.i + (a.input_tokens || 0), o: t.o + (a.output_tokens || 0), c: t.c + (a.cout_usd || 0) }), { i: 0, o: 0, c: 0 });
     const ligne = { ...base, reponses, updated_at: maintenant, analyses, nb_soumissions: (avant?.nb_soumissions || 0) + 1,
+      derniere_note: entree.note_globale, ...(entree.definitive ? { note_definitive: entree.note_globale } : {}),
       input_tokens: totaux.i, output_tokens: totaux.o, cout_usd: Math.round(totaux.c * 1e6) / 1e6, ...(complete ? { soumis_at: maintenant } : {}) };
     const { error } = await supabaseAdmin.from('challenge_reponses').upsert(ligne, { onConflict: 'challenge,user_id,sujet' });
     if (error) throw new Error(error.message);

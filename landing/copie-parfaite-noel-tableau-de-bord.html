@@ -188,6 +188,14 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .q-ia .corps ul { margin: 0 0 8px; padding-left: 20px; }
 .q-ia .corps li, .q-ia .corps p { margin: 0 0 6px; line-height: 1.55; }
 .q-ia.ancienne { border-color: var(--line-strong); }
+.q-ia + .q-ia { margin-top: 8px; }
+.q-ia:not([open]) { border-color: var(--line-strong); background: var(--paper); }
+.q-ia .note { flex: none; padding: 2px 10px; border-radius: 99px; background: var(--blue); color: #fff; font-size: .82rem; }
+.q-ia .reprise { font-weight: 600; font-size: .78rem; color: var(--muted); }
+.note-globale { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 4px 0 10px; }
+.note-globale b { font-family: var(--font-display); font-size: 1.6rem; color: var(--blue); }
+.note-globale.definitive b { color: var(--ok); }
+.note-globale .progression { font-size: .85rem; color: var(--muted); }
 .q-ia .ancienne-note { margin: 0 0 8px; font-size: .8rem; color: var(--muted); }
 .q-ia.en-cours { border-style: dashed; padding: 12px 14px; font-weight: 700; color: var(--blue); }
 .ia-attente { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 50; width: min(560px, calc(100% - 24px));
@@ -571,7 +579,9 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     function blocNiveaux(niveaux, actif) {
       return '<div class="niveaux">' + niveaux.map(function (n) {
         var mat = n.id.split("-").slice(1, -1).join("-");
-        var etat = n.soumis_at ? "✓ Copie complète soumise" + (n.nb_analyses ? " · " + n.nb_analyses + " analyse" + (n.nb_analyses > 1 ? "s" : "") + " IA" : "")
+        var etat = n.note_definitive !== null && n.note_definitive !== undefined ? "✓ Note définitive : " + String(n.note_definitive).replace(".", ",") + " / 20"
+          : n.note !== null && n.note !== undefined ? "Version " + n.nb_analyses + " / 4 · note : " + String(n.note).replace(".", ",") + " / 20"
+          : n.soumis_at ? "✓ Copie complète soumise" + (n.nb_analyses ? " · " + n.nb_analyses + " analyse" + (n.nb_analyses > 1 ? "s" : "") + " IA" : "")
           : n.nb_analyses ? n.nb_analyses + " analyse" + (n.nb_analyses > 1 ? "s" : "") + " IA · " + n.nb_repondues + " / " + n.nb_questions + " exercices rédigés"
           : n.nb_repondues ? n.nb_repondues + " / " + n.nb_questions + " exercices rédigés (brouillon)" : n.nb_questions + " exercices";
         return '<div class="niveau"><span class="nom">' + NOMS[n.niveau] + '</span><span class="etat' + (n.soumis_at || n.nb_analyses ? " ok" : n.nb_repondues ? " encours" : "") + '">' + esc(etat) + "</span>" +
@@ -702,42 +712,46 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     });
     return html + (liste ? "</ul>" : "");
   }
-  // Dernier texte corrigé et dernière correction de chaque exercice
+  function fr(n) { return String(n).replace(".", ","); }
+  // Dernier texte corrigé et dernière note de chaque exercice
   function dernieres() {
-    var t = {}, c = {}, n = {}, at = {};
-    courant.analyses.forEach(function (a, k) {
+    var t = {}, nt = {};
+    courant.analyses.forEach(function (a) {
       Object.keys(a.textes || {}).forEach(function (id) { t[id] = a.textes[id]; });
-      Object.keys(a.par_exercice || {}).forEach(function (id) { c[id] = a.par_exercice[id]; n[id] = k + 1; at[id] = a.at; });
+      Object.keys(a.notes || {}).forEach(function (id) { nt[id] = a.notes[id]; });
     });
-    return { texte: t, correction: c, num: n, at: at };
+    return { texte: t, note: nt };
   }
-  // Exercices envoyés : rédigés, et nouveaux ou modifiés depuis leur dernière correction
+  // Exercices recorrigés à la prochaine version : nouveaux, modifiés ou jamais notés (les autres gardent leur note)
   function aSoumettre() {
     var d = dernieres();
-    return courant.questions.filter(function (x) { var v = $("q-" + x.id).value.trim(); return v && v !== String(d.texte[x.id] || "").trim(); });
+    return courant.questions.filter(function (x) { var v = $("q-" + x.id).value.trim(); return v && (!(x.id in d.note) || v !== String(d.texte[x.id] || "").trim()); });
   }
   function restant() { return Math.max(0, courant.max - courant.analyses.length); }
   function etatsExercices(enregistre) {
     var d = dernieres();
     courant.questions.forEach(function (x) {
       var e = $("qetat-" + x.id); if (!e) return;
-      var v = $("q-" + x.id).value.trim(), corrige = d.texte[x.id] !== undefined;
-      var suivi = !v ? "" : !corrige ? "Pas encore corrigée" : v === String(d.texte[x.id]).trim() ? "Déjà corrigée, sans modification depuis" : "Modifiée depuis la dernière correction";
-      e.textContent = (enregistre && enregistre[x.id] ? "✓ Enregistrée à " + enregistre[x.id] + (suivi ? " · " : "") : "") + suivi;
+      var v = $("q-" + x.id).value.trim(), corrige = x.id in d.note;
+      var suivi = !v ? "Réponse à rédiger" : !corrige ? "Pas encore corrigée" : v === String(d.texte[x.id] || "").trim() ? "Déjà corrigée, sans modification depuis" : "Modifiée : sera recorrigée à la prochaine version";
+      e.textContent = (enregistre && enregistre[x.id] ? "✓ Enregistrée à " + enregistre[x.id] + " · " : "") + suivi;
       e.classList.toggle("ok", !!(enregistre && enregistre[x.id]));
     });
   }
-  // Correction de l'IA sous chaque question (dernière correction de l'exercice), repliable
+  // Sous chaque question : toutes les corrections de l'IA (version 1 à 4), chacune repliable ; la plus récente ouverte
   function afficherCorrections() {
-    var d = dernieres();
     courant.questions.forEach(function (x) {
       var z = $("qia-" + x.id); if (!z) return;
-      if (!d.correction[x.id]) { z.innerHTML = ""; return; }
-      var modifiee = $("q-" + x.id).value.trim() !== String(d.texte[x.id] || "").trim();
-      z.innerHTML = '<details class="q-ia' + (modifiee ? " ancienne" : "") + '" open><summary><span>🤖 Correction de l\'IA · soumission ' + d.num[x.id] + " · " + esc(dateCourte(d.at[x.id])) +
-        '</span><span class="bascule" aria-hidden="true"></span></summary><div class="corps">' +
-        (modifiee ? '<p class="ancienne-note">Cette correction porte sur votre version précédente : soumettez à nouveau pour faire corriger la nouvelle.</p>' : "") +
-        mdAnalyse(d.correction[x.id]) + "</div></details>";
+      var versions = [];
+      courant.analyses.forEach(function (a, k) { if (a.par_exercice && a.par_exercice[x.id]) versions.push({ a: a, k: k + 1 }); });
+      z.innerHTML = versions.map(function (v, i) {
+        var a = v.a, derniere = i === versions.length - 1, note = a.notes && a.notes[x.id] !== undefined ? a.notes[x.id] : null;
+        var reprise = a.reprises && a.reprises[x.id];
+        return '<details class="q-ia"' + (derniere ? " open" : "") + '><summary><span>🤖 Version ' + v.k + (a.definitive ? " (définitive)" : "") + " · " + esc(dateCourte(a.at)) +
+          (reprise ? ' <span class="reprise">· inchangée depuis la version ' + reprise + "</span>" : "") + "</span>" +
+          (note !== null ? '<span class="note">' + fr(note) + " / " + fr(a.points[x.id]) + "</span>" : "") +
+          '<span class="bascule" aria-hidden="true"></span></summary><div class="corps">' + mdAnalyse(a.par_exercice[x.id]) + "</div></details>";
+      }).join("");
     });
   }
   var enregistres = {};
@@ -754,22 +768,25 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     var A = courant.analyses, box = $("analyse");
     box.classList.remove("chargement");
     var n = restant();
-    $("rrestant").textContent = n ? n + " soumission" + (n > 1 ? "s" : "") + " à l'IA restante" + (n > 1 ? "s" : "") + " sur " + courant.max + " pour ce sujet" : "Vous avez utilisé vos " + courant.max + " soumissions pour ce sujet";
+    $("rrestant").textContent = n ? "Version " + (courant.max - n + 1) + " sur " + courant.max + " · la " + courant.max + "e donne votre note définitive" : "Vos " + courant.max + " versions sont corrigées : votre note est définitive";
     etatsExercices(enregistres);
     afficherCorrections();
     $("rsubmit").disabled = !n;
-    $("rsubmit").textContent = A.length ? "Soumettre mes réponses nouvelles ou modifiées à l'IA" : "Soumettre mes réponses à l'IA";
+    $("rsubmit").textContent = n ? "Soumettre ma copie à l'IA (version " + (courant.max - n + 1) + " / " + courant.max + ")" : "Note définitive obtenue";
     if (!A.length) { box.hidden = true; box.innerHTML = ""; return; }
     var a = A[i];
     var onglets = A.length > 1 ? '<div class="onglets" role="group" aria-label="Soumissions précédentes">' + A.map(function (_, k) {
-      return '<button type="button" data-analyse="' + k + '" aria-pressed="' + (k === i) + '">Soumission ' + (k + 1) + "</button>"; }).join("") + "</div>" : "";
+      return '<button type="button" data-analyse="' + k + '" aria-pressed="' + (k === i) + '">Version ' + (k + 1) + "</button>"; }).join("") + "</div>" : "";
     var noms = (a.exercices || []).map(function (id) { var x = courant.questions.find(function (y) { return y.id === id; }); return x ? x.titre.split(" (")[0] : id; });
     var corps = a.bilan !== undefined
       ? "<h3>Bilan</h3>" + mdAnalyse(a.bilan) + (a.priorites && a.priorites.length ? "<h3>Pour la prochaine soumission</h3><ul>" + a.priorites.map(function (p) { return "<li>" + mdAnalyse(p).replace(/^<p>|<\/p>$/g, "") + "</li>"; }).join("") + "</ul>" : "") +
         '<p class="date">La correction détaillée de chaque exercice est affichée sous sa réponse.</p>'
       : mdAnalyse(a.texte);
-    box.innerHTML = '<div class="entete"><b>Correction de l\'IA · soumission ' + (i + 1) + " / " + courant.max + "</b>" + onglets + "</div>" +
-      '<p class="date">Le ' + dateCourte(a.at) + (noms.length ? " · " + esc(noms.join(", ")) : "") + "</p>" + corps;
+    var notees = A.filter(function (x) { return x.note_globale !== undefined && x.note_globale !== null; });
+    var globale = a.note_globale !== undefined && a.note_globale !== null ? '<div class="note-globale' + (a.definitive ? " definitive" : "") + '"><span>' + (a.definitive ? "Note définitive" : "Note globale") + " :</span><b>" + fr(a.note_globale) + " / 20</b>" +
+      (notees.length > 1 ? '<span class="progression">Progression : ' + notees.map(function (x) { return fr(x.note_globale); }).join(" → ") + "</span>" : "") + "</div>" : "";
+    box.innerHTML = '<div class="entete"><b>Correction de l\'IA · version ' + (i + 1) + " / " + courant.max + (a.definitive ? " (définitive)" : "") + "</b>" + onglets + "</div>" +
+      '<p class="date">Le ' + dateCourte(a.at) + (noms.length ? " · recorrigés : " + esc(noms.join(", ")) : "") + "</p>" + globale + corps;
     box.hidden = false;
   }
   $("analyse").addEventListener("click", function (ev) {
@@ -805,19 +822,24 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   $("rform").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var r = lireReponses(), vides = courant.questions.filter(function (x) { return !r[x.id].trim(); });
-    if (vides.length === courant.questions.length) { $("rmsg").textContent = "Rédigez au moins une réponse avant de soumettre votre copie."; $("q-" + vides[0].id).focus(); return; }
-    if (!restant()) { $("rmsg").textContent = "Vous avez utilisé vos " + courant.max + " soumissions pour ce sujet."; return; }
+    courant.questions.forEach(function (x) { $("q-" + x.id).toggleAttribute("aria-invalid", vides.indexOf(x) >= 0); });
+    if (!restant()) { $("rmsg").textContent = "Vous avez utilisé vos " + courant.max + " versions pour ce sujet : votre note est définitive."; return; }
+    if (vides.length) {
+      $("rmsg").textContent = "Répondez à toutes les questions avant de lancer la correction : " + vides.length + " réponse" + (vides.length > 1 ? "s manquent" : " manque") + " (" +
+        vides.map(function (x) { return x.titre.split(" (")[0]; }).join(", ") + ").";
+      $("q-" + vides[0].id).focus(); return;
+    }
     var envoi = aSoumettre();
-    if (!envoi.length) { $("rmsg").textContent = "Aucune réponse nouvelle ou modifiée depuis la dernière correction : rédigez ou modifiez au moins une réponse avant de soumettre."; return; }
+    if (!envoi.length) { $("rmsg").textContent = "Aucune réponse modifiée depuis la dernière correction : modifiez au moins une réponse avant de lancer une nouvelle version."; return; }
     if (courant.bonus && Date.now() < new Date("2026-12-11T08:00:00+01:00").getTime()) {
       $("rmsg").textContent = "La soumission à l'IA sera disponible le 11 décembre à 8 h. Vos réponses sont enregistrées en brouillon d'ici là.";
       enregistrer(false).catch(function () {}); return;
     }
     var n = restant();
-    $("rconfirm-txt").textContent = "L'IA va corriger " + (envoi.length > 1 ? "ces " + envoi.length + " exercices" : "cet exercice") + " : " +
-      envoi.map(function (x) { return x.titre.split(" (")[0]; }).join(", ") +
-      ". Les exercices sans réponse ou non modifiés depuis leur dernière correction ne sont pas renvoyés. Ce sera votre soumission " + (courant.max - n + 1) + " sur " + courant.max +
-      " pour ce sujet" + (n === 1 ? " (la dernière)" : "") + ". Soumettre maintenant ?";
+    var garde = courant.questions.length - envoi.length;
+    $("rconfirm-txt").textContent = "Version " + (courant.max - n + 1) + " sur " + courant.max + (n === 1 ? " : c'est la dernière, elle donne votre note définitive" : "") + ". L'IA va corriger et noter " +
+      (envoi.length === courant.questions.length ? "tous vos exercices" : envoi.map(function (x) { return x.titre.split(" (")[0]; }).join(", ")) +
+      (garde ? ". Les " + garde + " exercice" + (garde > 1 ? "s" : "") + " non modifié" + (garde > 1 ? "s gardent leur" : " garde sa") + " note et " + (garde > 1 ? "leur" : "sa") + " correction" : "") + ". Lancer la correction ?";
     $("rconfirm").hidden = false; $("rconfirm-ok").focus();
   });
   $("rconfirm-non").addEventListener("click", function () { $("rconfirm").hidden = true; });
@@ -828,9 +850,9 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     function chrono() { var t = Math.round((Date.now() - debut) / 1000);
       $("ia-attente-txt").textContent = (envoi.length > 1 ? envoi.length + " exercices" : "1 exercice") + " en cours de correction · " + t + " s. Cela prend en général moins d'une minute : restez sur cette page."; }
     chrono(); att.hidden = false; var tic = setInterval(chrono, 1000);
-    envoi.forEach(function (x) { var z = $("qia-" + x.id); if (z) z.innerHTML = '<div class="q-ia en-cours">⏳ L\'IA corrige cette réponse…</div>'; });
+    envoi.forEach(function (x) { var z = $("qia-" + x.id); if (z) z.insertAdjacentHTML("beforeend", '<div class="q-ia en-cours">⏳ L\'IA corrige et note cette réponse…</div>'); });
     box.className = "analyse chargement"; box.hidden = false;
-    box.innerHTML = "<p><b>⏳ L'IA réfléchit à votre copie…</b></p><p>Chaque réponse envoyée est relue avec le sujet. La correction apparaîtra sous chaque question, et le bilan ici.</p>";
+    box.innerHTML = "<p><b>⏳ L'IA réfléchit à votre copie…</b></p><p>Chaque réponse envoyée est relue et notée avec le sujet. La correction et la note apparaîtront sous chaque question, la note globale ici.</p>";
     box.scrollIntoView({ behavior: "smooth", block: "center" });
     enregistrer(true).then(function (r) {
       if (r.analyses) courant.analyses = r.analyses;
