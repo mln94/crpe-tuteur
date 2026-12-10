@@ -411,14 +411,14 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         </div>
         <h2 id="sujets-titre">Vos sujets blancs</h2>
         <p class="attente" id="attente" hidden>⏳ Les sujets sont en attente : ils seront prêts le 10 décembre à minuit. Revenez à ce moment-là pour les télécharger et rédiger vos réponses.</p>
-        <p class="sub" id="sujets-intro">Pour chaque discipline, choisissez votre niveau (facile ou intermédiaire) : téléchargez le sujet, rédigez vos réponses exercice par exercice, enregistrez-les et soumettez à l'IA ceux que vous voulez faire corriger (4 soumissions par exercice et par niveau), jusqu'au 21 décembre à 23 h 59.</p>
+        <p class="sub" id="sujets-intro">Pour chaque discipline, choisissez votre niveau (facile ou intermédiaire) et téléchargez le sujet. Rédigez votre réponse à chaque exercice et enregistrez-la. Quand toutes vos réponses sont enregistrées, soumettez votre copie à l'IA : elle corrige chaque exercice et vous donne une note par exercice et une note globale sur 20. Vous avez 4 versions par sujet, et la 4e donne votre note définitive. À rendre jusqu'au 22 décembre à 23 h 59.</p>
         <ul class="sujets" id="sujets"></ul>
         <section class="bonus-bloc" id="bonus" hidden>
           <h2>🎁 Exercices bonus <span class="bonus-tag">BONUS</span></h2>
           <p class="sub">Facultatifs : 6 exercices de français et 6 de mathématiques (2 faciles, 2 intermédiaires, 2 difficiles) pour aller plus loin.</p>
           <p class="verrou" id="bonus-verrou"></p>
           <ul class="sujets" id="bonus-sujets"></ul>
-          <p class="date-soumission">📅 La soumission de vos exercices sera disponible le 11 décembre à 8 h.</p>
+          <p class="date-soumission" id="bonus-date">📅 La soumission de vos exercices sera disponible le 11 décembre à 8 h.</p>
         </section>
         <section class="entrainement" id="entrainement" hidden>
           <h2 id="entrainement-titre">📚 Sujets blancs d'entraînement</h2>
@@ -600,8 +600,8 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         var mat = n.id.split("-").slice(1, -1).join("-");
         var etat = n.note_definitive !== null && n.note_definitive !== undefined ? "✓ Note définitive : " + String(n.note_definitive).replace(".", ",") + " / 20"
           : n.note !== null && n.note !== undefined ? "Version " + n.nb_analyses + " / 4 · note : " + String(n.note).replace(".", ",") + " / 20"
-          : n.soumis_at ? "✓ Copie complète soumise" + (n.nb_analyses ? " · " + n.nb_analyses + " analyse" + (n.nb_analyses > 1 ? "s" : "") + " IA" : "")
-          : n.nb_analyses ? n.nb_analyses + " analyse" + (n.nb_analyses > 1 ? "s" : "") + " IA · " + n.nb_repondues + " / " + n.nb_questions + " exercices rédigés"
+          : n.soumis_at ? "✓ Copie complète soumise" + (n.nb_analyses ? " · version " + n.nb_analyses + " / 4" : "")
+          : n.nb_analyses ? "Version " + n.nb_analyses + " / 4 · " + n.nb_repondues + " / " + n.nb_questions + " exercices rédigés"
           : n.nb_repondues ? n.nb_repondues + " / " + n.nb_questions + " exercices rédigés (brouillon)" : n.nb_questions + " exercices";
         return '<div class="niveau"><span class="nom">' + NOMS[n.niveau] + '</span><span class="etat' + (n.soumis_at || n.nb_analyses ? " ok" : n.nb_repondues ? " encours" : "") + '">' + esc(etat) + "</span>" +
           (actif ? '<button type="button" class="btn btn-ghost" data-entrainement="' + esc(mat) + '" data-niveau="' + n.niveau + '">Télécharger</button>' +
@@ -615,8 +615,8 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       var titre = s.application ? s.titre.replace(" (optionnel)", "") + " · épreuve écrite d'application" : s.titre;
       return '<li class="sj niv"><span class="num" aria-hidden="true">' + (i + 1) + '</span><span class="t"><b>' + esc(titre) + "</b>" +
         (avant ? '<span class="etat">En attente · prêt le 10 décembre</span>' : "") + "</span>" + blocNiveaux(s.niveaux, !avant) +
-        (s.ancien ? '<div class="ancien">Votre copie déjà commencée sur le sujet n° 1 du challenge' + (s.soumis_at ? " (soumise le " + esc(dateCourte(s.soumis_at)) + ")" : "") +
-          ' <button type="button" class="btn btn-ghost" data-sujet="' + esc(s.id) + '">Ouvrir</button></div>' : "") + "</li>";
+        (s.ancien ? '<div class="ancien">Vous aviez commencé ce sujet sur l\'ancien sujet n° 1. Le challenge repart à zéro, mais vos anciennes réponses restent consultables pour vous aider à rédiger.' +
+          ' <button type="button" class="btn btn-ghost" data-sujet="' + esc(s.id) + '">Revoir mes anciennes réponses</button></div>' : "") + "</li>";
     }).join("");
     var E = d.entrainement;
     $("entrainement").hidden = !E;
@@ -624,7 +624,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       $("entrainement").hidden = !E.matieres.length;
       $("entrainement-titre").textContent = "📚 Autres disciplines · CRPE Bac + " + E.bac;
       $("entrainement-intro").textContent = "Pour aller plus loin, les sujets blancs des autres disciplines, adaptés à votre concours (" + (E.concours || "") +
-        ") : même fonctionnement, un niveau facile et un niveau intermédiaire, " + E.max_analyses + " soumissions à l'IA par exercice et par niveau." +
+        ") : même fonctionnement, un niveau facile et un niveau intermédiaire, " + E.max_analyses + " versions corrigées par l'IA par sujet, la dernière donnant votre note définitive." +
         (E.bac === "5" ? " Au CRPE Bac + 5, ces disciplines relèvent de l'épreuve écrite d'application." : "");
       $("entrainement-liste").innerHTML = E.matieres.map(function (m) {
         return "<li><b>" + esc(m.libelle + (m.application ? " · épreuve d'application" : "")) + "</b>" + blocNiveaux(m.niveaux, !avant) + "</li>";
@@ -636,7 +636,8 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     $("bonus").hidden = !B;
     if (B) {
       $("bonus-verrou").textContent = B.debloque ? "🔓 Bravo, vous avez soumis vos sujets blancs : vos exercices bonus sont débloqués !"
-        : "🔒 Débloqués quand vous aurez soumis vos " + B.nb_sujets + " sujets blancs (" + B.nb_soumis + " / " + B.nb_sujets + " soumis pour l'instant).";
+        : "🔒 Débloqués quand vous aurez soumis à l'IA une copie complète pour chacun de vos " + B.nb_sujets + " sujets blancs, au niveau de votre choix (" + B.nb_soumis + " / " + B.nb_sujets + " pour l'instant).";
+      $("bonus-date").hidden = Date.now() >= new Date(B.soumission).getTime();
       $("bonus-sujets").innerHTML = B.sujets.map(function (s) {
         var etat = !s.disponible ? "🔒 Verrouillé"
           : s.soumis_at ? "✓ Réponses soumises le " + dateCourte(s.soumis_at)
@@ -704,16 +705,17 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     });
     $("questions").innerHTML = html;
     $("rsubmit").hidden = !r.ouvert;
-    afficherSoumission(r.soumis_at, r.nb_soumissions);
+    afficherSoumission(r.archive ? null : r.soumis_at, r.nb_soumissions);
     afficherAnalyses(courant.analyses.length - 1);
-    $("rstatut").textContent = !r.ouvert ? "Les réponses étaient à rendre avant le 21 décembre à 23 h 59."
+    $("rstatut").textContent = r.archive ? "Vos anciennes réponses au sujet n° 1, en lecture seule : elles ne comptent plus, le challenge repart à zéro avec les sujets par niveau."
+      : !r.ouvert ? "Les réponses étaient à rendre avant le 22 décembre à 23 h 59."
       : r.enregistre_at ? "Dernier enregistrement : " + dateCourte(r.enregistre_at) : "Vos réponses sont enregistrées automatiquement pendant que vous écrivez.";
     voir("sujet");
   }
   function afficherSoumission(soumis) {
     $("sujet-soumis").hidden = !soumis;
     if (soumis) $("sujet-soumis").textContent = "✓ Copie complète soumise le " + dateCourte(soumis) +
-      ". Vous pouvez encore l'améliorer et la soumettre de nouveau jusqu'au 21 décembre.";
+      ". Vous pouvez encore l'améliorer et la soumettre de nouveau jusqu'au 22 décembre à 23 h 59.";
   }
 
   /* ── Analyses de l'IA : 4 soumissions par sujet ── */

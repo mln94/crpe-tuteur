@@ -635,10 +635,13 @@ app.get('/api/challenge/mon-inscription', async (req, res) => {
    Trois sujets par participant : mathématiques, français et le sujet optionnel choisi à l'inscription (aucun s'il a choisi « aucun »).
    Les PDF sont dans le bucket privé challenge-noel-2026 de Supabase Storage (sujets/<clé>.pdf) ; ils s'ouvrent le 10 décembre à minuit,
    le lien de téléchargement est signé et valable 2 minutes. Les réponses écrites sont saisies sur la page, question par question
-   (CHALLENGE_QUESTIONS), enregistrées en brouillon puis soumises (table challenge_reponses), jusqu'au 21 décembre à 23 h 59. */
+   (CHALLENGE_QUESTIONS), enregistrées en brouillon puis soumises (table challenge_reponses), jusqu'au 22 décembre à 23 h 59. */
 const CHALLENGE_BUCKET = 'challenge-noel-2026';
 const CHALLENGE_SUJETS_DEBUT = new Date('2026-12-10T00:00:00+01:00');
-const CHALLENGE_REPONSES_FIN = new Date('2026-12-21T23:59:59+01:00');
+// Prolongé d'une journée le 11 décembre (remise à zéro du challenge) : rendu le 22, fin et rapports le 23
+const CHALLENGE_REPONSES_FIN = new Date('2026-12-22T23:59:59+01:00');
+// Copie sur l'ancien sujet n° 1 (avant les niveaux facile / intermédiaire) : en lecture seule, ne compte plus dans le challenge
+const challengeArchive = sujet => !sujet.entrainement && !sujet.bonus;
 const CHALLENGE_BONUS_SOUMISSION = new Date('2026-12-11T08:00:00+01:00');
 const CHALLENGE_BONUS = [{ id: 'bonus_francais', cle: 'bonus-francais', bonus: true }, { id: 'bonus_maths', cle: 'bonus-maths', bonus: true }];
 const CHALLENGE_LIBELLES = { maths: 'Mathématiques', francais: 'Français', 'histoire-geographie': 'Histoire-géographie',
@@ -719,7 +722,8 @@ async function challengeBonusDebloque(user, p) {
   if (error) throw new Error(error.message);
   const soumis = new Set((data || []).map(r => r.sujet));
   const bac = entrainementBac(user.user_metadata), m = s => (CHALLENGE_MATIERE_ENTRAINEMENT[s.cle] || '').toLowerCase();
-  const fait = s => soumis.has(s.cle) || Object.keys(ENTRAINEMENT_NIVEAUX).some(n => soumis.has(`entrainement-bac${bac}-${m(s)}-${n}`));
+  // Remise à zéro du 11 décembre : seules les copies des nouveaux sujets (par niveau) comptent, plus l'ancien sujet n° 1
+  const fait = s => Object.keys(ENTRAINEMENT_NIVEAUX).some(n => soumis.has(`entrainement-bac${bac}-${m(s)}-${n}`));
   return { debloque: p.sujets.every(fait), nb_soumis: p.sujets.filter(fait).length, nb_sujets: p.sujets.length };
 }
 // Fichiers présents dans le bucket (mis en cache 60 s)
@@ -1112,7 +1116,7 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
     res.json({ titre: challengeTitre(ok.sujet), questions: challengeQuestionsDe(ok.sujet), reponses: data?.reponses || {},
       soumis_at: data?.soumis_at || null, nb_soumissions: data?.nb_soumissions || 0, enregistre_at: data?.updated_at || null,
       analyses: challengeAnalysesPubliques(data?.analyses), max_analyses: CHALLENGE_MAX_ANALYSES,
-      ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime(), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,
+      ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime() && !challengeArchive(ok.sujet), archive: challengeArchive(ok.sujet), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,
       soumission_debut: ok.sujet.bonus ? CHALLENGE_BONUS_SOUMISSION.toISOString() : null });
   } catch (err) {
     console.error('[challenge réponses]', err.message);
@@ -1122,12 +1126,13 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
 
 // Enregistrement (brouillon) ou soumission des réponses : { reponses: { <id>: texte }, soumettre: bool }.
 // Soumettre envoie la copie à l'IA, qui renvoie une analyse courte (conseils pour une copie parfaite) : possible à tout moment,
-// même avec des réponses manquantes, CHALLENGE_MAX_ANALYSES fois par sujet, jusqu'au 21 décembre. Les analyses sont gardées
+// même avec des réponses manquantes, CHALLENGE_MAX_ANALYSES fois par sujet, jusqu'au 22 décembre. Les analyses sont gardées
 // dans challenge_reponses.analyses. soumis_at n'est posé que pour une copie complète (déblocage des bonus, Klaviyo).
 app.put('/api/challenge/reponses/:id', async (req, res) => {
   try {
     const ok = await challengeSujetAutorise(req, res); if (!ok) return;
-    if (Date.now() > CHALLENGE_REPONSES_FIN.getTime()) return res.status(410).json({ error: 'Les réponses étaient à rendre avant le 21 décembre à 23 h 59.' });
+    if (challengeArchive(ok.sujet)) return res.status(410).json({ error: 'Ces anciennes réponses sont en lecture seule : le challenge repart à zéro avec les nouveaux sujets par niveau.' });
+    if (Date.now() > CHALLENGE_REPONSES_FIN.getTime()) return res.status(410).json({ error: 'Les réponses étaient à rendre avant le 22 décembre à 23 h 59.' });
     const questions = challengeQuestionsDe(ok.sujet);
     if (!questions?.length) return res.status(400).json({ error: 'La saisie des réponses de ce sujet arrive bientôt.' });
     const b = req.body || {}, src = b.reponses && typeof b.reponses === 'object' ? b.reponses : {};
