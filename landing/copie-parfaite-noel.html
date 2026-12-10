@@ -684,11 +684,7 @@ footer .wrap { padding-block: 28px; display: flex; flex-wrap: wrap; justify-cont
 
       <div>
         <div class="closed-note" id="closed" hidden>
-          <span class="hand" style="font-size:1.8rem">Inscriptions closes</span>
-          <h3>Les inscriptions au challenge sont terminées.</h3>
-          <p>Vous pouvez continuer à préparer le CRPE avec PassCRPE : <b>un mois offert</b>, sans engagement.</p>
-          <p><a class="btn" href="/?auth=register">Je m'inscris à PassCRPE →</a></p>
-          <p style="font-size:.9rem">Déjà inscrit·e au challenge ? <a href="/copie-parfaite-noel/tableau-de-bord">Accéder à mon tableau de bord</a></p>
+          <p><a class="btn" href="/?auth=register">S'inscrire à PassCRPE →</a></p>
         </div>
         <div class="deja" id="deja-bar">
           <p><b>Déjà inscrit·e sur PassCRPE ?</b> Connectez-vous : vous n'aurez que votre téléphone et votre sujet optionnel à indiquer.</p>
@@ -1138,7 +1134,7 @@ function showClosed() {
   form.hidden = true;
   ["deja-bar", "deja-login", "deja-form"].forEach(id => { $(id).hidden = true; });
   $("closed").hidden = false;
-  document.querySelectorAll('a[href="#inscription"]').forEach(a => { a.textContent = "Inscriptions closes"; });
+  document.querySelectorAll('a[href="#inscription"]').forEach(a => { a.textContent = "S'inscrire à PassCRPE →"; a.href = "/?auth=register"; });
 }
 
 /* Retour depuis le lien de l'e-mail de confirmation Supabase (#access_token=…&type=signup, ou #error_code=… si le lien
