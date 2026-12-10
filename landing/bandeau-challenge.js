@@ -6,7 +6,7 @@
 (function () {
   var KEY = "pc_challenge_noel_2026_closed";
   try { if (localStorage.getItem(KEY) === "1") return; } catch (e) {}
-  if (new Date() > new Date("2026-12-21T23:59:59+01:00")) return;
+  if (new Date() > new Date("2026-12-10T10:20:00+01:00")) return;
   if (/^\/copie-parfaite-noel/.test(location.pathname) || document.getElementById("pc-challenge-bar")) return;
   var css = '#pc-challenge-bar{position:relative;background:#18264F;color:#FFFFFF;font-size:15px;line-height:1.4;z-index:101;font-family:Inter,system-ui,sans-serif}'
     + '#pc-challenge-bar .pc-cb-link{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;padding:10px 48px;color:inherit;text-decoration:none;text-align:center}'

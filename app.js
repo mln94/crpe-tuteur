@@ -409,7 +409,8 @@ app.post('/api/profil/klaviyo', async (req, res) => {
    comme pour l'inscription classique. */
 const KLAVIYO_LIST_CHALLENGE_NOEL_2026 = 'Ur27fb'; // « Challenge Copie Parfaite avant Noël 2026 »
 // Inscriptions rouvertes le 2026-12-09 sans date annoncée : au plus tard jusqu'au rendu des copies (21 déc. 23:59)
-const CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS = new Date('2026-12-21T23:59:59+01:00');
+// Inscriptions closes le 10 décembre 2026 à 10 h 20 (demande de l'utilisateur)
+const CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS = new Date('2026-12-10T10:20:00+01:00');
 // 3e sujet (optionnel), choisi à l'inscription ; « aucun » = seulement maths et français
 const CHALLENGE_SUJETS_OPTIONNELS = new Set(['aucun', 'histoire-geographie', 'emc', 'anglais', 'sciences-technologie', 'arts']);
 // Concours préparé : mêmes libellés que l'app PassCRPE (CONCOURS_LIST de src/App.jsx), qui l'exige pour ouvrir le profil

@@ -226,7 +226,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         </div>
         <button class="btn" type="submit" id="submit">Se connecter</button>
       </form>
-      <p class="small">Pas encore inscrit·e ? <a href="/copie-parfaite-noel#inscription">Inscrivez-vous au challenge</a> (gratuit).</p>
+      <p class="small">Les inscriptions au challenge sont closes. Pas encore de compte ? <a href="/?auth=register">Inscrivez-vous à PassCRPE</a> (un mois offert).</p>
     </div>
 
     <!-- Connecté, informations manquantes : concours, académie, année du CRPE -->
@@ -458,7 +458,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     if (!d.inscrit) {
       $("pas-inscrit-txt").innerHTML = d.inscriptions_ouvertes
         ? "Votre compte PassCRPE n'est pas encore inscrit au challenge. <a href=\"/copie-parfaite-noel#inscription\">Inscrivez-vous ici</a> (gratuit, inscriptions encore ouvertes), puis revenez sur cette page."
-        : "Ce compte n'est pas inscrit au challenge, et les inscriptions sont closes. Une erreur ? Écrivez-nous à <a href=\"mailto:contact@passcrpe.fr\">contact@passcrpe.fr</a>.";
+        : "Ce compte n'est pas inscrit au challenge, et les inscriptions sont closes. Vous pouvez continuer à vous préparer avec <a href=\"/app\">PassCRPE</a>. Une erreur ? Écrivez-nous à <a href=\"mailto:contact@passcrpe.fr\">contact@passcrpe.fr</a>.";
     }
     $("apercu").hidden = !d.apercu;
     if (d.apercu) {
