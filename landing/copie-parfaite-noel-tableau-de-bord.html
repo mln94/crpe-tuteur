@@ -302,7 +302,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       </form>
     </div>
 
-    <!-- Tableau de bord : les trois sujets (maths, français, sujet optionnel choisi à l'inscription) -->
+    <!-- Tableau de bord : maths, français et, s'il a été choisi à l'inscription, le sujet optionnel -->
     <div class="done" id="done" hidden tabindex="-1">
       <p class="hand">La Copie Parfaite avant Noël</p>
       <h1 id="done-title">Bienvenue dans le challenge</h1>
@@ -318,7 +318,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
           <p><b>Rejoignez le groupe Facebook du challenge</b> : annonces, entraide entre candidats et réponses à vos questions.</p>
           <a class="btn-fb" href="https://www.facebook.com/groups/1789421825661180" target="_blank" rel="noopener">Rejoindre le groupe Facebook</a>
         </div>
-        <h2>Vos 3 sujets blancs</h2>
+        <h2 id="sujets-titre">Vos sujets blancs</h2>
         <p class="attente" id="attente" hidden>⏳ Les sujets sont en attente : ils seront prêts le 10 décembre à minuit. Revenez à ce moment-là pour les télécharger et rédiger vos réponses.</p>
         <p class="sub" id="sujets-intro">Choisissez un sujet : téléchargez-le, puis rédigez et soumettez vos réponses ici, à votre rythme, jusqu'au 21 décembre à 23 h 59.</p>
         <ul class="sujets" id="sujets"></ul>
@@ -466,6 +466,8 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     }
     var avant = Date.now() < new Date(d.ouverture).getTime();
     $("attente").hidden = !avant;
+    // Sans sujet optionnel : seulement Mathématiques et Français
+    $("sujets-titre").textContent = d.sujets.length === 3 ? "Vos 3 sujets blancs" : d.sujets.length === 2 ? "Vos 2 sujets blancs : mathématiques et français" : "Vos sujets blancs";
     $("sujets").innerHTML = d.sujets.map(function (s, i) {
       var etat = !s.disponible ? (avant ? "En attente · prêt le 10 décembre" : "Bientôt en ligne")
         : s.soumis_at ? "✓ Réponses soumises le " + dateCourte(s.soumis_at)
