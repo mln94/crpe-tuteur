@@ -950,30 +950,52 @@ app.post('/api/challenge/document/:id', async (req, res) => {
    des conseils courts et précis pour viser la copie parfaite. 4 soumissions par sujet (CHALLENGE_MAX_ANALYSES). */
 const CHALLENGE_MAX_ANALYSES = 4;
 const CHALLENGE_MODELE_ANALYSE = 'claude-opus-5-5';
-const CHALLENGE_SYSTEME_ANALYSE = `Tu es correcteur expert du CRPE (concours de recrutement de professeurs des écoles), membre de jury, rigoureux et bienveillant. Un candidat du challenge PassCRPE « La Copie Parfaite avant Noël » te soumet sa copie pour l'améliorer avant de la soumettre de nouveau.
+const CHALLENGE_SYSTEME_ANALYSE = `Tu es correcteur expert du CRPE (concours de recrutement de professeurs des écoles), membre de jury, rigoureux et bienveillant. Un candidat du challenge PassCRPE « La Copie Parfaite avant Noël » te soumet des exercices de sa copie pour les améliorer avant de les soumettre de nouveau.
 
-Ton but : lui dire précisément ce qui sépare sa copie d'une copie parfaite, et comment combler l'écart.
+Ton but : lui dire précisément ce qui sépare chaque réponse d'une réponse parfaite, et comment combler l'écart.
 
 Exigences absolues :
 - Exactitude totale. Vérifie chaque analyse grammaticale, chaque calcul, chaque définition avant de l'écrire. N'affirme rien dont tu n'es pas certain ; si une réponse est juste, ne lui invente pas de défaut.
 - Appuie-toi sur le sujet fourni (texte, numéros de lignes, barème) et sur les attendus du jury du CRPE (terminologie grammaticale officielle, justification systématique, rédaction soignée).
 - Ne rédige pas la réponse à la place du candidat : nomme l'erreur ou le manque, donne la règle, la notion ou l'élément attendu, et dis comment corriger. Pour une erreur factuelle simple (nature d'un mot, résultat d'un calcul), tu peux donner la bonne réponse avec sa justification.
-- Signale aussi les fautes d'orthographe, de syntaxe ou de ponctuation de la copie : le jury les sanctionne.
-- N'analyse que les exercices présents dans la copie : ne mentionne jamais les exercices ou questions que le candidat n'a pas soumis. À l'intérieur d'un exercice soumis, une question oubliée se signale en quelques mots.
+- Signale aussi les fautes d'orthographe, de syntaxe ou de ponctuation : le jury les sanctionne.
+- N'analyse que les exercices présents dans la copie ; ne mentionne jamais les autres. À l'intérieur d'un exercice soumis, une question oubliée se signale en quelques mots.
 
 Forme (impérative) :
 - Français impeccable, vouvoiement, ton direct et encourageant, sans formule creuse ni préambule.
-- Court : 300 mots au maximum, moins si la copie est bonne. Va droit au but : une ou deux phrases par point.
-- Utilise uniquement cette mise en forme : titres « ### », listes « - » sur un seul niveau (jamais de sous-liste), gras « **…** ». Pas de tableau, pas d'émoji.
-- Structure :
-### Bilan
-Deux phrases maximum : niveau global de la copie et principal levier de progrès.
-### À corriger
-Une puce par question qui perd des points, dans l'ordre du sujet, commençant par sa référence en gras (ex. **A.1 Q2**) : le problème précis, puis la correction ou la méthode attendue. Ne cite pas les questions déjà parfaites ici.
-### Déjà réussi
-Une seule ligne listant les questions parfaites (omets cette partie s'il n'y en a aucune).
-### Pour la prochaine soumission
-Deux ou trois actions prioritaires, concrètes.`;
+- Réponds au format JSON demandé :
+  - « bilan » : deux phrases au maximum sur l'ensemble des exercices soumis (niveau et principal levier de progrès).
+  - « exercices » : une entrée par exercice soumis, avec son identifiant exact et son « analyse » : 120 mots au maximum, des puces « - » sur un seul niveau, une par point qui perd des points, commençant par la référence de la question en gras (ex. **Q2**) : le problème précis, puis la correction ou la méthode attendue. Termine par une puce **Réussi** listant ce qui est parfait, s'il y a lieu. Si l'exercice est parfait, dis-le en une phrase.
+  - « priorites » : deux ou trois actions prioritaires, concrètes, d'une phrase chacune.
+- Dans les textes, utilise uniquement le gras « **…** » et les puces « - ». Pas de titre, pas de tableau, pas d'émoji.`;
+
+// Coût des analyses : tarifs Claude par million de tokens, en dollars (entrée, sortie, écriture et lecture du cache)
+const CHALLENGE_TARIFS = {
+  'claude-opus-5-5': { entree: 4, sortie: 20, cacheEcriture: 5, cacheLecture: 0.2 },
+  'claude-opus-4-8': { entree: 5, sortie: 25, cacheEcriture: 6.25, cacheLecture: 0.5 },
+  'claude-sonnet-5-5': { entree: 2, sortie: 10, cacheEcriture: 2.5, cacheLecture: 0.1 },
+  'claude-sonnet-5': { entree: 2, sortie: 10, cacheEcriture: 2.5, cacheLecture: 0.2 },
+};
+function challengeCout(usage, model) {
+  const t = CHALLENGE_TARIFS[model] || CHALLENGE_TARIFS[CHALLENGE_MODELE_ANALYSE];
+  const u = { entree: usage?.input_tokens || 0, sortie: usage?.output_tokens || 0,
+    cache_ecriture: usage?.cache_creation_input_tokens || 0, cache_lecture: usage?.cache_read_input_tokens || 0 };
+  const cout = (u.entree * t.entree + u.sortie * t.sortie + u.cache_ecriture * t.cacheEcriture + u.cache_lecture * t.cacheLecture) / 1e6;
+  return { modele: model, input_tokens: u.entree + u.cache_ecriture + u.cache_lecture, output_tokens: u.sortie,
+    cache_ecriture_tokens: u.cache_ecriture, cache_lecture_tokens: u.cache_lecture, cout_usd: Math.round(cout * 1e6) / 1e6 };
+}
+// Analyses renvoyées à la page : sans les tokens ni le coût (réservés à l'admin dans Supabase)
+const challengeAnalysesPubliques = analyses => (Array.isArray(analyses) ? analyses : []).map(a => ({
+  at: a.at, exercices: a.exercices, textes: a.textes, bilan: a.bilan, priorites: a.priorites, par_exercice: a.par_exercice, texte: a.texte }));
+// Dernier texte corrigé de chaque exercice et sa dernière correction (les nouvelles soumissions n'envoient que le neuf ou le modifié)
+function challengeDernieresCorrections(analyses) {
+  const texte = {}, correction = {};
+  for (const a of analyses) {
+    for (const [id, t] of Object.entries(a.textes || {})) texte[id] = t;
+    for (const [id, c] of Object.entries(a.par_exercice || {})) correction[id] = c;
+  }
+  return { texte, correction };
+}
 
 // PDF des sujets (base64), gardés en mémoire le temps de vie du serveur
 const challengePdfCache = new Map();
@@ -988,35 +1010,35 @@ async function challengeSujetPdf(sujet) {
   return b64;
 }
 
-// Nombre de soumissions déjà utilisées par exercice (une analyse sans liste d'exercices compte pour tous)
-function challengeUsageExercices(analyses, questions) {
-  const u = Object.fromEntries(questions.map(q => [q.id, 0]));
-  for (const a of analyses) for (const id of (Array.isArray(a.exercices) ? a.exercices : Object.keys(u))) if (id in u) u[id]++;
-  return u;
-}
-
-async function challengeAnalyser(user, sujet, questions, reponses, analysesAvant, usage = {}) {
-  // questions : uniquement les exercices rédigés envoyés à l'analyse
-  const copie = questions.map(q => `## ${q.titre} (soumission ${(usage[q.id] || 0) + 1} sur ${CHALLENGE_MAX_ANALYSES} pour cet exercice)\nConsigne : ${q.consigne}\nRéponse du candidat :\n${reponses[q.id].trim()}`).join('\n\n');
-  const precedente = analysesAvant.length ? analysesAvant[analysesAvant.length - 1].texte : null;
+async function challengeAnalyser(user, sujet, questions, reponses, analysesAvant) {
+  // questions : uniquement les exercices nouveaux ou modifiés envoyés à l'analyse
+  const { correction } = challengeDernieresCorrections(analysesAvant);
+  const copie = questions.map(q => `<exercice id="${q.id}">\n## ${q.partie} · ${q.titre}\nConsigne : ${q.consigne}\nRéponse du candidat :\n${reponses[q.id].trim()}` +
+    (correction[q.id] ? `\n\nTa correction précédente de cet exercice (signale en une demi-phrase ce qui a progressé ou non) :\n${correction[q.id]}` : '') + '\n</exercice>').join('\n\n');
   const libre = questions.some(q => q.id === 'copie');
   const consigne = `Sujet : ${challengeTitre(sujet)}. ${sujet.bonus ? "Exercices d'entraînement : l'énoncé complet de chaque exercice figure dans sa consigne."
-    : sujet.entrainement ? "Le sujet complet (documents, questions et barème) est dans le PDF joint. Chaque partie de la copie correspond à un exercice du sujet : le candidat y répond aux questions de cet exercice en reprenant leur numérotation ; rattache chaque réponse à sa question."
-    : libre ? "Le sujet complet (documents, questions et barème) est dans le PDF joint. Le candidat a rédigé sa copie d'un seul tenant, en reprenant la numérotation du sujet : rattache chaque réponse à sa question, et considère comme non traitées les questions absentes."
+    : sujet.entrainement ? "Le sujet complet (documents, questions et barème) est dans le PDF joint. Chaque exercice de la copie correspond à un exercice du sujet : le candidat y répond aux questions de cet exercice en reprenant leur numérotation ; rattache chaque réponse à sa question."
+    : libre ? "Le sujet complet (documents, questions et barème) est dans le PDF joint. Le candidat a rédigé sa copie d'un seul tenant, en reprenant la numérotation du sujet : rattache chaque réponse à sa question."
     : 'Le sujet complet (texte et questions) est dans le PDF joint ; les consignes ci-dessous en sont un résumé.'}
-La copie ne contient que les exercices que le candidat a choisi de soumettre : analyse-les tous, et n'évoque jamais les autres exercices du sujet.${precedente ? `\n\nTon analyse de la soumission précédente, pour mesurer les progrès (commence le bilan par une demi-phrase sur ce qui a progressé ou non) :\n<analyse_precedente>\n${precedente}\n</analyse_precedente>` : ''}
+Soumission ${analysesAvant.length + 1} sur ${CHALLENGE_MAX_ANALYSES} pour ce sujet. La copie ne contient que les exercices nouveaux ou modifiés depuis la dernière correction.
 
 <copie>
 ${copie}
 </copie>
 
-Analyse cette copie en respectant strictement la structure et la longueur demandées.`;
+Analyse ces exercices en respectant strictement le format et les longueurs demandés.`;
   const contenu = [];
   if (!sujet.bonus) {
     const pdf = await challengeSujetPdf(sujet);
     if (pdf) contenu.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf }, title: challengeTitre(sujet), cache_control: { type: 'ephemeral' } });
   }
   contenu.push({ type: 'text', text: consigne });
+  const ids = questions.map(q => q.id);
+  const schema = { type: 'object', additionalProperties: false, required: ['bilan', 'exercices', 'priorites'], properties: {
+    bilan: { type: 'string' },
+    exercices: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'analyse'],
+      properties: { id: { type: 'string', enum: ids }, analyse: { type: 'string' } } } },
+    priorites: { type: 'array', items: { type: 'string' } } } };
   const debut = Date.now();
   const meta = { user_id: user.id, type_evenement: 'challenge_analyse', matiere: sujet.cle };
   let msg;
@@ -1026,7 +1048,7 @@ Analyse cette copie en respectant strictement la structure et la longueur demand
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default', // en cas de refus du modèle, l'API relance la même demande sur un modèle de repli
-      output_config: { effort: 'high' },
+      output_config: { effort: 'high', format: { type: 'json_schema', schema } },
       system: [{ type: 'text', text: CHALLENGE_SYSTEME_ANALYSE, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: contenu }],
     }, { timeout: 240_000, maxRetries: 1 });
@@ -1034,11 +1056,16 @@ Analyse cette copie en respectant strictement la structure et la longueur demand
     logConsommation({ meta, model: CHALLENGE_MODELE_ANALYSE, usage: null, dureeMs: Date.now() - debut, success: false, erreur: `${e.status || ''} ${e.message}`.trim() });
     throw e;
   }
-  const texte = (msg.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
-  const valide = msg.stop_reason !== 'refusal' && texte;
-  logConsommation({ meta, model: msg.model, usage: msg.usage, dureeMs: Date.now() - debut, success: !!valide, erreur: valide ? null : `stop_reason ${msg.stop_reason}` });
-  if (!valide) throw new Error(`Analyse vide (stop_reason : ${msg.stop_reason})`);
-  return texte;
+  const brut = (msg.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+  let res = null;
+  try { res = msg.stop_reason === 'end_turn' ? JSON.parse(brut) : null; } catch { res = null; }
+  const valide = !!(res && Array.isArray(res.exercices) && res.exercices.length);
+  logConsommation({ meta, model: msg.model, usage: msg.usage, dureeMs: Date.now() - debut, success: valide, erreur: valide ? null : `stop_reason ${msg.stop_reason}` });
+  if (!valide) throw new Error(`Analyse invalide (stop_reason : ${msg.stop_reason})`);
+  const par_exercice = {};
+  for (const e of res.exercices) if (ids.includes(e.id) && String(e.analyse || '').trim()) par_exercice[e.id] = String(e.analyse).trim();
+  return { bilan: String(res.bilan || '').trim(), priorites: (res.priorites || []).map(String).filter(Boolean), par_exercice,
+    ...challengeCout(msg.usage, msg.model), duree_ms: Date.now() - debut };
 }
 
 // Sujet blanc d'entraînement : lien de téléchargement signé (2 minutes), selon le concours du compte (Bac + 3 ou Bac + 5)
@@ -1071,7 +1098,7 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ titre: challengeTitre(ok.sujet), questions: challengeQuestionsDe(ok.sujet), reponses: data?.reponses || {},
       soumis_at: data?.soumis_at || null, nb_soumissions: data?.nb_soumissions || 0, enregistre_at: data?.updated_at || null,
-      analyses: Array.isArray(data?.analyses) ? data.analyses : [], max_analyses: CHALLENGE_MAX_ANALYSES,
+      analyses: challengeAnalysesPubliques(data?.analyses), max_analyses: CHALLENGE_MAX_ANALYSES,
       ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime(), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,
       soumission_debut: ok.sujet.bonus ? CHALLENGE_BONUS_SOUMISSION.toISOString() : null });
   } catch (err) {
@@ -1111,24 +1138,29 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
       if (error) throw new Error(error.message);
       return res.json({ ok: true, enregistre_at: maintenant, soumis_at: avant?.soumis_at || null, nb_soumissions: avant?.nb_soumissions || 0 });
     }
-    // 4 soumissions par exercice : seuls les exercices rédigés et pas encore épuisés partent à l'IA
-    const usage = challengeUsageExercices(analysesAvant, questions);
-    const aAnalyser = questions.filter(q => reponses[q.id] && usage[q.id] < CHALLENGE_MAX_ANALYSES);
+    // 4 soumissions par sujet ; seuls les exercices nouveaux ou modifiés depuis leur dernière correction partent à l'IA
+    if (analysesAvant.length >= CHALLENGE_MAX_ANALYSES)
+      return res.status(429).json({ error: `Vous avez utilisé vos ${CHALLENGE_MAX_ANALYSES} soumissions pour ce sujet.`, analyses: challengeAnalysesPubliques(analysesAvant) });
+    const { texte: dejaCorrige } = challengeDernieresCorrections(analysesAvant);
+    const aAnalyser = questions.filter(q => reponses[q.id] && reponses[q.id].trim() !== String(dejaCorrige[q.id] ?? '').trim());
     if (!aAnalyser.length)
-      return res.status(429).json({ error: `Les exercices rédigés ont déjà utilisé leurs ${CHALLENGE_MAX_ANALYSES} soumissions. Rédigez un autre exercice pour le soumettre.`, analyses: analysesAvant });
-    // Brouillon enregistré d'abord : si l'analyse échoue, rien n'est perdu et la soumission n'est pas décomptée
+      return res.status(400).json({ error: "Aucune réponse nouvelle ou modifiée depuis la dernière correction : rédigez ou modifiez au moins une réponse avant de soumettre.", analyses: challengeAnalysesPubliques(analysesAvant) });
+    // Réponses enregistrées d'abord : si l'analyse échoue, rien n'est perdu et la soumission n'est pas décomptée
     { const { error } = await supabaseAdmin.from('challenge_reponses').upsert({ ...base, reponses, updated_at: maintenant }, { onConflict: 'challenge,user_id,sujet' });
       if (error) throw new Error(error.message); }
-    let texte;
-    try { texte = await challengeAnalyser(ok.user, ok.sujet, aAnalyser, reponses, analysesAvant, usage); }
+    let analyse;
+    try { analyse = await challengeAnalyser(ok.user, ok.sujet, aAnalyser, reponses, analysesAvant); }
     catch (e) {
       console.error('[challenge analyse IA]', e.status || '', e.message);
-      return res.status(502).json({ error: "L'analyse de votre copie n'a pas pu aboutir. Vos réponses sont bien enregistrées et cette soumission n'est pas décomptée : réessayez dans quelques instants.", enregistre_at: maintenant });
+      return res.status(502).json({ error: "La correction n'a pas pu aboutir. Vos réponses sont bien enregistrées et cette soumission n'est pas décomptée : réessayez dans quelques instants.", enregistre_at: maintenant });
     }
     maintenant = new Date().toISOString();
     const complete = questions.every(q => reponses[q.id]);
-    const analyses = [...analysesAvant, { at: maintenant, texte, exercices: aAnalyser.map(q => q.id), nb_repondues: aAnalyser.length, nb_questions: questions.length }];
-    const ligne = { ...base, reponses, updated_at: maintenant, analyses, nb_soumissions: (avant?.nb_soumissions || 0) + 1, ...(complete ? { soumis_at: maintenant } : {}) };
+    const entree = { at: maintenant, exercices: aAnalyser.map(q => q.id), textes: Object.fromEntries(aAnalyser.map(q => [q.id, reponses[q.id]])), ...analyse };
+    const analyses = [...analysesAvant, entree];
+    const totaux = analyses.reduce((t, a) => ({ i: t.i + (a.input_tokens || 0), o: t.o + (a.output_tokens || 0), c: t.c + (a.cout_usd || 0) }), { i: 0, o: 0, c: 0 });
+    const ligne = { ...base, reponses, updated_at: maintenant, analyses, nb_soumissions: (avant?.nb_soumissions || 0) + 1,
+      input_tokens: totaux.i, output_tokens: totaux.o, cout_usd: Math.round(totaux.c * 1e6) / 1e6, ...(complete ? { soumis_at: maintenant } : {}) };
     const { error } = await supabaseAdmin.from('challenge_reponses').upsert(ligne, { onConflict: 'challenge,user_id,sujet' });
     if (error) throw new Error(error.message);
     if (complete && !ok.sujet.entrainement && process.env.KLAVIYO_PRIVATE_API_KEY) {
@@ -1136,7 +1168,7 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
       catch (e) { console.error('[challenge réponses Klaviyo]', e.message); }
     }
     res.json({ ok: true, enregistre_at: maintenant, soumis_at: complete ? maintenant : avant?.soumis_at || null,
-      nb_soumissions: ligne.nb_soumissions, analyses, max_analyses: CHALLENGE_MAX_ANALYSES });
+      nb_soumissions: ligne.nb_soumissions, analyses: challengeAnalysesPubliques(analyses), max_analyses: CHALLENGE_MAX_ANALYSES });
   } catch (err) {
     console.error('[challenge réponses enregistrement]', err.message);
     res.status(500).json({ error: "Vos réponses n'ont pas pu être enregistrées. Réessayez." });
