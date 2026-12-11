@@ -7045,6 +7045,8 @@ const QUIZ_NIVEAUX = [['facile', 'Facile'], ['intermediaire', 'Intermédiaire'],
 const QUIZ_NIVEAU_CLE = 'quiz_app_niveau';
 const quizNiveauPref = () => { try { const v = localStorage.getItem(QUIZ_NIVEAU_CLE); return QUIZ_NIVEAUX.some(n => n[0] === v && !n[2]) ? v : 'facile'; } catch { return 'facile'; } };
 // Étiquettes d'une question : thème, niveau, classe de la question (quiz_questions.classe : 5e, 4e ou 3e ; rien si vide), puis l'objectif du programme
+// Classe affichée : celle de la question ; technologie, programme officiel par cycle (pas de répartition par classe) : Cycle 4
+const quizClasse = (classe, matiere) => classe || (matiere === 'technologie' ? 'Cycle 4' : null);
 function QuizEtiquettes({ q, mq }) {
   const niv = QUIZ_NIVEAUX.find(n => n[0] === q.niveau)?.[1];
   return (
@@ -7052,7 +7054,7 @@ function QuizEtiquettes({ q, mq }) {
       <div className="flex flex-wrap items-center gap-1.5 text-sm">
         <span className="font-semibold text-gray-500">{mq?.[2]} {mq?.[1]}{q.theme ? ` · ${q.theme}` : ''}</span>
         {niv && <span className={`text-[12px] font-bold rounded-full px-2 py-0.5 ${q.niveau === 'facile' ? 'bg-emerald-50 text-emerald-700' : q.niveau === 'intermediaire' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'}`}>{niv}</span>}
-        {q.classe && <span className="text-[12px] font-bold rounded-full px-2 py-0.5 bg-indigo-50 text-indigo-700">📘 {q.classe}</span>}
+        {quizClasse(q.classe, q.matiere) && <span className="text-[12px] font-bold rounded-full px-2 py-0.5 bg-indigo-50 text-indigo-700">📘 {quizClasse(q.classe, q.matiere)}</span>}
       </div>
       {q.objectif && <p className="mt-1 text-[12.5px] leading-snug text-gray-500"><b className="text-gray-600">Objectif du programme :</b> {q.objectif}</p>}
     </div>
@@ -7134,7 +7136,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
 
   // Série choisie par le serveur (seules ses questions sont téléchargées, pas les catalogues entiers)
   const matieresAleatoires = () => [...new Set(groupesMatieres.flatMap(g => g.items.flatMap(c => c.matieres)))];
-  const corpsSerie = (md) => md.type === 'erreurs' ? { ids: md.items }
+  const corpsSerie = (md) => md.type === 'erreurs' ? { ids: md.items.slice((md.page || 0) * QUIZ_SESSION, ((md.page || 0) + 1) * QUIZ_SESSION) }
     : { matieres: md.type === 'aleatoire' ? matieresAleatoires() : md.matieres, n: QUIZ_SESSION, niveau: md.niveau || niveau };
   const chargerSerie = (md) => quizApi('/api/quiz/serie', { method: 'POST', body: JSON.stringify(corpsSerie(md)) });
   // Série aléatoire préparée d'avance (à l'ouverture de l'onglet, puis après chaque soumission) : le clic est instantané
@@ -7327,9 +7329,16 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
     const n = session.questions.length, faite = soumission === 'faite', C = session.corrections || {};
     if (!n) return <div className={carte}>Aucune question disponible pour le moment.</div>;
     const nbRep = session.questions.filter((q, k) => repDe(q, k)).length;
+    // Erreurs à refaire : 10 par 10, puis les 10 suivantes
+    const revoir = mode?.type === 'erreurs', page = mode?.page || 0, resteErreurs = revoir ? Math.max(0, mode.items.length - (page + 1) * QUIZ_SESSION) : 0;
+    const titreSerie = revoir ? `🔁 Mes erreurs à refaire${mode.items.length > QUIZ_SESSION ? ` · ${page * QUIZ_SESSION + 1}-${page * QUIZ_SESSION + n} sur ${mode.items.length}` : ''}` : '🎲 Questions aléatoires';
     const boutonsSuite = (
       <div className="flex flex-col min-[600px]:flex-row gap-2 justify-center">
-        <button onClick={() => lancer({ type: 'aleatoire' })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">{QUIZ_SESSION} questions de plus →</button>
+        {revoir
+          ? resteErreurs > 0
+            ? <button onClick={() => lancer({ ...mode, page: page + 1 })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">{Math.min(QUIZ_SESSION, resteErreurs)} erreur{Math.min(QUIZ_SESSION, resteErreurs) > 1 ? 's' : ''} suivante{Math.min(QUIZ_SESSION, resteErreurs) > 1 ? 's' : ''} →</button>
+            : <button onClick={() => lancer({ type: 'aleatoire' })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">🎲 {QUIZ_SESSION} questions aléatoires →</button>
+          : <button onClick={() => lancer({ type: 'aleatoire' })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">{QUIZ_SESSION} questions de plus →</button>}
         <button onClick={() => setEtape('choix')} className="min-h-[48px] px-6 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50">Changer de mode</button>
       </div>
     );
@@ -7341,17 +7350,17 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
             <>
               <div className="text-5xl">{pc >= 0.8 ? '🏆' : pc >= 0.5 ? '👏' : '💪'}</div>
               <h1 className="mt-3 text-2xl font-bold text-gray-900">{session.score} / {session.recap.length} bonnes réponses</h1>
-              <p className="mt-1 text-gray-500">🎲 Questions aléatoires · corrections ci-dessous</p>
+              <p className="mt-1 text-gray-500">{titreSerie} · corrections ci-dessous</p>
               {objectif && <div className="mt-4 text-left">{objectif}</div>}
               <div className="mt-5">{boutonsSuite}</div>
             </>
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <b className="text-lg text-gray-900">🎲 Questions aléatoires</b>
+                <b className="text-lg text-gray-900">{titreSerie}</b>
                 {pastille}
               </div>
-              <p className="mt-1 text-sm text-gray-500">{n} questions de niveau <b>{QUIZ_NIVEAUX.find(x => x[0] === niveau)?.[1]}</b>, toutes matières confondues. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</p>
+              <p className="mt-1 text-sm text-gray-500">{revoir ? <>{n} question{n > 1 ? 's' : ''} que vous aviez ratée{n > 1 ? 's' : ''}. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</> : <>{n} questions de niveau <b>{QUIZ_NIVEAUX.find(x => x[0] === niveau)?.[1]}</b>, toutes matières confondues. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</>}</p>
               <div className="mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className="block h-full bg-indigo-600 transition-[width]" style={{ width: `${nbRep / n * 100}%` }} /></div>
               <p className="mt-1.5 text-xs font-semibold text-gray-500 tabular-nums">{nbRep} / {n} répondue{nbRep > 1 ? 's' : ''}</p>
             </>
@@ -7523,7 +7532,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
             {retour(mode?.type === 'matiere' ? 'matieres' : 'choix', mode?.type === 'matiere' ? 'Matières' : 'Quiz')}
             {erreur && !session ? blocErreur : !session ? (
               <div className={`${carte} flex items-center gap-3 text-gray-500`}><Loader2 className="w-5 h-5 animate-spin" /> Préparation de vos {QUIZ_SESSION} questions…</div>
-            ) : mode?.type === 'aleatoire' ? serieComplete() : (() => {
+            ) : mode?.type === 'aleatoire' || mode?.type === 'erreurs' ? serieComplete() : (() => {
               const q = session.questions[session.i];
               if (!q) return <div className={carte}>{mode?.type === 'erreurs' ? 'Ces questions ne sont plus disponibles.' : 'Aucune question disponible pour le moment.'}</div>;
               const n = session.questions.length, mq = nomMatiere(q.matiere);
@@ -7636,6 +7645,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
 function ErreursQuizView({ onRefaire }) {
   const [erreurs, setErreurs] = useState(null);
   const [filtre, setFiltre] = useState('toutes');
+  const [pageListe, setPageListe] = useState(0);
   useEffect(() => {
     let fini = false;
     (async () => {
@@ -7657,7 +7667,8 @@ function ErreursQuizView({ onRefaire }) {
   const presentes = QUIZ_MATIERES_APP.filter(m => erreurs.some(e => e.matiere === m[0]));
   const liste = filtre === 'toutes' ? erreurs : erreurs.filter(e => e.matiere === filtre);
   const pill = (on) => `px-3.5 py-1.5 rounded-full text-[13px] font-bold border transition-colors ${on ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-300'}`;
-  const aRefaire = liste.slice(0, QUIZ_SESSION);
+  const pages = Math.max(1, Math.ceil(liste.length / QUIZ_SESSION)), pg = Math.min(pageListe, pages - 1);
+  const visibles = liste.slice(pg * QUIZ_SESSION, (pg + 1) * QUIZ_SESSION);
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
       <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Erreurs du quiz</h1>
@@ -7671,17 +7682,17 @@ function ErreursQuizView({ onRefaire }) {
             <p className="text-xs text-gray-500">question{liste.length > 1 ? 's' : ''} à revoir</p>
             {presentes.length > 1 && (
               <div className="flex flex-wrap gap-2 mt-4">
-                <button onClick={() => setFiltre('toutes')} className={pill(filtre === 'toutes')}>Toutes</button>
-                {presentes.map(([id, label, emoji]) => <button key={id} onClick={() => setFiltre(id)} className={pill(filtre === id)}>{emoji} {label}</button>)}
+                <button onClick={() => { setFiltre('toutes'); setPageListe(0); }} className={pill(filtre === 'toutes')}>Toutes</button>
+                {presentes.map(([id, label, emoji]) => <button key={id} onClick={() => { setFiltre(id); setPageListe(0); }} className={pill(filtre === id)}>{emoji} {label}</button>)}
               </div>
             )}
-            <button onClick={() => onRefaire(aRefaire.map(e => ({ id: e.id, matiere: e.matiere })))}
+            <button onClick={() => onRefaire(liste.map(e => ({ id: e.id, matiere: e.matiere })))}
               className="mt-4 w-full min-[600px]:w-auto min-h-[46px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
-              🔁 Refaire {aRefaire.length > 1 ? `ces ${aRefaire.length} questions` : 'cette question'} →
+              🔁 Refaire {liste.length > QUIZ_SESSION ? `mes erreurs, ${QUIZ_SESSION} par ${QUIZ_SESSION}` : liste.length > 1 ? `ces ${liste.length} questions` : 'cette question'} →
             </button>
           </div>
           <ul className="flex flex-col gap-2.5">
-            {liste.map(e => {
+            {visibles.map(e => {
               const m = QUIZ_MATIERES_APP.find(x => x[0] === e.matiere);
               return (
                 <li key={e.id} className="bg-white border border-gray-200 rounded-[16px] px-4 py-3.5">
@@ -7692,6 +7703,13 @@ function ErreursQuizView({ onRefaire }) {
               );
             })}
           </ul>
+          {pages > 1 && (
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <button disabled={pg === 0} onClick={() => setPageListe(pg - 1)} className="min-h-[42px] px-4 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-700 disabled:opacity-40">← 10 précédentes</button>
+              <span className="text-sm font-semibold text-gray-500 tabular-nums">{pg * QUIZ_SESSION + 1}-{pg * QUIZ_SESSION + visibles.length} sur {liste.length}</span>
+              <button disabled={pg >= pages - 1} onClick={() => setPageListe(pg + 1)} className="min-h-[42px] px-4 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-700 disabled:opacity-40">10 suivantes →</button>
+            </div>
+          )}
         </>
       )}
     </div>

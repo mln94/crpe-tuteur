@@ -22,6 +22,9 @@ FICHIERS = {
     'anglais': ['anglais_facile', 'anglais_inter', 'anglais_difficile', 'anglais_complements', 'anglais_axes', 'ang_c6a', 'ang_c6b', 'ang_c5a', 'ang_c5b', 'ang_c4a', 'ang_c4b', 'ang_c3a', 'ang_c3b', 'ang_rla', 'ang_rlog'],
 }
 REF = {(m, c): dict(classe=cl, theme=t, sous_theme=st, objectifs=o) for m, c, cl, t, st, s, o in R}
+# EMC : classe de chaque question (texte de la question → « 5e », « 4e » ou « 3e ») d'après le programme d'EMC de 2024,
+# dont les thèmes sont annuels ; une question absente n'a pas de classe (sujet hors des thèmes du cycle 4)
+EMC_CLASSES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'emc_classes_2024.json'), encoding='utf-8'))
 
 def ref_fm(ref, obj, prog):
     i = int(ref[1:])
@@ -70,6 +73,9 @@ def lignes(matiere, prog=None):
                     titre = re.sub(r'^Thème \d+ : ', '', r['sous_theme'])
                     meta.update(theme=f"{r['theme']} {r['classe']} · {titre}", sous_theme=meta['objectif'])
             for v in n['variantes']:
+                if matiere == 'emc':
+                    # Classe de la question selon le programme d'EMC de 2024 (BO n°24 du 13 juin 2024 : 5e, 4e, 3e), voir emc_classes_2024.json
+                    meta = {**meta, 'classe': EMC_CLASSES.get(v['question'])}
                 if v['type'] == 'qcm': assert v['reponse'] in v['choix'] and len(set(v['choix'])) == len(v['choix']), v['question']
                 niveaux[n['niveau']] += 1
                 rows.append(dict(matiere=matiere, ordre=len(rows) + 1, question=v['question'], choix=v['choix'], reponse=v['reponse'],
