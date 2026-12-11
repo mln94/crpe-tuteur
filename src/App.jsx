@@ -1035,7 +1035,9 @@ async function fetchTuteurProgress(userId) {
 // et, en facile, la version intermédiaire du même objectif est proposée dès que la réponse obtient au moins NOTION_ACQUISE/10
 const niveauExo = (q) => ((q?.niveau_difficulte || '').toLowerCase().startsWith('interm') ? 'Intermédiaire' : 'Facile');
 // Niveau des exercices du tuteur (Facile / Intermédiaire), choisi dans l'onglet Exercice et repris à l'ouverture d'une série
-const EXO_NIVEAUX = ['Facile', 'Intermédiaire'];
+// Le tuteur n'a pas encore d'exercices difficiles : Difficile est annoncé (à venir). Mélange : facile et intermédiaire.
+const EXO_NIVEAUX = ['Facile', 'Intermédiaire', 'Mélange'];
+const EXO_NIVEAUX_CHOIX = [['Facile'], ['Intermédiaire'], ['Difficile', true], ['Mélange']];
 const EXO_NIVEAU_CLE = 'exo_app_niveau';
 const exoNiveauPref = () => { try { const v = localStorage.getItem(EXO_NIVEAU_CLE); return EXO_NIVEAUX.includes(v) ? v : 'Facile'; } catch { return 'Facile'; } };
 const exoNiveauGarder = (v) => { try { localStorage.setItem(EXO_NIVEAU_CLE, v); } catch { /* rien */ } };
@@ -1048,7 +1050,7 @@ function NiveauChoix({ valeur, onChange, nbFacile, nbInter, couleur = 'indigo' }
   return (
     <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
       <span className="text-[11px] font-bold uppercase tracking-wide text-gray-400 mr-0.5">Niveau</span>
-      {[['Facile', nbFacile], ['Intermédiaire', nbInter]].map(([n, nb]) => (
+      {[['Facile', nbFacile], ['Intermédiaire', nbInter], ['Mélange', nbFacile != null && nbInter != null ? nbFacile + nbInter : null]].map(([n, nb]) => (
         <button
           key={n}
           onClick={() => valeur !== n && nb > 0 && onChange(n)}
@@ -4155,8 +4157,8 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
     const data = await fetchExercicesMaths(thematique, classe);
     setBanque(data);
     // Niveau choisi sans exercice pour ce thème et cette classe : niveau Facile
-    if (!revision && diff !== 'Facile' && !data.some(e => niveauExo(e) === diff)) { diff = 'Facile'; setDifficulte(diff); }
-    const shuffled = revision ? exercicesDejaFaits(data, revision.lignes, 'objectif_apprentissage') : await ordonnerParPriorite(shuffleArray(data.filter(e => niveauExo(e) === diff)), 'maths', 'objectif_apprentissage', authUser?.id || storage.get('crpe_user_id'));
+    if (!revision && diff === 'Intermédiaire' && !data.some(e => niveauExo(e) === diff)) { diff = 'Facile'; setDifficulte(diff); }
+    const shuffled = revision ? exercicesDejaFaits(data, revision.lignes, 'objectif_apprentissage') : await ordonnerParPriorite(shuffleArray(diff === 'Mélange' ? data : data.filter(e => niveauExo(e) === diff)), 'maths', 'objectif_apprentissage', authUser?.id || storage.get('crpe_user_id'));
     setExercises(shuffled);
     setLoadingEx(false);
     setAwaitingStart(shuffled.length > 0);
@@ -4727,6 +4729,8 @@ function pairQuestions(questions, completedIds = new Set(), difficulte = 'Facile
   const interm = questions.filter(q => niveauExo(q) === 'Intermédiaire');
   // Niveau intermédiaire choisi : les questions intermédiaires seules
   if (difficulte === 'Intermédiaire') return interm.filter(q => !completedIds.has(q.id)).map(q => ({ base: q, harder: null }));
+  // Mélange : facile et intermédiaire, dans l'ordre de priorité de la banque
+  if (difficulte === 'Mélange') return questions.filter(q => !completedIds.has(q.id)).map(q => ({ base: q, harder: null }));
   const facile = questions.filter(q => niveauExo(q) === 'Facile');
 
   const pairs = [];
@@ -4900,7 +4904,8 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
       setPairs(revision ? exercicesDejaFaits(questionsRef.current, revision.lignes, 'objectif').map(q => ({ base: q, harder: null }))
         : (() => {
             // Niveau choisi dans l'onglet Exercice (Facile si ce thème et cette classe n'ont pas d'exercice intermédiaire)
-            const d = exoNiveauPref() === 'Intermédiaire' && questionsRef.current.some(q => niveauExo(q) === 'Intermédiaire') ? 'Intermédiaire' : 'Facile';
+            const pref = exoNiveauPref();
+            const d = pref === 'Intermédiaire' && !questionsRef.current.some(q => niveauExo(q) === 'Intermédiaire') ? 'Facile' : pref;
             setDifficulte(d);
             return pairQuestions(questionsRef.current, completedIds, d);
           })());
@@ -6738,12 +6743,12 @@ function SiteHeader({ authUser, profile, onSupport }) {
   return <div ref={ref} className="flex-shrink-0 min-[1100px]:hidden" dangerouslySetInnerHTML={{ __html: APP_NAV_HTML }} />;
 }
 
-// Navigation : onglets (Accueil, Exercice, Quiz, Réviser mes erreurs, Mes progrès) + Compte. Chaque onglet regroupe des écrans
+// Navigation : onglets (Accueil, Exercices, Quiz, Réviser mes erreurs, Mes progrès) + Compte. Chaque onglet regroupe des écrans
 // existants, affichés en sous-onglets (SousOnglets). activeTab garde l'identifiant de l'écran (parcours, stats…).
 // ---------------------------------------------------------------------------
 const SECTIONS_APP = [
   { id: 'accueil',   label: 'Accueil',       icon: Home,       ecrans: ['accueil'] },
-  { id: 'entrainer', label: 'Exercice',      icon: PenLine,    ecrans: ['exercice', 'parcours', 'seances', 'epreuves', 'chat'] },
+  { id: 'entrainer', label: 'Exercices',     icon: PenLine,    ecrans: ['exercice', 'parcours', 'seances', 'epreuves', 'chat'] },
   { id: 'quiz',      label: 'Quiz',          icon: Target,     ecrans: ['quiz'] },
   { id: 'arevoir',   label: 'Réviser mes erreurs', court: 'Mes erreurs', icon: Repeat, ecrans: ['erreurs_quiz', 'revision'] },
   { id: 'progres',   label: 'Mes progrès',   icon: TrendingUp, ecrans: ['stats', 'notions', 'history'] },
@@ -7089,7 +7094,8 @@ const QUIZ_MATIERES_APP = [
   ['technologie', 'Technologie', '⚙️'], ['arts', 'Arts', '🎨'], ['anglais', 'Anglais', '🇬🇧'],
 ];
 // Niveaux de difficulté des séries (comme le Quiz CRPE) ; un 3e élément à true marquerait un niveau annoncé, pas encore proposé
-const QUIZ_NIVEAUX = [['facile', 'Facile'], ['intermediaire', 'Intermédiaire'], ['difficile', 'Difficile']];
+// 'melange' : questions de tous les niveaux (le serveur ne filtre pas)
+const QUIZ_NIVEAUX = [['facile', 'Facile'], ['intermediaire', 'Intermédiaire'], ['difficile', 'Difficile'], ['melange', 'Mélange']];
 const QUIZ_NIVEAU_CLE = 'quiz_app_niveau';
 const quizNiveauPref = () => { try { const v = localStorage.getItem(QUIZ_NIVEAU_CLE); return QUIZ_NIVEAUX.some(n => n[0] === v && !n[2]) ? v : 'facile'; } catch { return 'facile'; } };
 // Étiquettes d'une question : thème, niveau, classe de la question (quiz_questions.classe : 5e, 4e ou 3e ; rien si vide), puis l'objectif du programme
@@ -7172,7 +7178,7 @@ const secondesEpreuvesBac3 = (authUser) => {
 const EXO_MATIERES_AVENIR = [['hg', 'Histoire, géographie', '🌍'], ['emc', 'Enseignement moral et civique', '⚖️'], ['arts', 'Arts', '🎨'], ['sciences', 'Sciences et technologie', '🔬']];
 const exoEcran = { etape: 'choix', matiere: null }; // écran gardé pendant la série : au retour, on revient sur la liste des thèmes
 function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
-  const [etape, setEtapeEtat] = useState(exoEcran.etape); // choix → epreuve → matieres → themes
+  const [etape, setEtapeEtat] = useState(exoEcran.etape); // choix (niveau, classe, épreuve et matière sur une page) → themes
   const [matiere, setMatiereEtat] = useState(exoEcran.matiere); // 'francais' | 'maths'
   const setEtape = (e) => { exoEcran.etape = e; setEtapeEtat(e); };
   const setMatiere = (m) => { exoEcran.matiere = m; setMatiereEtat(m); };
@@ -7180,7 +7186,6 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   const setNiveau = (v) => { setNiveauEtat(v); exoNiveauGarder(v); };
   const [classeChoix, setClasseEtat] = useState(exoClassePref);
   const setClasse = (v) => { setClasseEtat(v); try { localStorage.setItem(EXO_CLASSE_CLE, v); } catch { /* rien */ } };
-  const classeLib = classeChoix === 'auto' ? 'la classe conseillée' : `en ${PARCOURS_CLASSES.find(([id]) => id === classeChoix)[1]}`;
 
   const O = objectifJour(progress);
   const R = objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress, quizNotions }) : null;
@@ -7201,7 +7206,6 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   const prog = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
   const totalMatiere = (m) => themesDe(m).reduce((a, x) => { const p = prog(x); return { t: a.t + (p?.total || 0), a: a.a + (p?.acquises || 0) }; }, { t: 0, a: 0 });
 
-  const carte = 'bg-white border border-gray-200 rounded-[20px] p-5 min-[700px]:p-7 shadow-[0_8px_30px_rgba(0,0,0,.04)]';
   const retour = (vers, txt) => <button onClick={() => setEtape(vers)} className="mb-3 text-sm font-semibold text-indigo-700 hover:underline">← {txt}</button>;
   const badgeAvenir = <span className="ml-2 align-middle text-[11px] font-bold normal-case tracking-normal bg-gray-100 text-gray-500 rounded-full px-2 py-0.5">À venir</span>;
 
@@ -7224,11 +7228,12 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   const choixNiveau = (
     <div className="mt-4" role="group" aria-label="Niveau de difficulté">
       <p className="text-gray-700 font-semibold">Niveau de difficulté</p>
-      <div className="mt-2 grid grid-cols-2 gap-2 max-w-[420px]">
-        {EXO_NIVEAUX.map(v => (
-          <button key={v} type="button" aria-pressed={niveau === v} onClick={() => setNiveau(v)}
-            className={`min-h-[48px] px-2 rounded-xl border-2 text-[15px] font-bold transition-colors ${niveau === v ? 'border-indigo-600 bg-indigo-50 text-indigo-800' : 'border-gray-200 text-gray-700 hover:border-indigo-300'}`}>
-            {v}
+      <div className="mt-2 grid grid-cols-2 min-[600px]:grid-cols-4 gap-2 max-w-[620px]">
+        {EXO_NIVEAUX_CHOIX.map(([v, bientot]) => (
+          <button key={v} type="button" disabled={bientot} aria-pressed={niveau === v} onClick={() => setNiveau(v)}
+            className={`min-h-[48px] px-2 rounded-xl border-2 text-[15px] font-bold transition-colors ${bientot ? 'border-gray-100 text-gray-400 cursor-not-allowed'
+              : niveau === v ? 'border-indigo-600 bg-indigo-50 text-indigo-800' : 'border-gray-200 text-gray-700 hover:border-indigo-300'}`}>
+            {v}{bientot && <span className="block text-[10.5px] font-bold uppercase tracking-wide text-gray-400">À venir</span>}
           </button>
         ))}
       </div>
@@ -7247,44 +7252,20 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-28">
       <div className="max-w-[760px]">
-        {etape === 'choix' && (
+        {etape !== 'themes' && (
           <>
             <h1 className="text-2xl font-bold text-gray-900">Exercices</h1>
             <p className="mt-1 text-gray-500">Des exercices corrigés par le tuteur, notion par notion, comme le jour des écrits.</p>
             <div className="mt-4">{blocObjectif}</div>
             {choixNiveau}
-            <button onClick={() => setEtape('epreuve')} className={`${carte} mt-5 w-full text-left hover:border-indigo-300 transition`}>
-              <span className="text-3xl">📚</span>
-              <b className="block mt-2 text-lg text-gray-900">Choisir une matière</b>
-              <span className="block mt-1 text-sm text-gray-500">Puis le thème : la série démarre au niveau {niveau.toLowerCase()}, {classeChoix === 'auto' ? 'à la classe conseillée' : classeLib}</span>
-            </button>
-          </>
-        )}
-
-        {etape === 'epreuve' && (
-          <>
-            {retour('choix', 'Exercices')}
-            <h1 className="text-2xl font-bold text-gray-900">Quelle épreuve voulez-vous préparer ?</h1>
-            <div className="mt-5 grid min-[600px]:grid-cols-2 gap-3">
-              <button onClick={() => setEtape('matieres')} className={`${carte} text-left hover:border-indigo-300 transition`}>
-                <span className="text-3xl">📝</span>
-                <b className="block mt-2 text-lg text-gray-900">Admissibilité</b>
-                <span className="block mt-1 text-sm text-gray-500">Les épreuves écrites</span>
+            {/* Épreuve : admissibilité (écrits) ; admission (oraux) à venir */}
+            <p className="mt-4 text-gray-700 font-semibold">Épreuve</p>
+            <div className="mt-2 grid grid-cols-2 gap-2 max-w-[420px]" role="group" aria-label="Épreuve">
+              <button type="button" aria-pressed="true" className="min-h-[48px] px-2 rounded-xl border-2 text-[15px] font-bold border-indigo-600 bg-indigo-50 text-indigo-800">📝 Admissibilité</button>
+              <button type="button" disabled className="min-h-[48px] px-2 rounded-xl border-2 text-[15px] font-bold border-gray-100 text-gray-400 cursor-not-allowed">
+                🎤 Admission<span className="block text-[10.5px] font-bold uppercase tracking-wide text-gray-400">À venir</span>
               </button>
-              <div className={`${carte} text-left opacity-50 cursor-not-allowed`} aria-disabled="true">
-                <span className="text-3xl">🎤</span>
-                <b className="block mt-2 text-lg text-gray-900">Admission <span className="ml-1 align-middle text-[11px] font-bold uppercase tracking-wide bg-gray-100 text-gray-500 rounded-full px-2 py-0.5">À venir</span></b>
-                <span className="block mt-1 text-sm text-gray-500">Les épreuves orales</span>
-              </div>
             </div>
-          </>
-        )}
-
-        {etape === 'matieres' && (
-          <>
-            {retour('epreuve', 'Épreuves')}
-            <h1 className="text-2xl font-bold text-gray-900">Admissibilité : choisissez une matière</h1>
-            {choixNiveau}
             {groupes.map(g => (
               <section key={g.titre} className="mt-6">
                 <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-gray-500">{g.titre}{g.bientot && badgeAvenir}</h2>
@@ -7310,9 +7291,9 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
 
         {etape === 'themes' && matiere && (
           <>
-            {retour('matieres', 'Matières')}
+            {retour('choix', 'Matières')}
             <h1 className="text-2xl font-bold text-gray-900">{matiere === 'francais' ? '✍️ Français' : '🔢 Mathématiques'} : choisissez un thème</h1>
-            <p className="mt-1 text-gray-500">Niveau {niveau.toLowerCase()} · {classeChoix === 'auto' ? 'la série démarre à la classe qui a encore des notions à acquérir (5e, puis 4e, puis 3e)' : `exercices de ${PARCOURS_CLASSES.find(([id]) => id === classeChoix)[1]}`}.</p>
+            <p className="mt-1 text-gray-500">{niveau === 'Mélange' ? 'Niveaux mélangés' : `Niveau ${niveau.toLowerCase()}`} · {classeChoix === 'auto' ? 'la série démarre à la classe qui a encore des notions à acquérir (5e, puis 4e, puis 3e)' : `exercices de ${PARCOURS_CLASSES.find(([id]) => id === classeChoix)[1]}`}.</p>
             {choixNiveau}
             <div className="mt-5 flex flex-col gap-3">
               {themesDe(matiere).map(x => {
@@ -7338,7 +7319,7 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
 }
 
 function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
-  const [etape, setEtape] = useState('choix'); // choix → matieres → session → fin
+  const [etape, setEtape] = useState('choix'); // choix (mode, épreuve et matière sur une page) → session → fin
   const [mode, setMode] = useState(null); // { type: 'aleatoire' } | { type: 'matiere', matiere } | { type: 'erreurs', items }
   const [totaux, setTotaux] = useState(null);
   const [session, setSession] = useState(null); // { questions, i, score, recap, prog }
@@ -7501,7 +7482,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const choixNiveau = (
     <div className="mt-4" role="group" aria-label="Niveau de difficulté">
       <p className="text-gray-700 font-semibold">Niveau de difficulté</p>
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      <div className="mt-2 grid grid-cols-2 min-[600px]:grid-cols-4 gap-2">
         {QUIZ_NIVEAUX.map(([v, lib, bientot]) => (
           <button key={v} type="button" disabled={bientot} aria-pressed={niveau === v} onClick={() => setNiveau(v)}
             className={`min-h-[48px] px-2 rounded-xl border-2 text-[15px] font-bold transition-colors ${bientot ? 'border-gray-100 text-gray-400 cursor-not-allowed'
@@ -7570,7 +7551,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
             ? <button onClick={() => lancer({ ...mode, page: page + 1 })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">{Math.min(QUIZ_SESSION, resteErreurs)} erreur{Math.min(QUIZ_SESSION, resteErreurs) > 1 ? 's' : ''} suivante{Math.min(QUIZ_SESSION, resteErreurs) > 1 ? 's' : ''} →</button>
             : <button onClick={() => lancer({ type: 'aleatoire' })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">🎲 {QUIZ_SESSION} questions aléatoires →</button>
           : <button onClick={() => lancer(parMatiere ? mode : { type: 'aleatoire' })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">{QUIZ_SESSION} questions de plus →</button>}
-        <button onClick={() => setEtape(parMatiere ? 'matieres' : 'choix')} className="min-h-[48px] px-6 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50">{parMatiere ? 'Changer de matière' : 'Changer de mode'}</button>
+        <button onClick={() => setEtape('choix')} className="min-h-[48px] px-6 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50">{parMatiere ? 'Changer de matière' : 'Changer de mode'}</button>
       </div>
     );
     const pc = session.recap.length ? session.score / session.recap.length : 0;
@@ -7591,7 +7572,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
                 <b className="text-lg text-gray-900">{titreSerie}</b>
                 {pastille}
               </div>
-              <p className="mt-1 text-sm text-gray-500">{revoir ? <>{n} question{n > 1 ? 's' : ''} que vous aviez ratée{n > 1 ? 's' : ''}. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</> : <>{n} questions de niveau <b>{QUIZ_NIVEAUX.find(x => x[0] === niveau)?.[1]}</b>{parMatiere ? ` en ${mode.label.toLowerCase()}` : ', toutes matières confondues'}. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</>}</p>
+              <p className="mt-1 text-sm text-gray-500">{revoir ? <>{n} question{n > 1 ? 's' : ''} que vous aviez ratée{n > 1 ? 's' : ''}. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</> : <>{n} questions {niveau === 'melange' ? <>de <b>niveaux mélangés</b></> : <>de niveau <b>{QUIZ_NIVEAUX.find(x => x[0] === niveau)?.[1]}</b></>}{parMatiere ? ` en ${mode.label.toLowerCase()}` : ', toutes matières confondues'}. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</>}</p>
               <div className="mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className="block h-full bg-indigo-600 transition-[width]" style={{ width: `${nbRep / n * 100}%` }} /></div>
               <p className="mt-1.5 text-xs font-semibold text-gray-500 tabular-nums">{nbRep} / {n} répondue{nbRep > 1 ? 's' : ''}</p>
             </>
@@ -7695,47 +7676,19 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
             <h1 className="text-2xl font-bold text-gray-900">Quiz CRPE</h1>
             {objectif && <div className="mt-4">{objectif}</div>}
             {choixNiveau}
-            <p className="mt-5 text-gray-700 font-semibold">Que voulez-vous faire ?</p>
-            <div className="mt-3 grid min-[600px]:grid-cols-2 gap-3">
-              <button onClick={() => lancer({ type: 'aleatoire' })} className={`${carte} text-left hover:border-indigo-300 transition`}>
-                <span className="text-3xl">🎲</span>
-                <b className="block mt-2 text-lg text-gray-900">Questions aléatoires</b>
-                <span className="block mt-1 text-sm text-gray-500">{QUIZ_SESSION} questions toutes matières confondues, sur chacune de vos épreuves</span>
-              </button>
-              <button onClick={() => setEtape('epreuve')} className={`${carte} text-left hover:border-indigo-300 transition`}>
-                <span className="text-3xl">📚</span>
-                <b className="block mt-2 text-lg text-gray-900">Choisir une matière</b>
-                <span className="block mt-1 text-sm text-gray-500">{QUIZ_SESSION} questions sur la matière de votre choix</span>
+            <button onClick={() => lancer({ type: 'aleatoire' })} className={`${carte} mt-5 w-full text-left hover:border-indigo-300 transition`}>
+              <span className="text-3xl">🎲</span>
+              <b className="block mt-2 text-lg text-gray-900">Questions aléatoires</b>
+              <span className="block mt-1 text-sm text-gray-500">{QUIZ_SESSION} questions toutes matières confondues, sur chacune de vos épreuves</span>
+            </button>
+            {/* Ou une matière : épreuve (admissibilité ; admission à venir), puis la matière, sur la même page */}
+            <p className="mt-6 text-gray-700 font-semibold">Ou choisissez une matière ({QUIZ_SESSION} questions sur cette matière)</p>
+            <div className="mt-2 grid grid-cols-2 gap-2 max-w-[420px]" role="group" aria-label="Épreuve">
+              <button type="button" aria-pressed="true" className="min-h-[48px] px-2 rounded-xl border-2 text-[15px] font-bold border-indigo-600 bg-indigo-50 text-indigo-800">📝 Admissibilité</button>
+              <button type="button" disabled className="min-h-[48px] px-2 rounded-xl border-2 text-[15px] font-bold border-gray-100 text-gray-400 cursor-not-allowed">
+                🎤 Admission<span className="block text-[10.5px] font-bold uppercase tracking-wide text-gray-400">À venir</span>
               </button>
             </div>
-          </>
-        )}
-
-        {etape === 'epreuve' && (
-          <>
-            {retour('choix', 'Quiz')}
-            <h1 className="text-2xl font-bold text-gray-900">Quelle épreuve voulez-vous préparer ?</h1>
-            <div className="mt-5 grid min-[600px]:grid-cols-2 gap-3">
-              <button onClick={() => setEtape('matieres')} className={`${carte} text-left hover:border-indigo-300 transition`}>
-                <span className="text-3xl">📝</span>
-                <b className="block mt-2 text-lg text-gray-900">Admissibilité</b>
-                <span className="block mt-1 text-sm text-gray-500">Les épreuves écrites</span>
-              </button>
-              <div className={`${carte} text-left opacity-50 cursor-not-allowed`} aria-disabled="true">
-                <span className="text-3xl">🎤</span>
-                <b className="block mt-2 text-lg text-gray-900">Admission <span className="ml-1 align-middle text-[11px] font-bold uppercase tracking-wide bg-gray-100 text-gray-500 rounded-full px-2 py-0.5">À venir</span></b>
-                <span className="block mt-1 text-sm text-gray-500">Les épreuves orales</span>
-              </div>
-            </div>
-          </>
-        )}
-
-        {etape === 'matieres' && (
-          <>
-            {retour('epreuve', 'Épreuves')}
-            <h1 className="text-2xl font-bold text-gray-900">Admissibilité : choisissez une matière</h1>
-            <p className="mt-1 text-gray-500">Une série = {QUIZ_SESSION} questions sur cette matière, affichées d’un coup et corrigées à la soumission finale.</p>
-            {choixNiveau}
             {groupesMatieres.filter(g => g.items.length).map(g => (
               <section key={g.titre} className="mt-6">
                 <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-gray-500">{g.titre}{g.bientot && <span className="ml-2 align-middle text-[11px] font-bold normal-case tracking-normal bg-gray-100 text-gray-500 rounded-full px-2 py-0.5">À venir</span>}</h2>
@@ -7760,7 +7713,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
 
         {etape === 'session' && (
           <>
-            {retour(mode?.type === 'matiere' ? 'matieres' : 'choix', mode?.type === 'matiere' ? 'Matières' : 'Quiz')}
+            {retour('choix', 'Quiz')}
             {erreur && !session ? blocErreur : !session ? (
               <div className={`${carte} flex items-center gap-3 text-gray-500`}><Loader2 className="w-5 h-5 animate-spin" /> Préparation de vos {QUIZ_SESSION} questions…</div>
             ) : mode ? serieComplete() : (() => {
@@ -7857,7 +7810,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
               <button onClick={() => lancer(mode?.type === 'erreurs' ? { type: 'aleatoire' } : mode)} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
                 {mode?.type === 'erreurs' ? `${QUIZ_SESSION} questions aléatoires →` : `${QUIZ_SESSION} questions de plus →`}
               </button>
-              <button onClick={() => setEtape(mode?.type === 'matiere' ? 'matieres' : 'choix')} className="min-h-[48px] px-6 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50">
+              <button onClick={() => setEtape('choix')} className="min-h-[48px] px-6 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50">
                 {mode?.type === 'matiere' ? 'Changer de matière' : 'Changer de mode'}
               </button>
             </div>
