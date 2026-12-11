@@ -6696,8 +6696,9 @@ function SiteHeader({ authUser, profile, onSupport }) {
 // ---------------------------------------------------------------------------
 const SECTIONS_APP = [
   { id: 'accueil',   label: 'Accueil',       icon: Home,       ecrans: ['accueil'] },
-  { id: 'entrainer', label: "S'entraîner",   icon: PenLine,    ecrans: ['parcours', 'seances', 'epreuves', 'revision', 'chat'] },
+  { id: 'entrainer', label: "S'entraîner",   icon: PenLine,    ecrans: ['parcours', 'seances', 'epreuves', 'chat'] },
   { id: 'quiz',      label: 'Quiz',          icon: Target,     ecrans: ['quiz'] },
+  { id: 'arevoir',   label: 'À revoir',      icon: Repeat,     ecrans: ['erreurs_quiz', 'revision'] },
   { id: 'progres',   label: 'Mes progrès',   icon: TrendingUp, ecrans: ['stats', 'notions', 'history'] },
   { id: 'compte',    label: 'Compte',        icon: User,       ecrans: ['profile', 'support'] },
 ];
@@ -6706,7 +6707,11 @@ const SOUS_ONGLETS = {
     { id: 'parcours', label: 'Parcours guidé' },
     { id: 'seances',  label: 'Séances de 20 min' },
     { id: 'epreuves', label: 'Épreuves blanches' },
-    { id: 'revision', label: 'Révision' },
+  ],
+  // À revoir : les erreurs du quiz, ou les exercices déjà faits (à refaire)
+  arevoir: [
+    { id: 'erreurs_quiz', label: 'Erreurs du quiz' },
+    { id: 'revision',     label: 'Exercices' },
   ],
   progres: [
     { id: 'stats',   label: "Vue d'ensemble" },
@@ -7028,10 +7033,7 @@ function ObjectifFenetre({ initial, progress, quizNotions, obligatoire, onSave, 
 }
 
 // ---------------------------------------------------------------------------
-// QuizView — onglet « Quiz » : choix de l'étape (admissibilité ; admission à venir), puis de la matière, puis sessions de
-// 10 questions. Mêmes données que le Quiz CRPE : catalogue et correction par le serveur (/api/quiz/*), progression des
-// notions (quiz_progres_notions, même règle : maîtrisée après 3 bonnes réponses à des questions différentes) et séries
-// terminées (quiz_series), pour que /quizapp et l'app restent synchronisés.
+// Quiz : matières, sessions de 10 questions et révision espacée (mêmes règles que le Quiz CRPE)
 // ---------------------------------------------------------------------------
 const QUIZ_MATIERES_APP = [
   ['francais', 'Français', '✍️'], ['mathematiques', 'Mathématiques', '🔢'], ['histoire_geographie', 'Histoire-géographie', '🌍'],
@@ -7091,9 +7093,49 @@ function quizEnregistrer(prog, q, correct) {
   return { s, msg };
 }
 
-function QuizView({ authUser }) {
+// Catalogues du quiz déjà chargés pendant la visite (certaines matières pèsent lourd : histoire-géographie, anglais…)
+const quizCatalogues = new Map();
+function quizCatalogueDe(m) {
+  if (!quizCatalogues.has(m)) quizCatalogues.set(m, quizApi(`/api/quiz/catalogue?matiere=${m}`).then(j => j.questions || []).catch(e => { quizCatalogues.delete(m); throw e; }));
+  return quizCatalogues.get(m);
+}
+// Progression des notions, matière par matière : { [matiere]: { [notion]: état } }
+async function quizProgresDe(matieres) {
+  const rep = await Promise.all(matieres.map(m => sbClient.from('quiz_progres_notions')
+    .select('notion, ok, vus, erreurs, fois, due, maitrise, derniere_ok, derniere_at').eq('matiere', m)));
+  return Object.fromEntries(matieres.map((m, k) => [m, Object.fromEntries((rep[k].data || []).map(x => [x.notion, x]))]));
+}
+const quizAvecChoix = (q) => (q.type === 'qcm' ? { ...q, choixAffiches: quizMelanger(q.choix || []) } : q);
+// Questions aléatoires : 10 questions réparties entre les matières (dans un ordre tiré au hasard), mélangées
+function quizSessionMelangee(cats, prog, matieres) {
+  const ordre = quizMelanger(matieres.filter(m => cats[m]?.length));
+  if (!ordre.length) return [];
+  const parts = Object.fromEntries(ordre.map(m => [m, 0]));
+  for (let k = 0; k < QUIZ_SESSION; k++) parts[ordre[k % ordre.length]]++;
+  return quizMelanger(ordre.flatMap(m => quizChoisirSession(cats[m], prog[m] || {}).slice(0, parts[m]).map(q => ({ ...q, matiere: m }))));
+}
+// Questions du quiz répondues aujourd'hui (séries terminées depuis minuit), comme l'accueil
+async function quizFaitesAujourdhui() {
+  const { data: u } = await sbClient.auth.getUser();
+  if (!u?.user) return 0;
+  const minuit = new Date(); minuit.setHours(0, 0, 0, 0);
+  const { data, error } = await sbClient.from('quiz_series').select('total').eq('user_id', u.user.id).gte('created_at', minuit.toISOString());
+  return error ? 0 : (data || []).reduce((a, x) => a + (x.total || 0), 0);
+}
+const QUIZ_BRAVO_CLE = 'quiz_objectif_atteint_jour';
+
+// ---------------------------------------------------------------------------
+// QuizView — onglet « Quiz » : rappel de l'objectif du jour (questions faites / à faire), puis deux modes :
+// questions aléatoires (toutes matières confondues) ou une matière au choix. Séries de 10 questions, corrigées au fur et
+// à mesure ; après la note, 10 autres questions dans le même mode. Objectif du jour atteint : fenêtre de félicitations,
+// les questions suivantes sont du bonus. Mêmes données que le Quiz CRPE : catalogue et correction par le serveur
+// (/api/quiz/*), progression des notions (quiz_progres_notions : maîtrisée après 3 bonnes réponses à des questions
+// différentes) et séries terminées (quiz_series, une ligne par matière), pour que /quizapp et l'app restent synchronisés.
+// preset : série lancée depuis « À revoir » (erreurs du quiz à refaire).
+// ---------------------------------------------------------------------------
+function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const [etape, setEtape] = useState('choix'); // choix → matieres → session → fin
-  const [matiere, setMatiere] = useState(null);
+  const [mode, setMode] = useState(null); // { type: 'aleatoire' } | { type: 'matiere', matiere } | { type: 'erreurs', items }
   const [totaux, setTotaux] = useState(null);
   const [session, setSession] = useState(null); // { questions, i, score, recap, prog }
   const [saisie, setSaisie] = useState('');
@@ -7101,24 +7143,43 @@ function QuizView({ authUser }) {
   const [correction, setCorrection] = useState(null);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState(null);
+  const [faitesBase, setFaitesBase] = useState(null); // questions faites aujourd'hui avant l'ouverture de l'onglet
+  const [repondues, setRepondues] = useState(0);      // questions répondues depuis
+  const [bravo, setBravo] = useState(false);
 
   useEffect(() => { quizApi('/api/quiz/totaux').then(j => setTotaux(Object.fromEntries((j.matieres || []).map(m => [m.matiere, m])))).catch(() => {}); }, []);
+  useEffect(() => { quizFaitesAujourdhui().then(setFaitesBase).catch(() => setFaitesBase(0)); }, []);
   const domaines = authUser?.user_metadata?.domaines;
   const mesMatieres = Array.isArray(domaines) && domaines.length ? ['francais', 'mathematiques', ...domaines.flatMap(d => QUIZ_DOMAINES[d] || [])] : null;
   const matieres = mesMatieres ? QUIZ_MATIERES_APP.filter(m => mesMatieres.includes(m[0])) : QUIZ_MATIERES_APP;
 
-  const lancer = async (mat) => {
-    setMatiere(mat); setErreur(null); setEtape('session'); setSession(null); setCorrection(null);
+  const faites = faitesBase == null ? null : faitesBase + repondues;
+  const atteint = quizCible != null && faites != null && faites >= quizCible;
+
+  const lancer = async (md) => {
+    setMode(md); setErreur(null); setEtape('session'); setSession(null); setCorrection(null);
     try {
-      const [cat, prog] = await Promise.all([
-        quizApi(`/api/quiz/catalogue?matiere=${mat}`),
-        sbClient.from('quiz_progres_notions').select('notion, ok, vus, erreurs, fois, due, maitrise, derniere_ok, derniere_at').eq('matiere', mat),
-      ]);
-      const p = Object.fromEntries((prog.data || []).map(x => [x.notion, x]));
-      setSession({ questions: quizChoisirSession(cat.questions || [], p), i: 0, score: 0, recap: [], prog: p });
+      let questions = [], prog = {};
+      if (md.type === 'matiere') {
+        const [cat, p] = await Promise.all([quizCatalogueDe(md.matiere), quizProgresDe([md.matiere])]);
+        prog = p; questions = quizChoisirSession(cat, p[md.matiere]).map(q => ({ ...q, matiere: md.matiere }));
+      } else if (md.type === 'aleatoire') {
+        const ms = matieres.map(m => m[0]);
+        const [cats, p] = await Promise.all([Promise.all(ms.map(quizCatalogueDe)), quizProgresDe(ms)]);
+        prog = p; questions = quizSessionMelangee(Object.fromEntries(ms.map((m, k) => [m, cats[k]])), p, ms);
+      } else {
+        const ms = [...new Set(md.items.map(x => x.matiere))].filter(m => QUIZ_MATIERES_APP.some(x => x[0] === m));
+        const [cats, p] = await Promise.all([Promise.all(ms.map(quizCatalogueDe)), quizProgresDe(ms)]);
+        const parId = new Map(ms.flatMap((m, k) => cats[k].map(q => [q.id, { ...q, matiere: m }])));
+        prog = p; questions = md.items.map(x => parId.get(x.id)).filter(Boolean).map(quizAvecChoix);
+      }
+      setSession({ questions, i: 0, score: 0, recap: [], prog });
       setSaisie(''); setMots([]);
     } catch (e) { setErreur(e); }
   };
+
+  // Série demandée depuis « À revoir » : lancée à l'ouverture de l'onglet
+  useEffect(() => { if (preset) { lancer(preset); onPresetPris?.(); } }, [preset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const repondre = async (reponse) => {
     if (envoi || correction) return;
@@ -7126,11 +7187,19 @@ function QuizView({ authUser }) {
     setEnvoi(true); setErreur(null);
     try {
       const d = await quizApi('/api/quiz/reponse', { method: 'POST', body: JSON.stringify({ id: q.id, reponse }) });
-      const { s, msg } = quizEnregistrer(session.prog, q, d.correct);
-      sbClient.rpc('quiz_progres_fusion', { p_lignes: [{ matiere, notion: q.notion, ok: s.ok, vus: s.vus, erreurs: s.erreurs || 0, fois: s.fois, due: s.due || 0, maitrise: !!s.maitrise, derniere_ok: s.derniere_ok, derniere_at: s.derniere_at }] }).then(() => {}, () => {});
+      const progM = session.prog[q.matiere] || {};
+      const { s, msg } = quizEnregistrer(progM, q, d.correct);
+      sbClient.rpc('quiz_progres_fusion', { p_lignes: [{ matiere: q.matiere, notion: q.notion, ok: s.ok, vus: s.vus, erreurs: s.erreurs || 0, fois: s.fois, due: s.due || 0, maitrise: !!s.maitrise, derniere_ok: s.derniere_ok, derniere_at: s.derniere_at }] }).then(() => {}, () => {});
       setCorrection({ ...d, reponse, msg });
-      setSession(S => ({ ...S, prog: { ...S.prog, [q.notion]: s }, score: S.score + (d.correct ? 1 : 0),
-        recap: [...S.recap, { id: q.id, q: q.question, theme: q.theme, ok: d.correct, attendu: d.attendu, niveau: q.niveau }] }));
+      setSession(S => ({ ...S, prog: { ...S.prog, [q.matiere]: { ...(S.prog[q.matiere] || {}), [q.notion]: s } }, score: S.score + (d.correct ? 1 : 0),
+        recap: [...S.recap, { id: q.id, q: q.question, theme: q.theme, ok: d.correct, attendu: d.attendu, niveau: q.niveau, matiere: q.matiere }] }));
+      // Objectif du jour atteint avec cette réponse : félicitations (une fois par jour)
+      const avant = (faitesBase ?? 0) + repondues;
+      setRepondues(r => r + 1);
+      if (quizCible && faitesBase != null && avant < quizCible && avant + 1 >= quizCible) {
+        let deja = false; try { deja = localStorage.getItem(QUIZ_BRAVO_CLE) === jourLocal(); localStorage.setItem(QUIZ_BRAVO_CLE, jourLocal()); } catch { /* rien */ }
+        if (!deja) setBravo(true);
+      }
     } catch (e) { setErreur(e); }
     finally { setEnvoi(false); }
   };
@@ -7141,23 +7210,51 @@ function QuizView({ authUser }) {
     if (!fin) { setSession(S => ({ ...S, i: S.i + 1 })); return; }
     terminer();
   };
-  // Fin de session (ou arrêt quand les questions gratuites du jour sont faites) : résultat et série enregistrée
+  // Fin de série (ou arrêt quand les questions gratuites du jour sont faites) : résultat, et série enregistrée comme dans
+  // le Quiz CRPE (historique, objectif du jour), une ligne par matière pour les questions aléatoires
   const terminer = async () => {
     setErreur(null); setCorrection(null);
-    if (!session.recap.length) { setEtape('matieres'); return; }
+    if (!session.recap.length) { setEtape('choix'); return; }
     setEtape('fin');
-    // Série terminée : enregistrée comme dans le Quiz CRPE (historique, objectif du jour)
-    const niv = ['facile', 'intermediaire', 'difficile'].map(n => [n, session.recap.filter(x => x.niveau === n).length]).sort((a, b) => b[1] - a[1])[0][0];
     const { data } = await sbClient.auth.getUser();
-    if (data?.user) {
-      sbClient.from('quiz_series').insert({ user_id: data.user.id, matiere, niveau: niv, score: session.score, total: session.recap.length, essai: false,
-        details: session.recap.map(x => ({ id: x.id, question: x.q, theme: x.theme, ok: x.ok, attendu: x.attendu })) }).then(() => {}, () => {});
-    }
+    if (!data?.user) return;
+    const parMatiere = new Map();
+    for (const x of session.recap) { if (!parMatiere.has(x.matiere)) parMatiere.set(x.matiere, []); parMatiere.get(x.matiere).push(x); }
+    const lignes = [...parMatiere].map(([m, xs]) => ({ user_id: data.user.id, matiere: m, essai: false,
+      niveau: ['facile', 'intermediaire', 'difficile'].map(n => [n, xs.filter(x => x.niveau === n).length]).sort((a, b) => b[1] - a[1])[0][0],
+      score: xs.filter(x => x.ok).length, total: xs.length,
+      details: xs.map(x => ({ id: x.id, question: x.q, theme: x.theme, ok: x.ok, attendu: x.attendu })) }));
+    sbClient.from('quiz_series').insert(lignes).then(() => {}, () => {});
   };
 
   const carte = 'bg-white border border-gray-200 rounded-[20px] p-5 min-[700px]:p-7 shadow-[0_8px_30px_rgba(0,0,0,.04)]';
-  const nomMatiere = QUIZ_MATIERES_APP.find(m => m[0] === matiere);
+  const nomMatiere = (m) => QUIZ_MATIERES_APP.find(x => x[0] === m);
+  const titreMode = !mode ? '' : mode.type === 'aleatoire' ? '🎲 Questions aléatoires' : mode.type === 'erreurs' ? '🔁 Mes erreurs à refaire' : `${nomMatiere(mode.matiere)?.[2]} ${nomMatiere(mode.matiere)?.[1]}`;
   const retour = (vers, txt) => <button onClick={() => { setEtape(vers); setErreur(null); }} className="mb-3 text-sm font-semibold text-indigo-700 hover:underline">← {txt}</button>;
+
+  // Objectif du jour : questions faites / à faire, ce qu'il reste, puis le bonus
+  const objectif = quizCible != null && (
+    <div className={`rounded-[18px] border px-5 py-4 ${atteint ? 'bg-emerald-50 border-emerald-200' : 'bg-indigo-50/60 border-indigo-100'}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <b className="text-gray-900">🎯 Objectif du jour : {nfr(quizCible)} questions</b>
+        <span className="tabular-nums font-bold text-gray-900">{faites != null ? nfr(Math.min(faites, quizCible)) : '…'}<span className="text-gray-400 font-semibold"> / {nfr(quizCible)}</span></span>
+      </div>
+      <div className="mt-2 h-2 rounded-full bg-white overflow-hidden">
+        <i className={`block h-full transition-[width] duration-500 ${atteint ? 'bg-emerald-500' : 'bg-indigo-600'}`} style={{ width: `${faites != null && quizCible ? Math.min(100, faites / quizCible * 100) : 0}%` }} />
+      </div>
+      <p className="mt-2 text-sm text-gray-600">
+        {faites == null ? ' ' : atteint
+          ? <>✅ <b>Objectif atteint !</b> {faites > quizCible ? <>🎁 Bonus : <b>+{nfr(faites - quizCible)}</b> question{faites - quizCible > 1 ? 's' : ''}.</> : 'Les questions en plus sont du bonus 🎁'}</>
+          : <>Encore <b>{nfr(quizCible - faites)}</b> question{quizCible - faites > 1 ? 's' : ''} pour atteindre votre objectif.</>}
+      </p>
+    </div>
+  );
+  // Rappel compact pendant la série
+  const pastille = quizCible != null && faites != null && (
+    <span className={`text-xs font-bold rounded-full px-2.5 py-1 tabular-nums ${atteint ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700'}`}>
+      {!atteint ? `🎯 ${nfr(faites)} / ${nfr(quizCible)} aujourd'hui` : faites > quizCible ? `🎁 Bonus +${nfr(faites - quizCible)}` : '✅ Objectif atteint'}
+    </span>
+  );
 
   // Erreurs d'accès : test de positionnement à faire, questions gratuites du jour épuisées, connexion
   const blocErreur = erreur && (
@@ -7178,38 +7275,51 @@ function QuizView({ authUser }) {
 
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-28">
+      {bravo && (
+        <div className="fixed inset-0 z-[60] bg-gray-900/40 backdrop-blur-[2px] flex items-end min-[700px]:items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="quiz-bravo-titre">
+          <div className="bg-white w-full max-w-[440px] rounded-t-[28px] min-[700px]:rounded-[28px] shadow-2xl px-6 pt-8 pb-6 text-center">
+            <div className="text-6xl">🎉</div>
+            <h2 id="quiz-bravo-titre" className="mt-3 text-[22px] font-bold text-gray-900">Objectif du jour atteint !</h2>
+            <p className="mt-2 text-gray-600 leading-relaxed">Bravo, vous avez répondu à vos <b>{nfr(quizCible)} questions</b> aujourd'hui. Votre régularité, c'est ce qui fera la différence le jour des écrits 💪</p>
+            <p className="mt-3 text-gray-600 leading-relaxed">À partir de maintenant, c'est du <b>bonus 🎁</b> : chaque question en plus vous fait prendre de l'avance sur votre programme.</p>
+            <button onClick={() => setBravo(false)} className="mt-6 w-full h-[52px] rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-[16px] font-bold">Continuer en bonus →</button>
+          </div>
+        </div>
+      )}
       <div className="max-w-[760px]">
         {etape === 'choix' && (
           <>
             <h1 className="text-2xl font-bold text-gray-900">Quiz CRPE</h1>
-            <p className="mt-1 text-gray-500">Quelle épreuve voulez-vous préparer ?</p>
-            <div className="mt-5 grid min-[600px]:grid-cols-2 gap-3">
-              <button onClick={() => setEtape('matieres')} className={`${carte} text-left hover:border-indigo-300 transition`}>
-                <span className="text-3xl">📝</span>
-                <b className="block mt-2 text-lg text-gray-900">Admissibilité</b>
-                <span className="block mt-1 text-sm text-gray-500">Les épreuves écrites : français, maths et vos domaines</span>
+            {objectif && <div className="mt-4">{objectif}</div>}
+            <p className="mt-5 text-gray-700 font-semibold">Que voulez-vous faire ?</p>
+            <div className="mt-3 grid min-[600px]:grid-cols-2 gap-3">
+              <button onClick={() => lancer({ type: 'aleatoire' })} className={`${carte} text-left hover:border-indigo-300 transition`}>
+                <span className="text-3xl">🎲</span>
+                <b className="block mt-2 text-lg text-gray-900">Questions aléatoires</b>
+                <span className="block mt-1 text-sm text-gray-500">{QUIZ_SESSION} questions toutes matières confondues, sur chacune de vos épreuves</span>
               </button>
-              <div className={`${carte} text-left opacity-50 cursor-not-allowed`} aria-disabled="true">
-                <span className="text-3xl">🎤</span>
-                <b className="block mt-2 text-lg text-gray-900">Admission <span className="ml-1 align-middle text-[11px] font-bold uppercase tracking-wide bg-gray-100 text-gray-500 rounded-full px-2 py-0.5">À venir</span></b>
-                <span className="block mt-1 text-sm text-gray-500">Les épreuves orales</span>
-              </div>
+              <button onClick={() => setEtape('matieres')} className={`${carte} text-left hover:border-indigo-300 transition`}>
+                <span className="text-3xl">📚</span>
+                <b className="block mt-2 text-lg text-gray-900">Choisir une matière</b>
+                <span className="block mt-1 text-sm text-gray-500">{QUIZ_SESSION} questions sur la matière de votre choix</span>
+              </button>
             </div>
+            <p className="mt-4 text-xs text-gray-400">Les questions de l'admission (épreuves orales) arrivent bientôt.</p>
           </>
         )}
 
         {etape === 'matieres' && (
           <>
-            {retour('choix', 'Admissibilité')}
+            {retour('choix', 'Quiz')}
             <h1 className="text-2xl font-bold text-gray-900">Choisissez une matière</h1>
-            <p className="mt-1 text-gray-500">Une session = {QUIZ_SESSION} questions, corrigées au fur et à mesure.</p>
+            <p className="mt-1 text-gray-500">Une série = {QUIZ_SESSION} questions sur cette matière, corrigées au fur et à mesure.</p>
             <div className="mt-5 grid min-[600px]:grid-cols-2 gap-3">
               {matieres.map(([id, label, emoji]) => (
-                <button key={id} onClick={() => lancer(id)} className="flex items-center gap-3.5 text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
+                <button key={id} onClick={() => lancer({ type: 'matiere', matiere: id })} className="flex items-center gap-3.5 text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
                   <span className="text-2xl w-11 h-11 grid place-items-center rounded-xl bg-gray-50">{emoji}</span>
                   <span className="min-w-0">
                     <b className="block text-[15px] text-gray-900">{label}</b>
-                    <small className="block text-[13px] text-gray-500">{totaux?.[id] ? `${nfr(totaux[id].questions)} questions · ${nfr(totaux[id].notions)} notions` : ' '}</small>
+                    <small className="block text-[13px] text-gray-500">{totaux?.[id] ? `${nfr(totaux[id].questions)} questions · ${nfr(totaux[id].notions)} notions` : ' '}</small>
                   </span>
                 </button>
               ))}
@@ -7219,18 +7329,18 @@ function QuizView({ authUser }) {
 
         {etape === 'session' && (
           <>
-            {retour('matieres', 'Matières')}
+            {retour(mode?.type === 'matiere' ? 'matieres' : 'choix', mode?.type === 'matiere' ? 'Matières' : 'Quiz')}
             {erreur && !session ? blocErreur : !session ? (
               <div className={`${carte} flex items-center gap-3 text-gray-500`}><Loader2 className="w-5 h-5 animate-spin" /> Préparation de vos {QUIZ_SESSION} questions…</div>
             ) : (() => {
               const q = session.questions[session.i];
-              if (!q) return <div className={carte}>Aucune question disponible pour cette matière.</div>;
-              const n = session.questions.length;
+              if (!q) return <div className={carte}>{mode?.type === 'erreurs' ? 'Ces questions ne sont plus disponibles.' : 'Aucune question disponible pour le moment.'}</div>;
+              const n = session.questions.length, mq = nomMatiere(q.matiere);
               return (
                 <div className={carte}>
-                  <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className="font-semibold text-gray-500">{nomMatiere?.[2]} {nomMatiere?.[1]}{q.theme ? ` · ${q.theme}` : ''}</span>
-                    <span className="font-bold text-gray-900 tabular-nums">{session.i + 1} / {n}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="font-semibold text-gray-500">{mq?.[2]} {mq?.[1]}{q.theme ? ` · ${q.theme}` : ''}</span>
+                    <span className="flex items-center gap-2">{pastille}<span className="font-bold text-gray-900 tabular-nums">{session.i + 1} / {n}</span></span>
                   </div>
                   <div className="mt-2 h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className="block h-full bg-indigo-600 transition-[width]" style={{ width: `${(session.i + (correction ? 1 : 0)) / n * 100}%` }} /></div>
                   <p className="mt-5 text-[17px] leading-relaxed text-gray-900 font-semibold whitespace-pre-line">{q.question}</p>
@@ -7291,7 +7401,7 @@ function QuizView({ authUser }) {
                         <p className="mt-2 text-[13px] opacity-80">{correction.msg}</p>
                       </div>
                       <button onClick={suivante} className="mt-4 w-full min-[600px]:w-auto min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
-                        {session.i >= n - 1 ? 'Voir mon résultat' : 'Question suivante →'}
+                        {session.i >= n - 1 ? 'Voir ma note' : 'Question suivante →'}
                       </button>
                     </div>
                   )}
@@ -7303,21 +7413,96 @@ function QuizView({ authUser }) {
 
         {etape === 'fin' && session && (
           <div className={`${carte} text-center`}>
-            <div className="text-5xl">{session.score >= 8 ? '🏆' : session.score >= 5 ? '👏' : '💪'}</div>
+            <div className="text-5xl">{session.score / session.recap.length >= 0.8 ? '🏆' : session.score / session.recap.length >= 0.5 ? '👏' : '💪'}</div>
             <h1 className="mt-3 text-2xl font-bold text-gray-900">{session.score} / {session.recap.length} bonnes réponses</h1>
-            <p className="mt-1 text-gray-500">{nomMatiere?.[1]} · session terminée</p>
+            <p className="mt-1 text-gray-500">{titreMode} · série terminée</p>
+            {objectif && <div className="mt-4 text-left">{objectif}</div>}
             <ul className="mt-5 text-left flex flex-col gap-1.5 max-h-[280px] overflow-y-auto">
               {session.recap.map((x, k) => (
                 <li key={k} className="flex gap-2 text-sm text-gray-700"><span>{x.ok ? '✅' : '❌'}</span><span className="line-clamp-2">{x.q}</span></li>
               ))}
             </ul>
             <div className="mt-6 flex flex-col min-[600px]:flex-row gap-2 justify-center">
-              <button onClick={() => lancer(matiere)} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Nouvelle session de {QUIZ_SESSION} questions</button>
-              <button onClick={() => setEtape('matieres')} className="min-h-[48px] px-6 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50">Changer de matière</button>
+              <button onClick={() => lancer(mode?.type === 'erreurs' ? { type: 'aleatoire' } : mode)} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
+                {mode?.type === 'erreurs' ? `${QUIZ_SESSION} questions aléatoires →` : `${QUIZ_SESSION} questions de plus →`}
+              </button>
+              <button onClick={() => setEtape(mode?.type === 'matiere' ? 'matieres' : 'choix')} className="min-h-[48px] px-6 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50">
+                {mode?.type === 'matiere' ? 'Changer de matière' : 'Changer de mode'}
+              </button>
             </div>
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ErreursQuizView — « À revoir » › « Erreurs du quiz » : les questions du quiz dont la dernière réponse était fausse
+// (séries enregistrées dans quiz_series, Quiz CRPE compris), avec la réponse attendue, par matière ; on peut les refaire
+// par séries de 10.
+// ---------------------------------------------------------------------------
+function ErreursQuizView({ onRefaire }) {
+  const [erreurs, setErreurs] = useState(null);
+  const [filtre, setFiltre] = useState('toutes');
+  useEffect(() => {
+    let fini = false;
+    (async () => {
+      const { data: u } = await sbClient.auth.getUser();
+      if (!u?.user) { if (!fini) setErreurs([]); return; }
+      const { data } = await sbClient.from('quiz_series').select('matiere, created_at, details').eq('user_id', u.user.id)
+        .order('created_at', { ascending: false }).limit(500);
+      // Dernière réponse à chaque question (séries de la plus récente à la plus ancienne) : on garde celles qui sont fausses
+      const derniere = new Map();
+      for (const s of data || []) for (const d of Array.isArray(s.details) ? s.details : []) {
+        if (d?.id && !derniere.has(d.id)) derniere.set(d.id, { ...d, matiere: s.matiere, at: s.created_at });
+      }
+      if (!fini) setErreurs([...derniere.values()].filter(d => d.ok === false && QUIZ_MATIERES_APP.some(m => m[0] === d.matiere)));
+    })().catch(() => { if (!fini) setErreurs([]); });
+    return () => { fini = true; };
+  }, []);
+
+  if (erreurs === null) return <div className="flex-1 flex items-center justify-center"><Loader2 className="w-6 h-6 text-indigo-500 animate-spin" /></div>;
+  const presentes = QUIZ_MATIERES_APP.filter(m => erreurs.some(e => e.matiere === m[0]));
+  const liste = filtre === 'toutes' ? erreurs : erreurs.filter(e => e.matiere === filtre);
+  const pill = (on) => `px-3.5 py-1.5 rounded-full text-[13px] font-bold border transition-colors ${on ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-300'}`;
+  const aRefaire = liste.slice(0, QUIZ_SESSION);
+  return (
+    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+      <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Erreurs du quiz</h1>
+      <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">Les questions du quiz auxquelles vous avez mal répondu la dernière fois, avec la bonne réponse. Refaites-les : une question réussie sort de la liste.</p>
+      {!erreurs.length ? (
+        <EmptyState icon={Target} title="Aucune erreur à revoir" subtitle="Les questions du quiz que vous ratez apparaîtront ici, avec la bonne réponse, pour les refaire." />
+      ) : (
+        <>
+          <div className="bg-white border border-gray-200 rounded-[18px] px-5 py-[18px] mb-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]">
+            <p className="text-2xl font-bold text-rose-600">{nfr(liste.length)}</p>
+            <p className="text-xs text-gray-500">question{liste.length > 1 ? 's' : ''} à revoir</p>
+            {presentes.length > 1 && (
+              <div className="flex flex-wrap gap-2 mt-4">
+                <button onClick={() => setFiltre('toutes')} className={pill(filtre === 'toutes')}>Toutes</button>
+                {presentes.map(([id, label, emoji]) => <button key={id} onClick={() => setFiltre(id)} className={pill(filtre === id)}>{emoji} {label}</button>)}
+              </div>
+            )}
+            <button onClick={() => onRefaire(aRefaire.map(e => ({ id: e.id, matiere: e.matiere })))}
+              className="mt-4 w-full min-[600px]:w-auto min-h-[46px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
+              🔁 Refaire {aRefaire.length > 1 ? `ces ${aRefaire.length} questions` : 'cette question'} →
+            </button>
+          </div>
+          <ul className="flex flex-col gap-2.5">
+            {liste.map(e => {
+              const m = QUIZ_MATIERES_APP.find(x => x[0] === e.matiere);
+              return (
+                <li key={e.id} className="bg-white border border-gray-200 rounded-[16px] px-4 py-3.5">
+                  <p className="text-xs font-semibold text-gray-400">{m?.[2]} {m?.[1]}{e.theme ? ` · ${e.theme}` : ''} · {new Date(e.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</p>
+                  <p className="mt-1 text-[15px] text-gray-900 font-semibold whitespace-pre-line">{e.question}</p>
+                  {e.attendu != null && e.attendu !== '' && <p className="mt-1.5 text-sm text-emerald-800">✅ Réponse attendue : <b>{String(e.attendu)}</b></p>}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
     </div>
   );
 }
@@ -8996,6 +9181,7 @@ function AppContent({ authUser }) {
   const [showMathBanqueView, setShowMathBanqueView] = useState(false);
   const [mathPreset, setMathPreset] = useState(null); // { thematique, classeId } quand la série est lancée depuis le parcours
   const [revision, setRevision] = useState(null); // { lignes } : série de révision lancée depuis l'onglet Révision
+  const [quizPreset, setQuizPreset] = useState(null); // série du quiz lancée depuis « À revoir » (erreurs à refaire)
   const [banqueSession, setBanqueSession] = useState(null);
   const [autoResumeBanque, setAutoResumeBanque] = useState(false);
   const [dbFreeQsUsed, setDbFreeQsUsed] = useState(null);
@@ -9476,7 +9662,11 @@ function AppContent({ authUser }) {
                 onReprendreSerie={handleResumeBanque} onAller={handleTabChange}
                 objectif={objectif} quizNotions={quizNotions} onModifierObjectif={() => setObjectifOuvert(true)} />
             )}
-            {activeTab === 'quiz' && <QuizView authUser={authUser} />}
+            {activeTab === 'quiz' && (
+              <QuizView authUser={authUser} preset={quizPreset} onPresetPris={() => setQuizPreset(null)}
+                quizCible={objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).quizJour : null} />
+            )}
+            {activeTab === 'erreurs_quiz' && <ErreursQuizView onRefaire={(items) => { setQuizPreset({ type: 'erreurs', items }); handleTabChange('quiz'); }} />}
             {activeTab === 'chat' && chatMatiere && (
               <ChatView
                 key={`${chatMatiere}-${sessionKey}`}
