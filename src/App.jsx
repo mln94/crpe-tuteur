@@ -6025,7 +6025,7 @@ function StatsView() {
 function ProfileView({ profile, authUser, onUpdateProfile }) {
   const [editing, setEditing]   = useState(false);
   const [prenom, setPrenom]     = useState(profile?.prenom   || '');
-  const [concours, setConcours] = useState(profile?.concours || '');
+  const [concours, setConcours] = useState(authUser?.user_metadata?.concours || profile?.concours || '');
   const [academie, setAcademie] = useState(profile?.academie || '');
   const handleSave = () => {
     onUpdateProfile({ ...profile, prenom: prenom.trim(), concours, academie });
@@ -6033,6 +6033,8 @@ function ProfileView({ profile, authUser, onUpdateProfile }) {
   };
 
   const initial = profile?.prenom?.[0]?.toUpperCase() || '?';
+  // Type de concours préparé : celui du compte (à jour), sinon celui du profil gardé dans le navigateur
+  const concoursComplet = authUser?.user_metadata?.concours || profile?.concours || '';
 
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
@@ -6063,7 +6065,7 @@ function ProfileView({ profile, authUser, onUpdateProfile }) {
           ) : (
             <div className="flex gap-3">
               <button
-                onClick={() => { setEditing(false); setPrenom(profile?.prenom || ''); setConcours(profile?.concours || ''); setAcademie(profile?.academie || ''); }}
+                onClick={() => { setEditing(false); setPrenom(profile?.prenom || ''); setConcours(authUser?.user_metadata?.concours || profile?.concours || ''); setAcademie(profile?.academie || ''); }}
                 className="text-xs text-gray-400 font-medium hover:text-gray-600 transition-colors"
               >
                 Annuler
@@ -6124,9 +6126,9 @@ function ProfileView({ profile, authUser, onUpdateProfile }) {
               <span className="text-xs text-gray-400 font-medium">Prénom</span>
               <span className="text-sm font-semibold text-gray-800">{profile?.prenom}</span>
             </div>
-            <div className="flex items-center justify-between py-2.5 border-b border-gray-50">
-              <span className="text-xs text-gray-400 font-medium">Concours</span>
-              <span className="text-sm font-semibold text-gray-800">{profile?.concours}</span>
+            <div className="py-2.5 border-b border-gray-50">
+              <span className="block text-xs text-gray-400 font-medium">Type de concours préparé</span>
+              <span className="block mt-1 text-sm font-semibold text-gray-800 leading-snug">{concoursComplet || '—'}</span>
             </div>
             <div className="flex items-center justify-between py-2.5">
               <span className="text-xs text-gray-400 font-medium">Académie</span>
@@ -6698,7 +6700,7 @@ const SECTIONS_APP = [
   { id: 'accueil',   label: 'Accueil',       icon: Home,       ecrans: ['accueil'] },
   { id: 'entrainer', label: "S'entraîner",   icon: PenLine,    ecrans: ['parcours', 'seances', 'epreuves', 'chat'] },
   { id: 'quiz',      label: 'Quiz',          icon: Target,     ecrans: ['quiz'] },
-  { id: 'arevoir',   label: 'À revoir',      icon: Repeat,     ecrans: ['erreurs_quiz', 'revision'] },
+  { id: 'arevoir',   label: 'Réviser mes erreurs', court: 'Mes erreurs', icon: Repeat, ecrans: ['erreurs_quiz', 'revision'] },
   { id: 'progres',   label: 'Mes progrès',   icon: TrendingUp, ecrans: ['stats', 'notions', 'history'] },
   { id: 'compte',    label: 'Compte',        icon: User,       ecrans: ['profile', 'support'] },
 ];
@@ -6708,7 +6710,7 @@ const SOUS_ONGLETS = {
     { id: 'seances',  label: 'Séances de 20 min' },
     { id: 'epreuves', label: 'Épreuves blanches' },
   ],
-  // À revoir : les erreurs du quiz, ou les exercices déjà faits (à refaire)
+  // Réviser mes erreurs : les erreurs du quiz, ou les exercices déjà faits (à refaire)
   arevoir: [
     { id: 'erreurs_quiz', label: 'Erreurs du quiz' },
     { id: 'revision',     label: 'Exercices' },
@@ -6753,7 +6755,7 @@ function BottomNav({ active, onChange, unreadSupport = 0 }) {
   return (
     <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 z-40 min-[1100px]:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <div className="flex max-w-3xl mx-auto">
-        {SECTIONS_APP.map(({ id, label, icon: Icon }) => (
+        {SECTIONS_APP.map(({ id, label, court, icon: Icon }) => (
           <button
             key={id}
             onClick={() => onChange(id)}
@@ -6768,7 +6770,7 @@ function BottomNav({ active, onChange, unreadSupport = 0 }) {
                 <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-red-500 rounded-full border border-white" />
               )}
             </div>
-            <span className="truncate max-w-full">{label}</span>
+            <span className="truncate max-w-full">{court || label}</span>
           </button>
         ))}
       </div>
@@ -7040,8 +7042,8 @@ const QUIZ_MATIERES_APP = [
   ['emc', 'Enseignement moral et civique', '⚖️'], ['svt', 'Sciences de la vie et de la Terre', '🌱'], ['physique_chimie', 'Physique-chimie', '⚗️'],
   ['technologie', 'Technologie', '⚙️'], ['arts', 'Arts', '🎨'], ['anglais', 'Anglais', '🇬🇧'],
 ];
-// Niveaux de difficulté des séries (comme le Quiz CRPE) ; « Difficile » est annoncé, pas encore proposé
-const QUIZ_NIVEAUX = [['facile', 'Facile'], ['intermediaire', 'Intermédiaire'], ['difficile', 'Difficile', true]];
+// Niveaux de difficulté des séries (comme le Quiz CRPE) ; un 3e élément à true marquerait un niveau annoncé, pas encore proposé
+const QUIZ_NIVEAUX = [['facile', 'Facile'], ['intermediaire', 'Intermédiaire'], ['difficile', 'Difficile']];
 const QUIZ_NIVEAU_CLE = 'quiz_app_niveau';
 const quizNiveauPref = () => { try { const v = localStorage.getItem(QUIZ_NIVEAU_CLE); return QUIZ_NIVEAUX.some(n => n[0] === v && !n[2]) ? v : 'facile'; } catch { return 'facile'; } };
 // Étiquettes d'une question : thème, niveau, classe de la question (quiz_questions.classe : 5e, 4e ou 3e ; rien si vide), puis l'objectif du programme
@@ -7106,7 +7108,7 @@ const QUIZ_BRAVO_CLE = 'quiz_objectif_atteint_jour';
 // les questions suivantes sont du bonus. Mêmes données que le Quiz CRPE : catalogue et correction par le serveur
 // (/api/quiz/*), progression des notions (quiz_progres_notions : maîtrisée après 3 bonnes réponses à des questions
 // différentes) et séries terminées (quiz_series, une ligne par matière), pour que /quizapp et l'app restent synchronisés.
-// preset : série lancée depuis « À revoir » (erreurs du quiz à refaire).
+// preset : série lancée depuis « Réviser mes erreurs » (erreurs du quiz à refaire).
 // ---------------------------------------------------------------------------
 function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const [etape, setEtape] = useState('choix'); // choix → matieres → session → fin
@@ -7159,7 +7161,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
     } catch (e) { setErreur(e); }
   };
 
-  // Série demandée depuis « À revoir » : lancée à l'ouverture de l'onglet
+  // Série demandée depuis « Réviser mes erreurs » : lancée à l'ouverture de l'onglet
   useEffect(() => { if (preset) { lancer(preset); onPresetPris?.(); } }, [preset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const repondre = async (reponse) => {
@@ -7267,7 +7269,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
     { titre: 'Autres matières', items: matieres.filter(m => !['francais', 'mathematiques'].includes(m[0])).map(m => choixDe(m[0])) },
   ];
   const retour = (vers, txt) => <button onClick={() => { setEtape(vers); setErreur(null); }} className="mb-3 text-sm font-semibold text-indigo-700 hover:underline">← {txt}</button>;
-  // Choix du niveau de difficulté (Difficile : à venir)
+  // Choix du niveau de difficulté
   const choixNiveau = (
     <div className="mt-4" role="group" aria-label="Niveau de difficulté">
       <p className="text-gray-700 font-semibold">Niveau de difficulté</p>
@@ -7639,7 +7641,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
 }
 
 // ---------------------------------------------------------------------------
-// ErreursQuizView — « À revoir » › « Erreurs du quiz » : les questions du quiz dont la dernière réponse était fausse
+// ErreursQuizView — « Réviser mes erreurs » › « Erreurs du quiz » : les questions du quiz dont la dernière réponse était fausse
 // (séries enregistrées dans quiz_series, Quiz CRPE compris), avec la réponse attendue, par matière ; on peut les refaire
 // par séries de 10.
 // ---------------------------------------------------------------------------
@@ -8876,7 +8878,8 @@ function SideNav({ active, onChange, unreadSupport = 0, authUser, profile }) {
           </span>
           <span className="min-w-0">
             <strong className="block text-sm text-gray-900 truncate">{nom}</strong>
-            <small className="block text-xs font-bold text-indigo-700 truncate">Mon compte · {profile?.concours || 'Candidat(e)'}</small>
+            <small className="block text-xs font-bold text-indigo-700">Mon compte</small>
+            <small className="block text-[11px] leading-snug font-semibold text-gray-500">{m.concours || profile?.concours || 'Candidat(e)'}</small>
           </span>
         </button>
       )}
@@ -9391,7 +9394,7 @@ function AppContent({ authUser }) {
   const [showMathBanqueView, setShowMathBanqueView] = useState(false);
   const [mathPreset, setMathPreset] = useState(null); // { thematique, classeId } quand la série est lancée depuis le parcours
   const [revision, setRevision] = useState(null); // { lignes } : série de révision lancée depuis l'onglet Révision
-  const [quizPreset, setQuizPreset] = useState(null); // série du quiz lancée depuis « À revoir » (erreurs à refaire)
+  const [quizPreset, setQuizPreset] = useState(null); // série du quiz lancée depuis « Réviser mes erreurs » (erreurs à refaire)
   const [banqueSession, setBanqueSession] = useState(null);
   const [autoResumeBanque, setAutoResumeBanque] = useState(false);
   const [dbFreeQsUsed, setDbFreeQsUsed] = useState(null);
