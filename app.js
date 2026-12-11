@@ -9,6 +9,7 @@ import { config } from 'dotenv';
 import { createHash, randomBytes } from 'crypto';
 import { registerEntraineurRoutes } from './entraineur/routes.js';
 import QUIZ_SUJETS from './data/quiz-sujets.js';
+import CHALLENGE_ENONCES from './data/challenge-enonces.js';
 
 config();
 
@@ -951,7 +952,8 @@ app.post('/api/challenge/document/:id', async (req, res) => {
 });
 
 /* ── Analyse IA des copies du challenge ──
-   Claude Opus 5.5 relit la copie (avec le PDF du sujet pour les sujets blancs, l'énoncé complet pour les bonus) et renvoie
+   Claude Opus 5.5 relit la copie (avec le texte du sujet pour les sujets blancs, data/challenge-enonces.js, ou à défaut son PDF ;
+   l'énoncé complet pour les bonus) et renvoie
    des conseils courts et précis pour viser la copie parfaite. 4 soumissions par sujet (CHALLENGE_MAX_ANALYSES). */
 const CHALLENGE_MAX_ANALYSES = 4;
 const CHALLENGE_MODELE_ANALYSE = 'claude-opus-5-5';
@@ -1027,8 +1029,10 @@ async function challengeAnalyser(user, sujet, questions, reponses, analysesAvant
   const copie = questions.map(q => `<exercice id="${q.id}" bareme="${challengePoints(q)}">\n## ${q.partie} · ${q.titre} · noté sur ${String(challengePoints(q)).replace('.', ',')} points\nConsigne : ${q.consigne}\nRéponse du candidat :\n${reponses[q.id].trim()}` +
     (correction[q.id] ? `\n\nTa correction précédente de cet exercice (signale en une demi-phrase ce qui a progressé ou non) :\n${correction[q.id]}` : '') + '\n</exercice>').join('\n\n');
   const libre = questions.some(q => q.id === 'copie');
+  // Texte du sujet plutôt que son PDF : environ 4 fois moins de tokens d'entrée (un PDF est lu page par page, texte + image)
+  const enonce = sujet.entrainement ? CHALLENGE_ENONCES[challengeCheminPdf(sujet).split('/').pop()] : null;
   const consigne = `Sujet : ${challengeTitre(sujet)}. ${sujet.bonus ? "Exercices d'entraînement : l'énoncé complet de chaque exercice figure dans sa consigne."
-    : sujet.entrainement ? "Le sujet complet (documents, questions et barème) est dans le PDF joint. Chaque exercice de la copie correspond à un exercice du sujet : le candidat y répond aux questions de cet exercice en reprenant leur numérotation ; rattache chaque réponse à sa question."
+    : sujet.entrainement ? `Le sujet complet (documents, questions et barème) est ${enonce ? 'entre les balises <sujet> ci-dessus' : 'dans le PDF joint'}. Chaque exercice de la copie correspond à un exercice du sujet : le candidat y répond aux questions de cet exercice en reprenant leur numérotation ; rattache chaque réponse à sa question.`
     : libre ? "Le sujet complet (documents, questions et barème) est dans le PDF joint. Le candidat a rédigé sa copie d'un seul tenant, en reprenant la numérotation du sujet : rattache chaque réponse à sa question."
     : 'Le sujet complet (texte et questions) est dans le PDF joint ; les consignes ci-dessous en sont un résumé.'}
 Soumission ${analysesAvant.length + 1} sur ${CHALLENGE_MAX_ANALYSES} pour ce sujet. La copie ne contient que les exercices nouveaux ou modifiés depuis la dernière correction.
@@ -1038,10 +1042,12 @@ ${copie}
 </copie>
 
 Analyse ces exercices en respectant strictement le format et les longueurs demandés.`;
+  // Pas de cache : peu de copies par sujet, le cache (écriture 25 % plus chère, durée 5 minutes) n'était presque jamais relu
   const contenu = [];
-  if (!sujet.bonus) {
+  if (enonce) contenu.push({ type: 'text', text: `<sujet titre="${challengeTitre(sujet)}">\n${enonce}\n</sujet>` });
+  else if (!sujet.bonus) {
     const pdf = await challengeSujetPdf(sujet);
-    if (pdf) contenu.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf }, title: challengeTitre(sujet), cache_control: { type: 'ephemeral' } });
+    if (pdf) contenu.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf }, title: challengeTitre(sujet) });
   }
   contenu.push({ type: 'text', text: consigne });
   const ids = questions.map(q => q.id);
@@ -1060,7 +1066,7 @@ Analyse ces exercices en respectant strictement le format et les longueurs deman
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default', // en cas de refus du modèle, l'API relance la même demande sur un modèle de repli
       output_config: { effort: 'low', format: { type: 'json_schema', schema } }, // « high » réfléchissait plus de 2 000 tokens avant d'écrire
-      system: [{ type: 'text', text: CHALLENGE_SYSTEME_ANALYSE, cache_control: { type: 'ephemeral' } }],
+      system: CHALLENGE_SYSTEME_ANALYSE,
       messages: [{ role: 'user', content: contenu }],
     }, { timeout: 240_000, maxRetries: 1 });
   } catch (e) {
