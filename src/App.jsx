@@ -7137,7 +7137,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const atteint = quizCible != null && faites != null && faites >= quizCible;
 
   // Série choisie par le serveur (seules ses questions sont téléchargées, pas les catalogues entiers)
-  const matieresAleatoires = () => [...new Set(groupesMatieres.flatMap(g => g.items.flatMap(c => c.matieres)))];
+  const matieresAleatoires = () => [...new Set(groupesMatieres.filter(g => !g.bientot).flatMap(g => g.items.flatMap(c => c.matieres)))];
   const corpsSerie = (md) => md.type === 'erreurs' ? { ids: md.items.slice((md.page || 0) * QUIZ_SESSION, ((md.page || 0) + 1) * QUIZ_SESSION) }
     : { matieres: md.type === 'aleatoire' ? matieresAleatoires() : md.matieres, n: QUIZ_SESSION, niveau: md.niveau || niveau };
   const chargerSerie = (md) => quizApi('/api/quiz/serie', { method: 'POST', body: JSON.stringify(corpsSerie(md)) });
@@ -7254,13 +7254,14 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const carte = 'bg-white border border-gray-200 rounded-[20px] p-5 min-[700px]:p-7 shadow-[0_8px_30px_rgba(0,0,0,.04)]';
   const nomMatiere = (m) => QUIZ_MATIERES_APP.find(x => x[0] === m);
   const titreMode = !mode ? '' : mode.type === 'aleatoire' ? '🎲 Questions aléatoires' : mode.type === 'erreurs' ? '🔁 Mes erreurs à refaire' : `${mode.emoji} ${mode.label}`;
-  // Matières proposées, par épreuve : Bac + 5 (tous les concours sauf l'externe Bac + 3), épreuves écrites disciplinaires
-  // (français, maths) et épreuve écrite d'application (4 domaines) ; Bac + 3, épreuves écrites puis autres matières
+  // Matières proposées, par épreuve : Bac + 5 (tous les concours sauf l'externe Bac + 3, donc concours internes et troisième
+  // concours compris), épreuves écrites disciplinaires (français, maths) et épreuve écrite d'application (4 domaines), à venir :
+  // ses attendus ne sont pas ceux des questions du Bac + 3 ; Bac + 3, épreuves écrites puis autres matières
   const bac5 = authUser?.user_metadata?.concours !== 'Concours externe et externe spécial — Bac+3';
   const choixDe = (id) => { const m = nomMatiere(id); return { id, matieres: [id], label: m[1], emoji: m[2] }; };
   const groupesMatieres = bac5 ? [
     { titre: 'Épreuves écrites disciplinaires', items: [choixDe('francais'), choixDe('mathematiques')] },
-    { titre: 'Épreuve écrite d’application', items: [
+    { titre: 'Épreuve écrite d’application', bientot: true, items: [
       { id: 'hg', matieres: ['histoire_geographie'], label: 'Histoire, géographie', emoji: '🌍' },
       choixDe('emc'), choixDe('arts'),
       { id: 'sciences', matieres: ['svt', 'physique_chimie', 'technologie'], label: 'Sciences et technologie', emoji: '🔬' }] },
@@ -7510,16 +7511,16 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
             {choixNiveau}
             {groupesMatieres.filter(g => g.items.length).map(g => (
               <section key={g.titre} className="mt-6">
-                <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-gray-500">{g.titre}</h2>
+                <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-gray-500">{g.titre}{g.bientot && <span className="ml-2 align-middle text-[11px] font-bold normal-case tracking-normal bg-gray-100 text-gray-500 rounded-full px-2 py-0.5">À venir</span>}</h2>
                 <div className="mt-2.5 grid min-[600px]:grid-cols-2 gap-3">
                   {g.items.map(c => {
                     const t = c.matieres.reduce((a, m) => ({ q: a.q + (totaux?.[m]?.questions || 0), n: a.n + (totaux?.[m]?.notions || 0) }), { q: 0, n: 0 });
                     return (
-                      <button key={c.id} onClick={() => lancer({ type: 'matiere', ...c })} className="flex items-center gap-3.5 text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
+                      <button key={c.id} disabled={g.bientot} onClick={() => lancer({ type: 'matiere', ...c })} className={`flex items-center gap-3.5 text-left bg-white border border-gray-200 rounded-[18px] p-4 transition ${g.bientot ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-300 hover:shadow-sm'}`}>
                         <span className="text-2xl w-11 h-11 grid place-items-center rounded-xl bg-gray-50">{c.emoji}</span>
                         <span className="min-w-0">
                           <b className="block text-[15px] text-gray-900">{c.label}</b>
-                          <small className="block text-[13px] text-gray-500">{t.q ? `${nfr(t.q)} questions · ${nfr(t.n)} notions` : ' '}</small>
+                          <small className="block text-[13px] text-gray-500">{g.bientot ? 'À venir' : t.q ? `${nfr(t.q)} questions · ${nfr(t.n)} notions` : ' '}</small>
                         </span>
                       </button>
                     );
