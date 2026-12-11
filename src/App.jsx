@@ -7050,31 +7050,6 @@ async function quizApi(chemin, options = {}) {
   if (!r.ok) { const e = new Error(j.error || `Erreur ${r.status}`); e.status = r.status; e.code = j.code; throw e; }
   return j;
 }
-// 10 questions : d'abord les notions à revoir (date de révision passée), puis les nouvelles notions dans l'ordre du
-// programme, puis les autres notions pas encore maîtrisées ; une question par notion, de préférence jamais réussie.
-function quizChoisirSession(catalogue, prog) {
-  const now = Date.now(), parNotion = new Map();
-  for (const q of catalogue) { if (!parNotion.has(q.notion)) parNotion.set(q.notion, []); parNotion.get(q.notion).push(q); }
-  const dues = [], neuves = [], autres = [];
-  for (const [notion, qs] of parNotion) {
-    const st = prog[notion];
-    if (st?.maitrise) continue;
-    (!st ? neuves : (Number(st.due) || 0) <= now ? dues : autres).push(notion);
-  }
-  const ordre = [...quizMelanger(dues), ...neuves, ...quizMelanger(autres)];
-  const session = [];
-  for (const notion of ordre) {
-    if (session.length >= QUIZ_SESSION) break;
-    const st = prog[notion], qs = parNotion.get(notion);
-    const jamaisVues = qs.filter(q => !(st?.vus || []).includes(q.id)), pasReussies = qs.filter(q => !(st?.ok || []).includes(q.id));
-    session.push(quizMelanger(jamaisVues.length ? jamaisVues : pasReussies.length ? pasReussies : qs)[0]);
-  }
-  if (session.length < QUIZ_SESSION) {
-    const deja = new Set(session.map(q => q.id));
-    session.push(...quizMelanger(catalogue.filter(q => !deja.has(q.id))).slice(0, QUIZ_SESSION - session.length));
-  }
-  return session.map(q => (q.type === 'qcm' ? { ...q, choixAffiches: quizMelanger(q.choix || []) } : q));
-}
 // Révision espacée, comme le Quiz CRPE : met à jour la notion et renvoie le message affiché sous la correction
 function quizEnregistrer(prog, q, correct) {
   const s = prog[q.notion] ? { ...prog[q.notion], ok: [...(prog[q.notion].ok || [])], vus: [...(prog[q.notion].vus || [])] } : { ok: [], vus: [], erreurs: 0, due: 0, maitrise: false };
@@ -7093,27 +7068,7 @@ function quizEnregistrer(prog, q, correct) {
   return { s, msg };
 }
 
-// Catalogues du quiz déjà chargés pendant la visite (certaines matières pèsent lourd : histoire-géographie, anglais…)
-const quizCatalogues = new Map();
-function quizCatalogueDe(m) {
-  if (!quizCatalogues.has(m)) quizCatalogues.set(m, quizApi(`/api/quiz/catalogue?matiere=${m}`).then(j => j.questions || []).catch(e => { quizCatalogues.delete(m); throw e; }));
-  return quizCatalogues.get(m);
-}
-// Progression des notions, matière par matière : { [matiere]: { [notion]: état } }
-async function quizProgresDe(matieres) {
-  const rep = await Promise.all(matieres.map(m => sbClient.from('quiz_progres_notions')
-    .select('notion, ok, vus, erreurs, fois, due, maitrise, derniere_ok, derniere_at').eq('matiere', m)));
-  return Object.fromEntries(matieres.map((m, k) => [m, Object.fromEntries((rep[k].data || []).map(x => [x.notion, x]))]));
-}
 const quizAvecChoix = (q) => (q.type === 'qcm' ? { ...q, choixAffiches: quizMelanger(q.choix || []) } : q);
-// Questions aléatoires : 10 questions réparties entre les matières (dans un ordre tiré au hasard), mélangées
-function quizSessionMelangee(cats, prog, matieres) {
-  const ordre = quizMelanger(matieres.filter(m => cats[m]?.length));
-  if (!ordre.length) return [];
-  const parts = Object.fromEntries(ordre.map(m => [m, 0]));
-  for (let k = 0; k < QUIZ_SESSION; k++) parts[ordre[k % ordre.length]]++;
-  return quizMelanger(ordre.flatMap(m => quizChoisirSession(cats[m], prog[m] || {}).slice(0, parts[m]).map(q => ({ ...q, matiere: m }))));
-}
 // Questions du quiz répondues aujourd'hui (séries terminées depuis minuit), comme l'accueil
 async function quizFaitesAujourdhui() {
   const { data: u } = await sbClient.auth.getUser();
@@ -7158,30 +7113,25 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const faites = faitesBase == null ? null : faitesBase + repondues;
   const atteint = quizCible != null && faites != null && faites >= quizCible;
 
+  // Série choisie par le serveur (seules ses questions sont téléchargées, pas les catalogues entiers)
+  const matieresAleatoires = () => [...new Set(groupesMatieres.flatMap(g => g.items.flatMap(c => c.matieres)))];
+  const corpsSerie = (md) => md.type === 'erreurs' ? { ids: md.items }
+    : { matieres: md.type === 'aleatoire' ? matieresAleatoires() : md.matieres, n: QUIZ_SESSION };
+  const chargerSerie = (md) => quizApi('/api/quiz/serie', { method: 'POST', body: JSON.stringify(corpsSerie(md)) });
+  // Série aléatoire préparée d'avance (à l'ouverture de l'onglet, puis après chaque soumission) : le clic est instantané
+  const avance = useRef(null);
+  const preparerAleatoire = () => { const pr = chargerSerie({ type: 'aleatoire' }); pr.catch(() => {}); avance.current = pr; };
+  useEffect(() => { if (!preset) preparerAleatoire(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const lancer = async (md) => {
     setMode(md); setErreur(null); setEtape('session'); setSession(null); setCorrection(null); setReps({}); setSoumission(null);
     try {
-      let questions = [], prog = {};
-      if (md.type === 'matiere' && md.matieres.length > 1) {
-        const ms = md.matieres;
-        const [cats, p] = await Promise.all([Promise.all(ms.map(quizCatalogueDe)), quizProgresDe(ms)]);
-        prog = p; questions = quizSessionMelangee(Object.fromEntries(ms.map((m, k) => [m, cats[k]])), p, ms);
-      } else if (md.type === 'matiere') {
-        const m = md.matieres[0];
-        const [cat, p] = await Promise.all([quizCatalogueDe(m), quizProgresDe([m])]);
-        prog = p; questions = quizChoisirSession(cat, p[m]).map(q => ({ ...q, matiere: m }));
-      } else if (md.type === 'aleatoire') {
-        // Toutes les matières des épreuves écrites de la personne (Bac + 5 : sans l'anglais)
-        const ms = [...new Set(groupesMatieres.flatMap(g => g.items.flatMap(c => c.matieres)))];
-        const [cats, p] = await Promise.all([Promise.all(ms.map(quizCatalogueDe)), quizProgresDe(ms)]);
-        prog = p; questions = quizSessionMelangee(Object.fromEntries(ms.map((m, k) => [m, cats[k]])), p, ms);
-      } else {
-        const ms = [...new Set(md.items.map(x => x.matiere))].filter(m => QUIZ_MATIERES_APP.some(x => x[0] === m));
-        const [cats, p] = await Promise.all([Promise.all(ms.map(quizCatalogueDe)), quizProgresDe(ms)]);
-        const parId = new Map(ms.flatMap((m, k) => cats[k].map(q => [q.id, { ...q, matiere: m }])));
-        prog = p; questions = md.items.map(x => parId.get(x.id)).filter(Boolean).map(quizAvecChoix);
-      }
-      setSession({ questions, i: 0, score: 0, recap: [], prog });
+      let pr = null;
+      if (md.type === 'aleatoire' && avance.current) { pr = avance.current; avance.current = null; }
+      let d;
+      try { d = await (pr || chargerSerie(md)); }
+      catch (e) { if (!pr) throw e; d = await chargerSerie(md); } // série préparée d'avance en échec : nouvel essai
+      setSession({ questions: (d.questions || []).map(quizAvecChoix), i: 0, score: 0, recap: [], prog: d.prog || {} });
       setSaisie(''); setMots([]);
     } catch (e) { setErreur(e); }
   };
@@ -7241,7 +7191,8 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
       if (d.correct) score++;
       recap.push({ id: q.id, q: q.question, theme: q.theme, ok: d.correct, attendu: d.attendu, niveau: q.niveau, matiere: q.matiere });
     });
-    if (lignes.length) sbClient.rpc('quiz_progres_fusion', { p_lignes: lignes }).then(() => {}, () => {});
+    // Progression enregistrée, puis série aléatoire suivante préparée d'avance (elle tient compte de ces réponses)
+    (lignes.length ? sbClient.rpc('quiz_progres_fusion', { p_lignes: lignes }) : Promise.resolve()).then(preparerAleatoire, preparerAleatoire);
     const S = { ...session, prog, recap, score, corrections };
     setSession(S); setSoumission('faite');
     if (premiereErreur) setErreur(premiereErreur);

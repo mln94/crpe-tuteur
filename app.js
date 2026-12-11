@@ -1973,6 +1973,72 @@ app.get('/api/quiz/catalogue', async (req, res) => {
   } catch (err) { console.error('[quiz/catalogue]', err.message); res.status(500).json({ error: 'Le quiz n\'a pas pu être chargé.' }); }
 });
 
+// Série de questions choisie par le serveur pour l'app (nouvelle version) : seules les questions de la série partent au
+// navigateur, au lieu des catalogues entiers (plusieurs Mo pour les questions aléatoires). Mêmes règles que le choix fait
+// par l'app et le Quiz CRPE : notions à revoir (date passée), puis nouvelles notions dans l'ordre du programme, puis les
+// autres notions pas encore maîtrisées ; une question par notion, de préférence jamais vue ou jamais réussie.
+// Corps : { matieres: [...], n } (plusieurs matières : questions réparties entre elles et mélangées) ou { ids: [{ id, matiere }] }.
+// Réponse : { questions (avec leur matière), prog (état des notions de la série, par matière) }.
+const melangerServeur = a => { const t = [...a]; for (let i = t.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [t[i], t[j]] = [t[j], t[i]]; } return t; };
+function quizChoisirServeur(catalogue, prog, n) {
+  const now = Date.now(), parNotion = new Map();
+  for (const q of catalogue) { if (!parNotion.has(q.notion)) parNotion.set(q.notion, []); parNotion.get(q.notion).push(q); }
+  const dues = [], neuves = [], autres = [];
+  for (const notion of parNotion.keys()) {
+    const st = prog[notion];
+    if (st?.maitrise) continue;
+    (!st ? neuves : (Number(st.due) || 0) <= now ? dues : autres).push(notion);
+  }
+  const serie = [];
+  for (const notion of [...melangerServeur(dues), ...neuves, ...melangerServeur(autres)]) {
+    if (serie.length >= n) break;
+    const st = prog[notion], qs = parNotion.get(notion);
+    const jamaisVues = qs.filter(q => !(st?.vus || []).includes(q.id)), pasReussies = qs.filter(q => !(st?.ok || []).includes(q.id));
+    serie.push(melangerServeur(jamaisVues.length ? jamaisVues : pasReussies.length ? pasReussies : qs)[0]);
+  }
+  if (serie.length < n) { const deja = new Set(serie.map(q => q.id)); serie.push(...melangerServeur(catalogue.filter(q => !deja.has(q.id))).slice(0, n - serie.length)); }
+  return serie;
+}
+async function quizProgresServeur(userId, matieres) {
+  const lignes = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabaseAdmin.from('quiz_progres_notions').select('matiere, notion, ok, vus, erreurs, fois, due, maitrise, derniere_ok, derniere_at')
+      .eq('user_id', userId).in('matiere', matieres).range(from, from + 999);
+    if (error) throw new Error(error.message);
+    lignes.push(...data);
+    if (data.length < 1000) break;
+  }
+  const prog = Object.fromEntries(matieres.map(m => [m, {}]));
+  for (const l of lignes) prog[l.matiere][l.notion] = l;
+  return prog;
+}
+app.post('/api/quiz/serie', async (req, res) => {
+  const compte = await quizAcces(req, res); if (!compte) return;
+  try {
+    const b = req.body || {}, n = Math.min(20, Math.max(1, Number(b.n) || 10));
+    const ids = Array.isArray(b.ids) ? b.ids.filter(x => QUIZ_MATIERES.includes(x?.matiere)).slice(0, 20) : null;
+    const matieres = [...new Set(ids ? ids.map(x => x.matiere) : (Array.isArray(b.matieres) ? b.matieres : []).filter(m => QUIZ_MATIERES.includes(m)))];
+    if (!matieres.length) return res.status(400).json({ error: 'Matière inconnue.' });
+    const [cats, prog] = await Promise.all([Promise.all(matieres.map(quizCatalogue)), quizProgresServeur(compte.id, matieres)]);
+    const cat = Object.fromEntries(matieres.map((m, k) => [m, cats[k]]));
+    let questions;
+    if (ids) {
+      const parId = new Map(matieres.flatMap(m => cat[m].map(q => [q.id, { ...q, matiere: m }])));
+      questions = ids.map(x => parId.get(x.id)).filter(Boolean);
+    } else {
+      // Questions réparties entre les matières (ordre tiré au hasard), puis mélangées
+      const ordre = melangerServeur(matieres.filter(m => cat[m].length)), parts = Object.fromEntries(ordre.map(m => [m, 0]));
+      for (let k = 0; k < n && ordre.length; k++) parts[ordre[k % ordre.length]]++;
+      questions = ordre.flatMap(m => quizChoisirServeur(cat[m], prog[m], parts[m]).map(q => ({ ...q, matiere: m })));
+      if (matieres.length > 1) questions = melangerServeur(questions);
+    }
+    const progSerie = {};
+    for (const q of questions) { const st = prog[q.matiere][q.notion]; if (st) (progSerie[q.matiere] ||= {})[q.notion] = st; }
+    res.set('Cache-Control', 'no-store');
+    res.json({ questions, prog: progSerie });
+  } catch (err) { console.error('[quiz/serie]', err.message); res.status(500).json({ error: 'Le quiz n\'a pas pu être chargé.' }); }
+});
+
 // Essai gratuit : compte la question parmi les questions du jour (quiz normal et quiz sujets, identifiants différents).
 // Renvoie { essai } ou une erreur { status, body } (quota atteint, base indisponible).
 async function quizEssaiCompter(compte, id) {
