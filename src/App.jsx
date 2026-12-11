@@ -6851,6 +6851,24 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
     })();
     return () => { fini = true; };
   }, []);
+  // Objectif total : notions du quiz maîtrisées (3 bonnes réponses) dans les matières de la personne
+  const [quizMaitrisees, setQuizMaitrisees] = useState(null);
+  useEffect(() => {
+    let fini = false;
+    (async () => {
+      const { data: u } = await sbClient.auth.getUser();
+      if (!u?.user) return;
+      const d = u.user.user_metadata?.domaines;
+      let req = sbClient.from('quiz_progres_notions').select('notion', { count: 'exact', head: true }).eq('user_id', u.user.id).eq('maitrise', true);
+      if (Array.isArray(d) && d.length) req = req.in('matiere', ['francais', 'mathematiques', ...d.flatMap(x => QUIZ_DOMAINES[x] || [])]);
+      const { count, error } = await req;
+      if (!fini && !error) setQuizMaitrisees(count || 0);
+    })();
+    return () => { fini = true; };
+  }, []);
+  // Objectif total d'ici les écrits : notions du tuteur à acquérir (objectif choisi, sinon OBJ_PCT % du parcours) et du quiz à maîtriser
+  const totalTuteur = R ? { faits: p ? p.acquises || 0 : null, cible: R.notionsTuteur } : { faits: p ? O.acq : null, cible: O.objN };
+  const totalQuiz = R && quizNotions ? { faits: quizMaitrisees, cible: R.notionsQuiz } : null;
   const pctNotions = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
 
   // Action principale : séance en cours > série de questions en cours > nouvelle séance de 20 minutes
@@ -6939,6 +6957,34 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
             <button onClick={() => onAller('history')} className="rounded-xl bg-gray-50 hover:bg-indigo-50 py-3">
               <b className="block text-lg text-gray-900 tabular-nums">🔥 {p?.serie || 0} j</b><small className="text-xs text-gray-500">d’affilée</small>
             </button>
+          </div>
+        </section>
+
+        {/* Objectif total : notions acquises (tuteur) et maîtrisées (quiz) sur celles visées d'ici les écrits */}
+        <section className="bg-white border border-gray-200 rounded-[20px] p-5 shadow-[0_8px_30px_rgba(0,0,0,.04)]">
+          <h2 className="font-extrabold text-gray-900 text-base">🏁 Objectif total</h2>
+          <p className="text-sm text-gray-500 mt-0.5">{objectif?.pct ?? OBJ_PCT} % du programme d’ici les écrits{jEcrits > 0 ? ` (J-${jEcrits})` : ''}</p>
+          <div className="mt-4 flex flex-col gap-3.5">
+            {[
+              { emoji: '✏️', label: 'Notions acquises (exercices)', ...totalTuteur, action: () => onAller('exercice') },
+              ...(totalQuiz ? [{ emoji: '🎯', label: 'Notions maîtrisées (quiz)', ...totalQuiz, action: () => onAller('quiz') }] : []),
+            ].map(l => {
+              const pc = l.faits != null && l.cible ? Math.min(100, Math.round(l.faits / l.cible * 100)) : 0;
+              const fini = l.faits != null && l.cible != null && l.faits >= l.cible;
+              return (
+                <button key={l.label} onClick={l.action} className="text-left group">
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="font-semibold text-gray-700 group-hover:text-indigo-700">{l.emoji} {l.label}</span>
+                    <span className="tabular-nums font-bold text-gray-900">
+                      {fini && '✅ '}{l.faits != null ? nfr(l.faits) : '…'}<span className="text-gray-400 font-semibold"> / {l.cible != null ? nfr(l.cible) : '–'}</span>
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 rounded-full bg-gray-100 overflow-hidden">
+                    <i className={`block h-full transition-[width] duration-500 ${fini ? 'bg-emerald-500' : 'bg-violet-500'}`} style={{ width: `${pc}%` }} />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
 
@@ -7172,26 +7218,6 @@ const secondesEpreuvesBac3 = (authUser) => {
   return QUIZ_MATIERES_APP.filter(m => !['francais', 'mathematiques'].includes(m[0]) && (!miennes || m[0] === 'anglais' || miennes.includes(m[0])));
 };
 const EXO_MATIERES_AVENIR = [['hg', 'Histoire, géographie', '🌍'], ['emc', 'Enseignement moral et civique', '⚖️'], ['arts', 'Arts', '🎨'], ['sciences', 'Sciences et technologie', '🔬']];
-// Objectif total, sous l'objectif du jour : notions acquises (exercices) ou maîtrisées (quiz) sur celles visées d'ici les écrits
-function ObjectifTotal({ faits, cible, unite, pct }) {
-  if (cible == null) return null;
-  const fini = faits != null && faits >= cible;
-  const jEcrits = joursAvant(DATE_ECRITS);
-  return (
-    <div className={`mt-3 rounded-[18px] border px-5 py-4 ${fini ? 'bg-emerald-50 border-emerald-200' : 'bg-white border-gray-200'}`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <b className="text-gray-900">🏁 Objectif total : {nfr(cible)} {unite}</b>
-        <span className="tabular-nums font-bold text-gray-900">{faits != null ? nfr(Math.min(faits, cible)) : '…'}<span className="text-gray-400 font-semibold"> / {nfr(cible)}</span></span>
-      </div>
-      <div className="mt-2 h-2 rounded-full bg-gray-100 overflow-hidden">
-        <i className={`block h-full transition-[width] duration-500 ${fini ? 'bg-emerald-500' : 'bg-violet-500'}`} style={{ width: `${faits != null && cible ? Math.min(100, faits / cible * 100) : 0}%` }} />
-      </div>
-      <p className="mt-2 text-sm text-gray-600">
-        {fini ? <>✅ <b>Objectif total atteint !</b></> : <>{pct != null ? `${pct} % du programme` : 'Votre objectif'} d’ici les écrits{jEcrits > 0 ? ` (J-${jEcrits})` : ''} · encore <b>{nfr(Math.max(0, cible - (faits || 0)))}</b> {unite}</>}
-      </p>
-    </div>
-  );
-}
 const exoEcran = { etape: 'choix', matiere: null }; // écran gardé pendant la série : au retour, on revient sur la liste des thèmes
 function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   const [etape, setEtapeEtat] = useState(exoEcran.etape); // choix (niveau, classe, épreuve et matière sur une page) → themes
@@ -7208,9 +7234,6 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   const cible = R ? R.tuteurJour : O.parJour;
   const faites = progress ? O.faitesAuj : null;
   const atteint = cible != null && faites != null && faites >= cible;
-  // Objectif total : notions du tuteur à acquérir d'ici les écrits (objectif choisi, sinon OBJ_PCT % du parcours)
-  const totalCible = R ? R.notionsTuteur : O.objN;
-  const totalFaits = progress ? (R ? progress.acquises || 0 : O.acq) : null;
 
   const bac5 = authUser?.user_metadata?.concours !== 'Concours externe et externe spécial — Bac+3';
   const groupes = [
@@ -7276,7 +7299,6 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
             <h1 className="text-2xl font-bold text-gray-900">Exercices</h1>
             <p className="mt-1 text-gray-500">Des exercices corrigés par le tuteur, notion par notion, comme le jour des écrits.</p>
             <div className="mt-4">{blocObjectif}</div>
-            <ObjectifTotal faits={totalFaits} cible={totalCible || null} unite="notions acquises" pct={objectif?.pct ?? OBJ_PCT} />
             {choixNiveau}
             {/* Épreuve : admissibilité (écrits) ; admission (oraux) à venir */}
             <p className="mt-4 text-gray-700 font-semibold">Épreuve</p>
@@ -7338,7 +7360,7 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   );
 }
 
-function QuizView({ authUser, quizCible = null, quizTotal = null, quizPct = null, preset = null, onPresetPris }) {
+function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const [etape, setEtape] = useState('choix'); // choix (mode, épreuve et matière sur une page) → session → fin
   const [mode, setMode] = useState(null); // { type: 'aleatoire' } | { type: 'matiere', matiere } | { type: 'erreurs', items }
   const [totaux, setTotaux] = useState(null);
@@ -7363,16 +7385,6 @@ function QuizView({ authUser, quizCible = null, quizTotal = null, quizPct = null
 
   const faites = faitesBase == null ? null : faitesBase + repondues;
   const atteint = quizCible != null && faites != null && faites >= quizCible;
-  // Objectif total : notions maîtrisées (3 bonnes réponses) dans les matières de la personne, recomptées après chaque série
-  const [maitrisees, setMaitrisees] = useState(null);
-  const compterMaitrisees = async () => {
-    const { data: u } = await sbClient.auth.getUser();
-    if (!u?.user) return;
-    const { count, error } = await sbClient.from('quiz_progres_notions').select('notion', { count: 'exact', head: true })
-      .eq('user_id', u.user.id).eq('maitrise', true).in('matiere', matieres.map(m => m[0]));
-    if (!error) setMaitrisees(count || 0);
-  };
-  useEffect(() => { compterMaitrisees(); }, [repondues]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Série choisie par le serveur (seules ses questions sont téléchargées, pas les catalogues entiers)
   const matieresAleatoires = () => [...new Set(groupesMatieres.filter(g => !g.bientot).flatMap(g => g.items.flatMap(c => c.matieres)))];
@@ -7705,7 +7717,6 @@ function QuizView({ authUser, quizCible = null, quizTotal = null, quizPct = null
           <>
             <h1 className="text-2xl font-bold text-gray-900">Quiz CRPE</h1>
             {objectif && <div className="mt-4">{objectif}</div>}
-            <ObjectifTotal faits={maitrisees} cible={quizTotal} unite="notions maîtrisées" pct={quizPct} />
             {choixNiveau}
             <button onClick={() => lancer({ type: 'aleatoire' })} className={`${carte} mt-5 w-full text-left hover:border-indigo-300 transition`}>
               <span className="text-3xl">🎲</span>
@@ -10087,9 +10098,7 @@ function AppContent({ authUser }) {
             )}
             {activeTab === 'quiz' && (
               <QuizView authUser={authUser} preset={quizPreset} onPresetPris={() => setQuizPreset(null)}
-                quizCible={objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).quizJour : null}
-                quizTotal={objectif && quizNotions ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).notionsQuiz : null}
-                quizPct={objectif?.pct ?? null} />
+                quizCible={objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).quizJour : null} />
             )}
             {activeTab === 'erreurs_quiz' && <ErreursQuizView onRefaire={(items) => { setQuizPreset({ type: 'erreurs', items }); handleTabChange('quiz'); }} />}
             {activeTab === 'chat' && chatMatiere && (
