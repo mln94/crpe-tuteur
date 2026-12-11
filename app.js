@@ -1491,9 +1491,15 @@ app.post('/api/feedback/trial', async (req, res) => {
 // Klaviyo : date d'inscription (auth.users.created_at)
 const proprietesDatesCompte = user => ({ date_creation_compte: dateKlaviyo(user.created_at) });
 
-async function klaviyoProfilExiste(email) {
+async function klaviyoIdProfil(email) {
   const r = await fetch(`${KLAVIYO_API_BASE}/profiles/?filter=equals(email,"${encodeURIComponent(email)}")`, { headers: klaviyoHeaders() });
-  return !!(await r.json()).data?.[0]?.id;
+  return (await r.json()).data?.[0]?.id || null;
+}
+// Ajout d'un profil existant à une liste (sans toucher au consentement) ; sans effet s'il y est déjà
+async function klaviyoAjouterAListe(profileId, listId) {
+  const r = await fetch(`${KLAVIYO_API_BASE}/lists/${listId}/relationships/profiles`, {
+    method: 'POST', headers: klaviyoHeaders(), body: JSON.stringify({ data: [{ type: 'profile', id: profileId }] }) });
+  if (!r.ok && r.status !== 409) throw new Error(`Ajout à la liste ${listId} : ${r.status}`);
 }
 
 app.post('/api/webhook/supabase-auth', async (req, res) => {
@@ -1515,8 +1521,11 @@ app.post('/api/webhook/supabase-auth', async (req, res) => {
         signup_confirmed: confirmed });
     } else {
       if (!confirmed) return res.json({ ignored: true });
-      // Profil absent (inscription jamais arrivée dans Klaviyo) : créé maintenant, déjà confirmé
-      if (!(await klaviyoProfilExiste(user.email))) await klaviyoInscription(src, true);
+      // Profil absent (inscription jamais arrivée dans Klaviyo) : créé maintenant, déjà confirmé. Profil déjà créé par
+      // ailleurs (inscription au challenge…) alors que l'appel INSERT a échoué : ajouté à la liste Signup s'il n'y est pas
+      const idProfil = await klaviyoIdProfil(user.email);
+      if (!idProfil) await klaviyoInscription(src, true);
+      else await klaviyoAjouterAListe(idProfil, KLAVIYO_LIST_SIGNUP);
       await klaviyoSetEmailVerified(user.email);
       await klaviyoSetProperties(user.email, proprietesDatesCompte(user));
       await klaviyoNewsletterDepuisInscription(user);

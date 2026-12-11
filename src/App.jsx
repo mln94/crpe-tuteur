@@ -7146,6 +7146,8 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const [faitesBase, setFaitesBase] = useState(null); // questions faites aujourd'hui avant l'ouverture de l'onglet
   const [repondues, setRepondues] = useState(0);      // questions répondues depuis
   const [bravo, setBravo] = useState(false);
+  const [reps, setReps] = useState({});              // série aléatoire : réponses par question (indice → réponse)
+  const [soumission, setSoumission] = useState(null); // série aléatoire : null | 'confirmer' | 'envoi' | 'faite'
 
   useEffect(() => { quizApi('/api/quiz/totaux').then(j => setTotaux(Object.fromEntries((j.matieres || []).map(m => [m.matiere, m])))).catch(() => {}); }, []);
   useEffect(() => { quizFaitesAujourdhui().then(setFaitesBase).catch(() => setFaitesBase(0)); }, []);
@@ -7157,14 +7159,20 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const atteint = quizCible != null && faites != null && faites >= quizCible;
 
   const lancer = async (md) => {
-    setMode(md); setErreur(null); setEtape('session'); setSession(null); setCorrection(null);
+    setMode(md); setErreur(null); setEtape('session'); setSession(null); setCorrection(null); setReps({}); setSoumission(null);
     try {
       let questions = [], prog = {};
-      if (md.type === 'matiere') {
-        const [cat, p] = await Promise.all([quizCatalogueDe(md.matiere), quizProgresDe([md.matiere])]);
-        prog = p; questions = quizChoisirSession(cat, p[md.matiere]).map(q => ({ ...q, matiere: md.matiere }));
+      if (md.type === 'matiere' && md.matieres.length > 1) {
+        const ms = md.matieres;
+        const [cats, p] = await Promise.all([Promise.all(ms.map(quizCatalogueDe)), quizProgresDe(ms)]);
+        prog = p; questions = quizSessionMelangee(Object.fromEntries(ms.map((m, k) => [m, cats[k]])), p, ms);
+      } else if (md.type === 'matiere') {
+        const m = md.matieres[0];
+        const [cat, p] = await Promise.all([quizCatalogueDe(m), quizProgresDe([m])]);
+        prog = p; questions = quizChoisirSession(cat, p[m]).map(q => ({ ...q, matiere: m }));
       } else if (md.type === 'aleatoire') {
-        const ms = matieres.map(m => m[0]);
+        // Toutes les matières des épreuves écrites de la personne (Bac + 5 : sans l'anglais)
+        const ms = [...new Set(groupesMatieres.flatMap(g => g.items.flatMap(c => c.matieres)))];
         const [cats, p] = await Promise.all([Promise.all(ms.map(quizCatalogueDe)), quizProgresDe(ms)]);
         prog = p; questions = quizSessionMelangee(Object.fromEntries(ms.map((m, k) => [m, cats[k]])), p, ms);
       } else {
@@ -7193,15 +7201,52 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
       setCorrection({ ...d, reponse, msg });
       setSession(S => ({ ...S, prog: { ...S.prog, [q.matiere]: { ...(S.prog[q.matiere] || {}), [q.notion]: s } }, score: S.score + (d.correct ? 1 : 0),
         recap: [...S.recap, { id: q.id, q: q.question, theme: q.theme, ok: d.correct, attendu: d.attendu, niveau: q.niveau, matiere: q.matiere }] }));
-      // Objectif du jour atteint avec cette réponse : félicitations (une fois par jour)
-      const avant = (faitesBase ?? 0) + repondues;
-      setRepondues(r => r + 1);
-      if (quizCible && faitesBase != null && avant < quizCible && avant + 1 >= quizCible) {
-        let deja = false; try { deja = localStorage.getItem(QUIZ_BRAVO_CLE) === jourLocal(); localStorage.setItem(QUIZ_BRAVO_CLE, jourLocal()); } catch { /* rien */ }
-        if (!deja) setBravo(true);
-      }
+      compterReponses(1);
     } catch (e) { setErreur(e); }
     finally { setEnvoi(false); }
+  };
+  // Objectif du jour atteint avec ces réponses : félicitations (une fois par jour)
+  const compterReponses = (n) => {
+    const avant = (faitesBase ?? 0) + repondues;
+    setRepondues(r => r + n);
+    if (quizCible && faitesBase != null && avant < quizCible && avant + n >= quizCible) {
+      let deja = false; try { deja = localStorage.getItem(QUIZ_BRAVO_CLE) === jourLocal(); localStorage.setItem(QUIZ_BRAVO_CLE, jourLocal()); } catch { /* rien */ }
+      if (!deja) setBravo(true);
+    }
+  };
+
+  // Série aléatoire : les 10 questions affichées d'un coup, corrigées ensemble à la soumission finale
+  // (une question sans réponse compte comme « je ne sais pas »)
+  const repDe = (q, k) => {
+    const r = reps[k];
+    if (q.type === 'cliquer_mot') return Array.isArray(r) && r.length ? [...r].sort((a, b) => a - b).join(',') : '';
+    return typeof r === 'string' ? r.trim() : '';
+  };
+  const soumettreTout = async () => {
+    if (!session || soumission === 'envoi' || soumission === 'faite') return;
+    const vides = session.questions.filter((q, k) => !repDe(q, k)).length;
+    if (vides && soumission !== 'confirmer') { setSoumission('confirmer'); return; }
+    setSoumission('envoi'); setErreur(null);
+    const res = await Promise.all(session.questions.map((q, k) => quizApi('/api/quiz/reponse', { method: 'POST', body: JSON.stringify({ id: q.id, reponse: repDe(q, k) }) })
+      .then(d => ({ d }), e => ({ e }))));
+    const prog = { ...session.prog }, recap = [], corrections = {}, lignes = [];
+    let score = 0, premiereErreur = null;
+    res.forEach(({ d, e }, k) => {
+      const q = session.questions[k];
+      if (e) { premiereErreur = premiereErreur || e; return; }
+      const { s, msg } = quizEnregistrer(prog[q.matiere] || {}, q, d.correct);
+      prog[q.matiere] = { ...(prog[q.matiere] || {}), [q.notion]: s };
+      lignes.push({ matiere: q.matiere, notion: q.notion, ok: s.ok, vus: s.vus, erreurs: s.erreurs || 0, fois: s.fois, due: s.due || 0, maitrise: !!s.maitrise, derniere_ok: s.derniere_ok, derniere_at: s.derniere_at });
+      corrections[k] = { ...d, reponse: repDe(q, k), msg };
+      if (d.correct) score++;
+      recap.push({ id: q.id, q: q.question, theme: q.theme, ok: d.correct, attendu: d.attendu, niveau: q.niveau, matiere: q.matiere });
+    });
+    if (lignes.length) sbClient.rpc('quiz_progres_fusion', { p_lignes: lignes }).then(() => {}, () => {});
+    const S = { ...session, prog, recap, score, corrections };
+    setSession(S); setSoumission('faite');
+    if (premiereErreur) setErreur(premiereErreur);
+    if (recap.length) { compterReponses(recap.length); enregistrerSerie(S); }
+    document.querySelector('[data-quiz-haut]')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   const suivante = async () => {
@@ -7216,6 +7261,9 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
     setErreur(null); setCorrection(null);
     if (!session.recap.length) { setEtape('choix'); return; }
     setEtape('fin');
+    enregistrerSerie(session);
+  };
+  const enregistrerSerie = async (session) => {
     const { data } = await sbClient.auth.getUser();
     if (!data?.user) return;
     const parMatiere = new Map();
@@ -7229,7 +7277,21 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
 
   const carte = 'bg-white border border-gray-200 rounded-[20px] p-5 min-[700px]:p-7 shadow-[0_8px_30px_rgba(0,0,0,.04)]';
   const nomMatiere = (m) => QUIZ_MATIERES_APP.find(x => x[0] === m);
-  const titreMode = !mode ? '' : mode.type === 'aleatoire' ? '🎲 Questions aléatoires' : mode.type === 'erreurs' ? '🔁 Mes erreurs à refaire' : `${nomMatiere(mode.matiere)?.[2]} ${nomMatiere(mode.matiere)?.[1]}`;
+  const titreMode = !mode ? '' : mode.type === 'aleatoire' ? '🎲 Questions aléatoires' : mode.type === 'erreurs' ? '🔁 Mes erreurs à refaire' : `${mode.emoji} ${mode.label}`;
+  // Matières proposées, par épreuve : Bac + 5 (tous les concours sauf l'externe Bac + 3), épreuves écrites disciplinaires
+  // (français, maths) et épreuve écrite d'application (4 domaines) ; Bac + 3, épreuves écrites puis autres matières
+  const bac5 = authUser?.user_metadata?.concours !== 'Concours externe et externe spécial — Bac+3';
+  const choixDe = (id) => { const m = nomMatiere(id); return { id, matieres: [id], label: m[1], emoji: m[2] }; };
+  const groupesMatieres = bac5 ? [
+    { titre: 'Épreuves écrites disciplinaires', items: [choixDe('francais'), choixDe('mathematiques')] },
+    { titre: 'Épreuve écrite d’application', items: [
+      { id: 'hg', matieres: ['histoire_geographie'], label: 'Histoire, géographie', emoji: '🌍' },
+      choixDe('emc'), choixDe('arts'),
+      { id: 'sciences', matieres: ['svt', 'physique_chimie', 'technologie'], label: 'Sciences et technologie', emoji: '🔬' }] },
+  ] : [
+    { titre: 'Épreuves écrites disciplinaires', items: [choixDe('francais'), choixDe('mathematiques')] },
+    { titre: 'Autres matières', items: matieres.filter(m => !['francais', 'mathematiques'].includes(m[0])).map(m => choixDe(m[0])) },
+  ];
   const retour = (vers, txt) => <button onClick={() => { setEtape(vers); setErreur(null); }} className="mb-3 text-sm font-semibold text-indigo-700 hover:underline">← {txt}</button>;
 
   // Objectif du jour : questions faites / à faire, ce qu'il reste, puis le bonus
@@ -7273,6 +7335,120 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
     </div>
   );
 
+  // Série aléatoire affichée d'un coup : 10 questions, réponses libres dans l'ordre voulu, puis « Soumission finale »
+  const serieComplete = () => {
+    const n = session.questions.length, faite = soumission === 'faite', C = session.corrections || {};
+    if (!n) return <div className={carte}>Aucune question disponible pour le moment.</div>;
+    const nbRep = session.questions.filter((q, k) => repDe(q, k)).length;
+    const boutonsSuite = (
+      <div className="flex flex-col min-[600px]:flex-row gap-2 justify-center">
+        <button onClick={() => lancer({ type: 'aleatoire' })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">{QUIZ_SESSION} questions de plus →</button>
+        <button onClick={() => setEtape('choix')} className="min-h-[48px] px-6 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50">Changer de mode</button>
+      </div>
+    );
+    const pc = session.recap.length ? session.score / session.recap.length : 0;
+    return (
+      <div className="flex flex-col gap-3.5">
+        <div data-quiz-haut className={faite ? `${carte} text-center` : carte}>
+          {faite ? (
+            <>
+              <div className="text-5xl">{pc >= 0.8 ? '🏆' : pc >= 0.5 ? '👏' : '💪'}</div>
+              <h1 className="mt-3 text-2xl font-bold text-gray-900">{session.score} / {session.recap.length} bonnes réponses</h1>
+              <p className="mt-1 text-gray-500">🎲 Questions aléatoires · corrections ci-dessous</p>
+              {objectif && <div className="mt-4 text-left">{objectif}</div>}
+              <div className="mt-5">{boutonsSuite}</div>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <b className="text-lg text-gray-900">🎲 Questions aléatoires</b>
+                {pastille}
+              </div>
+              <p className="mt-1 text-sm text-gray-500">{n} questions toutes matières confondues. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</p>
+              <div className="mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className="block h-full bg-indigo-600 transition-[width]" style={{ width: `${nbRep / n * 100}%` }} /></div>
+              <p className="mt-1.5 text-xs font-semibold text-gray-500 tabular-nums">{nbRep} / {n} répondue{nbRep > 1 ? 's' : ''}</p>
+            </>
+          )}
+        </div>
+
+        {session.questions.map((q, k) => {
+          const mq = nomMatiere(q.matiere), c = C[k], r = reps[k];
+          const setR = (v) => !faite && setReps(R => ({ ...R, [k]: v }));
+          return (
+            <div key={q.id} className={carte}>
+              <div className="flex items-start justify-between gap-3 text-sm">
+                <span className="font-semibold text-gray-500">{mq?.[2]} {mq?.[1]}{q.theme ? ` · ${q.theme}` : ''}</span>
+                <span className="font-bold text-gray-900 tabular-nums whitespace-nowrap">{faite && c ? (c.correct ? '✅' : '❌') : ''} {k + 1} / {n}</span>
+              </div>
+              <p className="mt-3 text-[16.5px] leading-relaxed text-gray-900 font-semibold whitespace-pre-line">{q.question}</p>
+
+              {q.type === 'qcm' && (
+                <div className="mt-3.5 flex flex-col gap-2">
+                  {q.choixAffiches.map(ch => {
+                    const choisi = r === ch;
+                    const etat = !faite || !c ? (choisi ? 'choisi' : '') : ch === c.attendu || (choisi && c.correct) ? 'ok' : choisi ? 'ko' : 'neutre';
+                    return (
+                      <button key={ch} disabled={faite || soumission === 'envoi'} onClick={() => setR(choisi ? '' : ch)} aria-pressed={choisi}
+                        className={`text-left px-4 py-3 rounded-xl border-2 text-[15px] transition-colors ${
+                          etat === 'ok' ? 'border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold'
+                          : etat === 'ko' ? 'border-rose-400 bg-rose-50 text-rose-900'
+                          : etat === 'neutre' ? 'border-gray-100 text-gray-400'
+                          : etat === 'choisi' ? 'border-indigo-600 bg-indigo-50 text-indigo-900 font-semibold'
+                          : 'border-gray-200 hover:border-indigo-400 hover:bg-indigo-50/40 text-gray-800'}`}>
+                        {ch}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {q.type === 'numerique' && (
+                <input value={typeof r === 'string' ? r : ''} onChange={e => setR(e.target.value)} disabled={faite || soumission === 'envoi'} inputMode="decimal" placeholder="Votre réponse"
+                  className="mt-3.5 w-full min-[600px]:w-72 px-4 py-3 rounded-xl border-2 border-gray-200 focus:border-indigo-500 outline-none text-[16px] disabled:bg-gray-50" />
+              )}
+
+              {q.type === 'cliquer_mot' && (
+                <>
+                  <p className="mt-3 text-sm text-gray-500">Cliquez sur le ou les mots.</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-[16px]">
+                    {(q.choix || []).map((t, i) => /[\wÀ-ÿ]/.test(t) ? (
+                      <button key={i} disabled={faite || soumission === 'envoi'} onClick={() => { const a = Array.isArray(r) ? r : []; setR(a.includes(i) ? a.filter(x => x !== i) : [...a, i]); }}
+                        className={`px-2 py-1 rounded-lg border ${Array.isArray(r) && r.includes(i) ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-gray-200 hover:border-indigo-300'}`}>{t}</button>
+                    ) : <span key={i} className="py-1">{t}</span>)}
+                  </div>
+                </>
+              )}
+
+              {faite && c && (
+                <div className={`mt-4 rounded-xl px-4 py-3.5 ${c.correct ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`}>
+                  <b className="block">{c.correct ? '✅ Bonne réponse !' : `❌ ${c.reponse ? 'Réponse attendue' : 'Sans réponse. Réponse attendue'} : ${c.attendu}`}</b>
+                  {c.explication && <p className="mt-1.5 text-[14.5px] leading-relaxed whitespace-pre-line">{c.explication}</p>}
+                  <p className="mt-2 text-[13px] opacity-80">{c.msg}</p>
+                </div>
+              )}
+              {faite && !c && <p className="mt-4 text-sm text-gray-400">Question non corrigée.</p>}
+            </div>
+          );
+        })}
+
+        {erreur && <div>{blocErreur}</div>}
+        <div className={carte}>
+          {faite ? boutonsSuite : (
+            <>
+              {soumission === 'confirmer' && nbRep < n && (
+                <p className="mb-3 text-sm text-amber-800 bg-amber-50 rounded-xl px-4 py-3">⚠️ {n - nbRep} question{n - nbRep > 1 ? 's' : ''} sans réponse : {n - nbRep > 1 ? 'elles compteront' : 'elle comptera'} comme fausse{n - nbRep > 1 ? 's' : ''}. Cliquez de nouveau pour confirmer.</p>
+              )}
+              <button onClick={soumettreTout} disabled={soumission === 'envoi'}
+                className="w-full min-h-[52px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[16px] font-bold disabled:opacity-60 inline-flex items-center justify-center gap-2">
+                {soumission === 'envoi' ? <><Loader2 className="w-5 h-5 animate-spin" /> Correction…</> : soumission === 'confirmer' && nbRep < n ? 'Confirmer la soumission finale' : `Soumission finale (${nbRep} / ${n})`}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-28">
       {bravo && (
@@ -7298,32 +7474,58 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
                 <b className="block mt-2 text-lg text-gray-900">Questions aléatoires</b>
                 <span className="block mt-1 text-sm text-gray-500">{QUIZ_SESSION} questions toutes matières confondues, sur chacune de vos épreuves</span>
               </button>
-              <button onClick={() => setEtape('matieres')} className={`${carte} text-left hover:border-indigo-300 transition`}>
+              <button onClick={() => setEtape('epreuve')} className={`${carte} text-left hover:border-indigo-300 transition`}>
                 <span className="text-3xl">📚</span>
                 <b className="block mt-2 text-lg text-gray-900">Choisir une matière</b>
                 <span className="block mt-1 text-sm text-gray-500">{QUIZ_SESSION} questions sur la matière de votre choix</span>
               </button>
             </div>
-            <p className="mt-4 text-xs text-gray-400">Les questions de l'admission (épreuves orales) arrivent bientôt.</p>
+          </>
+        )}
+
+        {etape === 'epreuve' && (
+          <>
+            {retour('choix', 'Quiz')}
+            <h1 className="text-2xl font-bold text-gray-900">Quelle épreuve voulez-vous préparer ?</h1>
+            <div className="mt-5 grid min-[600px]:grid-cols-2 gap-3">
+              <button onClick={() => setEtape('matieres')} className={`${carte} text-left hover:border-indigo-300 transition`}>
+                <span className="text-3xl">📝</span>
+                <b className="block mt-2 text-lg text-gray-900">Admissibilité</b>
+                <span className="block mt-1 text-sm text-gray-500">Les épreuves écrites</span>
+              </button>
+              <div className={`${carte} text-left opacity-50 cursor-not-allowed`} aria-disabled="true">
+                <span className="text-3xl">🎤</span>
+                <b className="block mt-2 text-lg text-gray-900">Admission <span className="ml-1 align-middle text-[11px] font-bold uppercase tracking-wide bg-gray-100 text-gray-500 rounded-full px-2 py-0.5">À venir</span></b>
+                <span className="block mt-1 text-sm text-gray-500">Les épreuves orales</span>
+              </div>
+            </div>
           </>
         )}
 
         {etape === 'matieres' && (
           <>
-            {retour('choix', 'Quiz')}
-            <h1 className="text-2xl font-bold text-gray-900">Choisissez une matière</h1>
+            {retour('epreuve', 'Épreuves')}
+            <h1 className="text-2xl font-bold text-gray-900">Admissibilité : choisissez une matière</h1>
             <p className="mt-1 text-gray-500">Une série = {QUIZ_SESSION} questions sur cette matière, corrigées au fur et à mesure.</p>
-            <div className="mt-5 grid min-[600px]:grid-cols-2 gap-3">
-              {matieres.map(([id, label, emoji]) => (
-                <button key={id} onClick={() => lancer({ type: 'matiere', matiere: id })} className="flex items-center gap-3.5 text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
-                  <span className="text-2xl w-11 h-11 grid place-items-center rounded-xl bg-gray-50">{emoji}</span>
-                  <span className="min-w-0">
-                    <b className="block text-[15px] text-gray-900">{label}</b>
-                    <small className="block text-[13px] text-gray-500">{totaux?.[id] ? `${nfr(totaux[id].questions)} questions · ${nfr(totaux[id].notions)} notions` : ' '}</small>
-                  </span>
-                </button>
-              ))}
-            </div>
+            {groupesMatieres.filter(g => g.items.length).map(g => (
+              <section key={g.titre} className="mt-6">
+                <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-gray-500">{g.titre}</h2>
+                <div className="mt-2.5 grid min-[600px]:grid-cols-2 gap-3">
+                  {g.items.map(c => {
+                    const t = c.matieres.reduce((a, m) => ({ q: a.q + (totaux?.[m]?.questions || 0), n: a.n + (totaux?.[m]?.notions || 0) }), { q: 0, n: 0 });
+                    return (
+                      <button key={c.id} onClick={() => lancer({ type: 'matiere', ...c })} className="flex items-center gap-3.5 text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
+                        <span className="text-2xl w-11 h-11 grid place-items-center rounded-xl bg-gray-50">{c.emoji}</span>
+                        <span className="min-w-0">
+                          <b className="block text-[15px] text-gray-900">{c.label}</b>
+                          <small className="block text-[13px] text-gray-500">{t.q ? `${nfr(t.q)} questions · ${nfr(t.n)} notions` : ' '}</small>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           </>
         )}
 
@@ -7332,7 +7534,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
             {retour(mode?.type === 'matiere' ? 'matieres' : 'choix', mode?.type === 'matiere' ? 'Matières' : 'Quiz')}
             {erreur && !session ? blocErreur : !session ? (
               <div className={`${carte} flex items-center gap-3 text-gray-500`}><Loader2 className="w-5 h-5 animate-spin" /> Préparation de vos {QUIZ_SESSION} questions…</div>
-            ) : (() => {
+            ) : mode?.type === 'aleatoire' ? serieComplete() : (() => {
               const q = session.questions[session.i];
               if (!q) return <div className={carte}>{mode?.type === 'erreurs' ? 'Ces questions ne sont plus disponibles.' : 'Aucune question disponible pour le moment.'}</div>;
               const n = session.questions.length, mq = nomMatiere(q.matiere);
