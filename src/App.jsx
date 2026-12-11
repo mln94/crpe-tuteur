@@ -1039,6 +1039,9 @@ const EXO_NIVEAUX = ['Facile', 'Intermédiaire'];
 const EXO_NIVEAU_CLE = 'exo_app_niveau';
 const exoNiveauPref = () => { try { const v = localStorage.getItem(EXO_NIVEAU_CLE); return EXO_NIVEAUX.includes(v) ? v : 'Facile'; } catch { return 'Facile'; } };
 const exoNiveauGarder = (v) => { try { localStorage.setItem(EXO_NIVEAU_CLE, v); } catch { /* rien */ } };
+// Classe des exercices choisie dans l'onglet Exercice : 'auto' (classe conseillée), '5eme', '4eme' ou '3eme'
+const EXO_CLASSE_CLE = 'exo_app_classe';
+const exoClassePref = () => { try { const v = localStorage.getItem(EXO_CLASSE_CLE); return ['5eme', '4eme', '3eme'].includes(v) ? v : 'auto'; } catch { return 'auto'; } };
 function NiveauChoix({ valeur, onChange, nbFacile, nbInter, couleur = 'indigo' }) {
   // Couleurs de PassCRPE (comme le bouton « Lancer une série »), en français comme en maths
   const on = 'bg-gradient-to-r from-indigo-600 to-violet-600 border-indigo-600 text-white';
@@ -7159,6 +7162,13 @@ const QUIZ_BRAVO_CLE = 'quiz_objectif_atteint_jour';
 // maths ; les autres matières sont à venir. Bac + 5 (tous les concours sauf l'externe Bac + 3) : épreuves écrites
 // disciplinaires, puis épreuve écrite d'application ; Bac + 3 : premières, puis secondes épreuves d'admissibilité.
 // ---------------------------------------------------------------------------
+// Secondes épreuves d'admissibilité (Bac + 3), même liste dans le Quiz et dans Exercice : les matières des domaines choisis,
+// et toujours l'anglais
+const secondesEpreuvesBac3 = (authUser) => {
+  const d = authUser?.user_metadata?.domaines;
+  const miennes = Array.isArray(d) && d.length ? d.flatMap(x => QUIZ_DOMAINES[x] || []) : null;
+  return QUIZ_MATIERES_APP.filter(m => !['francais', 'mathematiques'].includes(m[0]) && (!miennes || m[0] === 'anglais' || miennes.includes(m[0])));
+};
 const EXO_MATIERES_AVENIR = [['hg', 'Histoire, géographie', '🌍'], ['emc', 'Enseignement moral et civique', '⚖️'], ['arts', 'Arts', '🎨'], ['sciences', 'Sciences et technologie', '🔬']];
 const exoEcran = { etape: 'choix', matiere: null }; // écran gardé pendant la série : au retour, on revient sur la liste des thèmes
 function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
@@ -7168,6 +7178,9 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   const setMatiere = (m) => { exoEcran.matiere = m; setMatiereEtat(m); };
   const [niveau, setNiveauEtat] = useState(exoNiveauPref);
   const setNiveau = (v) => { setNiveauEtat(v); exoNiveauGarder(v); };
+  const [classeChoix, setClasseEtat] = useState(exoClassePref);
+  const setClasse = (v) => { setClasseEtat(v); try { localStorage.setItem(EXO_CLASSE_CLE, v); } catch { /* rien */ } };
+  const classeLib = classeChoix === 'auto' ? 'la classe conseillée' : `en ${PARCOURS_CLASSES.find(([id]) => id === classeChoix)[1]}`;
 
   const O = objectifJour(progress);
   const R = objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress, quizNotions }) : null;
@@ -7180,7 +7193,7 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
     { titre: bac5 ? 'Épreuves écrites disciplinaires' : 'Premières épreuves d’admissibilité',
       items: [{ id: 'francais', label: 'Français', emoji: '✍️' }, { id: 'maths', label: 'Mathématiques', emoji: '🔢' }] },
     { titre: bac5 ? 'Épreuve écrite d’application' : 'Secondes épreuves d’admissibilité', bientot: true,
-      items: EXO_MATIERES_AVENIR.map(([id, label, emoji]) => ({ id, label, emoji })) },
+      items: (bac5 ? EXO_MATIERES_AVENIR : secondesEpreuvesBac3(authUser)).map(([id, label, emoji]) => ({ id, label, emoji })) },
   ];
   const themesDe = (m) => (m === 'francais'
     ? FRANCAIS_TOPICS.map(t => ({ matiere: 'francais', id: t.id, label: t.label, thematique: TOPIC_TO_THEMATIQUE[t.id] }))
@@ -7219,6 +7232,15 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
           </button>
         ))}
       </div>
+      <p className="mt-4 text-gray-700 font-semibold">Classe</p>
+      <div className="mt-2 grid grid-cols-4 gap-2 max-w-[520px]" role="group" aria-label="Classe">
+        {[['auto', 'Conseillée'], ...PARCOURS_CLASSES].map(([id, lib]) => (
+          <button key={id} type="button" aria-pressed={classeChoix === id} onClick={() => setClasse(id)}
+            className={`min-h-[48px] px-2 rounded-xl border-2 text-[15px] font-bold transition-colors ${classeChoix === id ? 'border-indigo-600 bg-indigo-50 text-indigo-800' : 'border-gray-200 text-gray-700 hover:border-indigo-300'}`}>
+            {lib}
+          </button>
+        ))}
+      </div>
     </div>
   );
 
@@ -7234,7 +7256,7 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
             <button onClick={() => setEtape('epreuve')} className={`${carte} mt-5 w-full text-left hover:border-indigo-300 transition`}>
               <span className="text-3xl">📚</span>
               <b className="block mt-2 text-lg text-gray-900">Choisir une matière</b>
-              <span className="block mt-1 text-sm text-gray-500">Puis le thème : la série démarre au niveau {niveau.toLowerCase()}, à la classe conseillée</span>
+              <span className="block mt-1 text-sm text-gray-500">Puis le thème : la série démarre au niveau {niveau.toLowerCase()}, {classeChoix === 'auto' ? 'à la classe conseillée' : classeLib}</span>
             </button>
           </>
         )}
@@ -7290,13 +7312,14 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
           <>
             {retour('matieres', 'Matières')}
             <h1 className="text-2xl font-bold text-gray-900">{matiere === 'francais' ? '✍️ Français' : '🔢 Mathématiques'} : choisissez un thème</h1>
-            <p className="mt-1 text-gray-500">Niveau {niveau.toLowerCase()} · la série démarre à la classe qui a encore des notions à acquérir (5e, puis 4e, puis 3e).</p>
+            <p className="mt-1 text-gray-500">Niveau {niveau.toLowerCase()} · {classeChoix === 'auto' ? 'la série démarre à la classe qui a encore des notions à acquérir (5e, puis 4e, puis 3e)' : `exercices de ${PARCOURS_CLASSES.find(([id]) => id === classeChoix)[1]}`}.</p>
+            {choixNiveau}
             <div className="mt-5 flex flex-col gap-3">
               {themesDe(matiere).map(x => {
                 const p = prog(x), pc = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
-                const [, classe] = classeConseilleeDe(progress, x);
+                const [, classe] = PARCOURS_CLASSES.find(([id]) => id === classeChoix) || classeConseilleeDe(progress, x);
                 return (
-                  <button key={x.id} onClick={() => onLancer(x)} className="text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
+                  <button key={x.id} onClick={() => onLancer(x, classeChoix)} className="text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
                     <div className="flex items-baseline justify-between gap-3">
                       <b className="text-[15px] text-gray-900">{x.label}</b>
                       <span className="shrink-0 text-[12px] font-bold rounded-full px-2 py-0.5 bg-indigo-50 text-indigo-700">📘 {classe}</span>
@@ -7471,7 +7494,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
       { id: 'sciences', matieres: ['svt', 'physique_chimie', 'technologie'], label: 'Sciences et technologie', emoji: '🔬' }] },
   ] : [
     { titre: 'Premières épreuves d’admissibilité', items: [choixDe('francais'), choixDe('mathematiques')] },
-    { titre: 'Secondes épreuves d’admissibilité', items: matieres.filter(m => !['francais', 'mathematiques'].includes(m[0])).map(m => choixDe(m[0])) },
+    { titre: 'Secondes épreuves d’admissibilité', items: secondesEpreuvesBac3(authUser).map(m => choixDe(m[0])) },
   ];
   const retour = (vers, txt) => <button onClick={() => { setEtape(vers); setErreur(null); }} className="mb-3 text-sm font-semibold text-indigo-700 hover:underline">← {txt}</button>;
   // Choix du niveau de difficulté
@@ -9853,8 +9876,9 @@ function AppContent({ authUser }) {
     setRevision({ lignes: g.lignes });
   };
   // Séances de 20 minutes : lancent un groupe de notions du parcours à la classe conseillée
-  const lancerGroupe = (x) => {
-    const [niveauId] = classeConseilleeDe(tuteurProgress, x);
+  // Classe choisie dans l'onglet Exercice ('5eme', '4eme', '3eme'), sinon la classe conseillée
+  const lancerGroupe = (x, classeChoisie) => {
+    const [niveauId] = PARCOURS_CLASSES.find(([id]) => id === classeChoisie) || classeConseilleeDe(tuteurProgress, x);
     setShowTopicPicker(false);
     setShowClassPicker(false);
     if (x.matiere === 'francais') { setShowMathBanqueView(false); setMathPreset(null); lancerFrancaisParcours(x.id, niveauId); }
