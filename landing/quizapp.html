@@ -2802,7 +2802,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       // Questions faites : d'abord les réussies (bleu), puis les ratées (orange), le reste en gris
       var b = Math.min(x.bonnes, MAITRISE), v = Math.max(b, Math.min(x.vues || 0, MAITRISE)), pts = '';
       for (var k = 0; k < MAITRISE; k++) pts += '<i' + (k < b ? ' class="ok"' : k < v ? ' class="ko"' : '') + '></i>';
-      var q = ilya(x.derniere_at), meta = [x.classe ? 'Programme de ' + x.classe : 'Cycle 4', NIVEAUX[x.niveau] || ''];
+      var q = ilya(x.derniere_at), meta = [x.classe || '', NIVEAUX[x.niveau] || ''];
       if (q) meta.push((x.derniere_ok === false ? 'erreur ' : 'revue ') + q);
       return '<div class="nt-ligne"><span class="nt-statut ' + x.statut + '">' + STATUTS_NT[x.statut] + '</span>' +
         '<div>' + intituleNt(x) + '<small>' + esc(meta.filter(Boolean).join(' · ')) + '</small></div>' +
@@ -4121,7 +4121,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       '<div class="quiz-bar"><span style="width:' + Math.round(st.i / n * 100) + '%"></span></div>' +
       '<div class="quiz-meta"><span class="chip ' + q.niveau + '">' + (NIVEAUX[q.niveau] || '') + '</span>' +
       (q.theme ? '<span class="chip theme" title="' + esc(q.theme + (q.sous_theme ? ' › ' + q.sous_theme : '')) + '">' + esc(groupe(q.theme) ? groupe(q.theme).court : q.theme) + '</span>' : '') +
-      (q.classe ? '<span class="chip">Programme de ' + esc(q.classe) + '</span>' : '') + chipNotion(q) + '</div>' +
+      (q.classe ? '<span class="chip">' + esc(q.classe) + '</span>' : '') + chipNotion(q) + '</div>' +
       (q.objectif && q.objectif !== q.sous_theme ? '<p class="quiz-objectif"><strong>Objectif du programme :</strong> ' + esc(q.objectif) + '</p>' : '');
   }
 

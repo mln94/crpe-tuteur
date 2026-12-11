@@ -7044,16 +7044,15 @@ const QUIZ_MATIERES_APP = [
 const QUIZ_NIVEAUX = [['facile', 'Facile'], ['intermediaire', 'Intermédiaire'], ['difficile', 'Difficile', true]];
 const QUIZ_NIVEAU_CLE = 'quiz_app_niveau';
 const quizNiveauPref = () => { try { const v = localStorage.getItem(QUIZ_NIVEAU_CLE); return QUIZ_NIVEAUX.some(n => n[0] === v && !n[2]) ? v : 'facile'; } catch { return 'facile'; } };
-// Étiquettes d'une question : thème, niveau, programme scolaire (classe, ou cycle 4 pour les programmes de cycle), puis l'objectif du programme
+// Étiquettes d'une question : thème, niveau, classe de la question (quiz_questions.classe : 5e, 4e ou 3e ; rien si vide), puis l'objectif du programme
 function QuizEtiquettes({ q, mq }) {
   const niv = QUIZ_NIVEAUX.find(n => n[0] === q.niveau)?.[1];
-  const prog = q.classe ? `Programme de ${q.classe}` : 'Programme du cycle 4';
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-1.5 text-sm">
         <span className="font-semibold text-gray-500">{mq?.[2]} {mq?.[1]}{q.theme ? ` · ${q.theme}` : ''}</span>
         {niv && <span className={`text-[12px] font-bold rounded-full px-2 py-0.5 ${q.niveau === 'facile' ? 'bg-emerald-50 text-emerald-700' : q.niveau === 'intermediaire' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'}`}>{niv}</span>}
-        <span className="text-[12px] font-bold rounded-full px-2 py-0.5 bg-indigo-50 text-indigo-700">📘 {prog}</span>
+        {q.classe && <span className="text-[12px] font-bold rounded-full px-2 py-0.5 bg-indigo-50 text-indigo-700">📘 {q.classe}</span>}
       </div>
       {q.objectif && <p className="mt-1 text-[12.5px] leading-snug text-gray-500"><b className="text-gray-600">Objectif du programme :</b> {q.objectif}</p>}
     </div>
@@ -8774,7 +8773,7 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
               </button>
               {ouvert && (liste.length ? liste.map(x => {
                 const q = ilya(x.d?.derniereAt);
-                const meta = [x.classe ? `Programme de ${x.classe}` : 'Cycle 4', x.sous_categorie, q ? `${x.statut === 'a_revoir' ? 'erreur' : 'revue'} ${q}` : ''].filter(Boolean).join(' · ');
+                const meta = [x.classe, x.sous_categorie, q ? `${x.statut === 'a_revoir' ? 'erreur' : 'revue'} ${q}` : ''].filter(Boolean).join(' · ');
                 return (
                   <div key={x.objectif} className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[120px_minmax(0,1fr)_auto_auto] gap-x-3 sm:gap-x-4 gap-y-2 items-center px-4 sm:px-[18px] py-3.5 border-b border-gray-100 last:border-b-0">
                     <span className={`justify-self-start text-xs font-extrabold px-3 py-1 rounded-full whitespace-nowrap ${CHIP[x.statut]}`}>{STATUTS_NOTION[x.statut].label}</span>
