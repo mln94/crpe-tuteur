@@ -6743,24 +6743,20 @@ function SiteHeader({ authUser, profile, onSupport }) {
   return <div ref={ref} className="flex-shrink-0 min-[1100px]:hidden" dangerouslySetInnerHTML={{ __html: APP_NAV_HTML }} />;
 }
 
-// Navigation : onglets (Accueil, Exercices, Quiz, Réviser mes erreurs, Mes progrès) + Compte. Chaque onglet regroupe des écrans
+// Navigation : onglets (Accueil, Exercices, Quiz, Examens blancs, Réviser mes erreurs, Mes progrès) + Compte. Chaque onglet regroupe des écrans
 // existants, affichés en sous-onglets (SousOnglets). activeTab garde l'identifiant de l'écran (parcours, stats…).
 // ---------------------------------------------------------------------------
 const SECTIONS_APP = [
   { id: 'accueil',   label: 'Accueil',       icon: Home,       ecrans: ['accueil'] },
-  { id: 'entrainer', label: 'Exercices',     icon: PenLine,    ecrans: ['exercice', 'parcours', 'seances', 'epreuves', 'chat'] },
+  // Parcours guidé et séances de 20 min : plus dans le menu, ouverts depuis l'accueil
+  { id: 'entrainer', label: 'Exercices',     icon: PenLine,    ecrans: ['exercice', 'parcours', 'seances', 'chat'] },
   { id: 'quiz',      label: 'Quiz',          icon: Target,     ecrans: ['quiz'] },
+  { id: 'examens',   label: 'Examens blancs', court: 'Examens', icon: ClipboardList, ecrans: ['epreuves'] },
   { id: 'arevoir',   label: 'Réviser mes erreurs', court: 'Mes erreurs', icon: Repeat, ecrans: ['erreurs_quiz', 'revision'] },
   { id: 'progres',   label: 'Mes progrès',   icon: TrendingUp, ecrans: ['stats', 'notions', 'history'] },
   { id: 'compte',    label: 'Compte',        icon: User,       ecrans: ['profile', 'support'] },
 ];
 const SOUS_ONGLETS = {
-  entrainer: [
-    { id: 'exercice', label: 'Par matière' },
-    { id: 'parcours', label: 'Parcours guidé' },
-    { id: 'seances',  label: 'Séances de 20 min' },
-    { id: 'epreuves', label: 'Épreuves blanches' },
-  ],
   // Réviser mes erreurs : les erreurs du quiz, ou les exercices déjà faits (à refaire)
   arevoir: [
     { id: 'erreurs_quiz', label: 'Erreurs du quiz' },
@@ -7176,6 +7172,26 @@ const secondesEpreuvesBac3 = (authUser) => {
   return QUIZ_MATIERES_APP.filter(m => !['francais', 'mathematiques'].includes(m[0]) && (!miennes || m[0] === 'anglais' || miennes.includes(m[0])));
 };
 const EXO_MATIERES_AVENIR = [['hg', 'Histoire, géographie', '🌍'], ['emc', 'Enseignement moral et civique', '⚖️'], ['arts', 'Arts', '🎨'], ['sciences', 'Sciences et technologie', '🔬']];
+// Objectif total, sous l'objectif du jour : notions acquises (exercices) ou maîtrisées (quiz) sur celles visées d'ici les écrits
+function ObjectifTotal({ faits, cible, unite, pct }) {
+  if (cible == null) return null;
+  const fini = faits != null && faits >= cible;
+  const jEcrits = joursAvant(DATE_ECRITS);
+  return (
+    <div className={`mt-3 rounded-[18px] border px-5 py-4 ${fini ? 'bg-emerald-50 border-emerald-200' : 'bg-white border-gray-200'}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <b className="text-gray-900">🏁 Objectif total : {nfr(cible)} {unite}</b>
+        <span className="tabular-nums font-bold text-gray-900">{faits != null ? nfr(Math.min(faits, cible)) : '…'}<span className="text-gray-400 font-semibold"> / {nfr(cible)}</span></span>
+      </div>
+      <div className="mt-2 h-2 rounded-full bg-gray-100 overflow-hidden">
+        <i className={`block h-full transition-[width] duration-500 ${fini ? 'bg-emerald-500' : 'bg-violet-500'}`} style={{ width: `${faits != null && cible ? Math.min(100, faits / cible * 100) : 0}%` }} />
+      </div>
+      <p className="mt-2 text-sm text-gray-600">
+        {fini ? <>✅ <b>Objectif total atteint !</b></> : <>{pct != null ? `${pct} % du programme` : 'Votre objectif'} d’ici les écrits{jEcrits > 0 ? ` (J-${jEcrits})` : ''} · encore <b>{nfr(Math.max(0, cible - (faits || 0)))}</b> {unite}</>}
+      </p>
+    </div>
+  );
+}
 const exoEcran = { etape: 'choix', matiere: null }; // écran gardé pendant la série : au retour, on revient sur la liste des thèmes
 function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   const [etape, setEtapeEtat] = useState(exoEcran.etape); // choix (niveau, classe, épreuve et matière sur une page) → themes
@@ -7192,6 +7208,9 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   const cible = R ? R.tuteurJour : O.parJour;
   const faites = progress ? O.faitesAuj : null;
   const atteint = cible != null && faites != null && faites >= cible;
+  // Objectif total : notions du tuteur à acquérir d'ici les écrits (objectif choisi, sinon OBJ_PCT % du parcours)
+  const totalCible = R ? R.notionsTuteur : O.objN;
+  const totalFaits = progress ? (R ? progress.acquises || 0 : O.acq) : null;
 
   const bac5 = authUser?.user_metadata?.concours !== 'Concours externe et externe spécial — Bac+3';
   const groupes = [
@@ -7257,6 +7276,7 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
             <h1 className="text-2xl font-bold text-gray-900">Exercices</h1>
             <p className="mt-1 text-gray-500">Des exercices corrigés par le tuteur, notion par notion, comme le jour des écrits.</p>
             <div className="mt-4">{blocObjectif}</div>
+            <ObjectifTotal faits={totalFaits} cible={totalCible || null} unite="notions acquises" pct={objectif?.pct ?? OBJ_PCT} />
             {choixNiveau}
             {/* Épreuve : admissibilité (écrits) ; admission (oraux) à venir */}
             <p className="mt-4 text-gray-700 font-semibold">Épreuve</p>
@@ -7318,7 +7338,7 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   );
 }
 
-function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
+function QuizView({ authUser, quizCible = null, quizTotal = null, quizPct = null, preset = null, onPresetPris }) {
   const [etape, setEtape] = useState('choix'); // choix (mode, épreuve et matière sur une page) → session → fin
   const [mode, setMode] = useState(null); // { type: 'aleatoire' } | { type: 'matiere', matiere } | { type: 'erreurs', items }
   const [totaux, setTotaux] = useState(null);
@@ -7343,6 +7363,16 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
 
   const faites = faitesBase == null ? null : faitesBase + repondues;
   const atteint = quizCible != null && faites != null && faites >= quizCible;
+  // Objectif total : notions maîtrisées (3 bonnes réponses) dans les matières de la personne, recomptées après chaque série
+  const [maitrisees, setMaitrisees] = useState(null);
+  const compterMaitrisees = async () => {
+    const { data: u } = await sbClient.auth.getUser();
+    if (!u?.user) return;
+    const { count, error } = await sbClient.from('quiz_progres_notions').select('notion', { count: 'exact', head: true })
+      .eq('user_id', u.user.id).eq('maitrise', true).in('matiere', matieres.map(m => m[0]));
+    if (!error) setMaitrisees(count || 0);
+  };
+  useEffect(() => { compterMaitrisees(); }, [repondues]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Série choisie par le serveur (seules ses questions sont téléchargées, pas les catalogues entiers)
   const matieresAleatoires = () => [...new Set(groupesMatieres.filter(g => !g.bientot).flatMap(g => g.items.flatMap(c => c.matieres)))];
@@ -7675,6 +7705,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
           <>
             <h1 className="text-2xl font-bold text-gray-900">Quiz CRPE</h1>
             {objectif && <div className="mt-4">{objectif}</div>}
+            <ObjectifTotal faits={maitrisees} cible={quizTotal} unite="notions maîtrisées" pct={quizPct} />
             {choixNiveau}
             <button onClick={() => lancer({ type: 'aleatoire' })} className={`${carte} mt-5 w-full text-left hover:border-indigo-300 transition`}>
               <span className="text-3xl">🎲</span>
@@ -8418,7 +8449,7 @@ function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths }) {
   const tout = somme(GROUPES_PARCOURS), pctTout = tout.total ? Math.round(tout.acquises / tout.total * 100) : 0;
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
-      <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Épreuves</h1>
+      <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Examens blancs</h1>
       <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">Votre préparation organisée par épreuve du concours{profile?.concours ? ` (${profile.concours.replace('Concours externe et externe spécial — ', 'externe ')})` : ''} : les notions de chaque épreuve écrite, puis les épreuves passées et l'admission.</p>
 
       <section className={carte}>
@@ -9557,11 +9588,10 @@ function AppContent({ authUser }) {
   const [activeTab, setActiveTab] = useState(() => {
     const o = new URLSearchParams(window.location.search).get('onglet');
     if (!NOUVELLE_APP) return ['parcours', 'notions', 'revision', 'history', 'stats', 'support', 'profile'].includes(o) ? o : 'parcours';
-    if (SOUS_ONGLETS[o]) return SOUS_ONGLETS[o][0].id;               // ?onglet=entrainer, progres, compte
+    const sec = SECTIONS_APP.find(x => x.id === o);                  // ?onglet=entrainer, examens, progres, compte
+    if (sec) return SOUS_ONGLETS[o]?.[0].id || sec.ecrans[0];
     return ECRANS_APP.includes(o) && o !== 'chat' ? o : 'accueil';
   });
-  // Dernier écran ouvert dans « Exercice » : on y revient quand on clique sur l'onglet
-  const [dernierEntrainement, setDernierEntrainement] = useState('exercice');
   const [chatMatiere, setChatMatiere] = useState(null);
   const [sessionKey, setSessionKey] = useState(0);
   const [showTopicPicker, setShowTopicPicker] = useState(false);
@@ -9911,10 +9941,8 @@ function AppContent({ authUser }) {
 
   const handleTabChange = (cible) => {
     // Onglet principal (accueil, entrainer, quiz, progres, compte) → son écran ; sinon c'est déjà un écran
-    const tab = cible === 'entrainer' ? dernierEntrainement
-      : SOUS_ONGLETS[cible] ? SOUS_ONGLETS[cible][0].id
-      : cible;
-    if (SOUS_ONGLETS.entrainer.some(x => x.id === tab)) setDernierEntrainement(tab);
+    const sec = SECTIONS_APP.find(x => x.id === cible);
+    const tab = sec ? (SOUS_ONGLETS[cible]?.[0].id || sec.ecrans[0]) : cible;
     // « Reprendre » pendant une série de questions : on y est déjà, rien à faire
     if (tab === 'chat' && (showMathBanqueView || showBanqueView)) return;
     // Les écrans de questions (banques maths/français, choix du thème ou de la classe) s'affichent à la place des onglets :
@@ -10059,7 +10087,9 @@ function AppContent({ authUser }) {
             )}
             {activeTab === 'quiz' && (
               <QuizView authUser={authUser} preset={quizPreset} onPresetPris={() => setQuizPreset(null)}
-                quizCible={objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).quizJour : null} />
+                quizCible={objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).quizJour : null}
+                quizTotal={objectif && quizNotions ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).notionsQuiz : null}
+                quizPct={objectif?.pct ?? null} />
             )}
             {activeTab === 'erreurs_quiz' && <ErreursQuizView onRefaire={(items) => { setQuizPreset({ type: 'erreurs', items }); handleTabChange('quiz'); }} />}
             {activeTab === 'chat' && chatMatiere && (
