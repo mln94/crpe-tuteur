@@ -2019,8 +2019,10 @@ app.post('/api/quiz/serie', async (req, res) => {
     const ids = Array.isArray(b.ids) ? b.ids.filter(x => QUIZ_MATIERES.includes(x?.matiere)).slice(0, 20) : null;
     const matieres = [...new Set(ids ? ids.map(x => x.matiere) : (Array.isArray(b.matieres) ? b.matieres : []).filter(m => QUIZ_MATIERES.includes(m)))];
     if (!matieres.length) return res.status(400).json({ error: 'Matière inconnue.' });
+    // Niveau de difficulté choisi (sauf pour les erreurs à refaire) : seules les questions de ce niveau sont tirées
+    const niveau = !ids && ['facile', 'intermediaire', 'difficile'].includes(b.niveau) ? b.niveau : null;
     const [cats, prog] = await Promise.all([Promise.all(matieres.map(quizCatalogue)), quizProgresServeur(compte.id, matieres)]);
-    const cat = Object.fromEntries(matieres.map((m, k) => [m, cats[k]]));
+    const cat = Object.fromEntries(matieres.map((m, k) => [m, niveau ? cats[k].filter(q => q.niveau === niveau) : cats[k]]));
     let questions;
     if (ids) {
       const parId = new Map(matieres.flatMap(m => cat[m].map(q => [q.id, { ...q, matiere: m }])));

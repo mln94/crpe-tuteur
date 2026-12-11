@@ -7040,6 +7040,25 @@ const QUIZ_MATIERES_APP = [
   ['emc', 'Enseignement moral et civique', '⚖️'], ['svt', 'Sciences de la vie et de la Terre', '🌱'], ['physique_chimie', 'Physique-chimie', '⚗️'],
   ['technologie', 'Technologie', '⚙️'], ['arts', 'Arts', '🎨'], ['anglais', 'Anglais', '🇬🇧'],
 ];
+// Niveaux de difficulté des séries (comme le Quiz CRPE) ; « Difficile » est annoncé, pas encore proposé
+const QUIZ_NIVEAUX = [['facile', 'Facile'], ['intermediaire', 'Intermédiaire'], ['difficile', 'Difficile', true]];
+const QUIZ_NIVEAU_CLE = 'quiz_app_niveau';
+const quizNiveauPref = () => { try { const v = localStorage.getItem(QUIZ_NIVEAU_CLE); return QUIZ_NIVEAUX.some(n => n[0] === v && !n[2]) ? v : 'facile'; } catch { return 'facile'; } };
+// Étiquettes d'une question : thème, niveau, programme scolaire (classe, ou cycle 4 pour les programmes de cycle), puis l'objectif du programme
+function QuizEtiquettes({ q, mq }) {
+  const niv = QUIZ_NIVEAUX.find(n => n[0] === q.niveau)?.[1];
+  const prog = q.classe ? `Programme de ${q.classe}` : 'Programme du cycle 4';
+  return (
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-1.5 text-sm">
+        <span className="font-semibold text-gray-500">{mq?.[2]} {mq?.[1]}{q.theme ? ` · ${q.theme}` : ''}</span>
+        {niv && <span className={`text-[12px] font-bold rounded-full px-2 py-0.5 ${q.niveau === 'facile' ? 'bg-emerald-50 text-emerald-700' : q.niveau === 'intermediaire' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'}`}>{niv}</span>}
+        <span className="text-[12px] font-bold rounded-full px-2 py-0.5 bg-indigo-50 text-indigo-700">📘 {prog}</span>
+      </div>
+      {q.objectif && <p className="mt-1 text-[12.5px] leading-snug text-gray-500"><b className="text-gray-600">Objectif du programme :</b> {q.objectif}</p>}
+    </div>
+  );
+}
 const QUIZ_SESSION = 10, QUIZ_JOUR_MS = 86400000, QUIZ_INTERVALLES = [1, 3], QUIZ_APRES_ERREUR = 1;
 const quizMelanger = (a) => { const t = [...a]; for (let i = t.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [t[i], t[j]] = [t[j], t[i]]; } return t; };
 async function quizApi(chemin, options = {}) {
@@ -7103,6 +7122,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const [bravo, setBravo] = useState(false);
   const [reps, setReps] = useState({});              // série aléatoire : réponses par question (indice → réponse)
   const [soumission, setSoumission] = useState(null); // série aléatoire : null | 'confirmer' | 'envoi' | 'faite'
+  const [niveau, setNiveauEtat] = useState(quizNiveauPref); // niveau de difficulté des séries, mémorisé sur l'appareil
 
   useEffect(() => { quizApi('/api/quiz/totaux').then(j => setTotaux(Object.fromEntries((j.matieres || []).map(m => [m.matiere, m])))).catch(() => {}); }, []);
   useEffect(() => { quizFaitesAujourdhui().then(setFaitesBase).catch(() => setFaitesBase(0)); }, []);
@@ -7116,18 +7136,20 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   // Série choisie par le serveur (seules ses questions sont téléchargées, pas les catalogues entiers)
   const matieresAleatoires = () => [...new Set(groupesMatieres.flatMap(g => g.items.flatMap(c => c.matieres)))];
   const corpsSerie = (md) => md.type === 'erreurs' ? { ids: md.items }
-    : { matieres: md.type === 'aleatoire' ? matieresAleatoires() : md.matieres, n: QUIZ_SESSION };
+    : { matieres: md.type === 'aleatoire' ? matieresAleatoires() : md.matieres, n: QUIZ_SESSION, niveau: md.niveau || niveau };
   const chargerSerie = (md) => quizApi('/api/quiz/serie', { method: 'POST', body: JSON.stringify(corpsSerie(md)) });
   // Série aléatoire préparée d'avance (à l'ouverture de l'onglet, puis après chaque soumission) : le clic est instantané
   const avance = useRef(null);
-  const preparerAleatoire = () => { const pr = chargerSerie({ type: 'aleatoire' }); pr.catch(() => {}); avance.current = pr; };
+  const preparerAleatoire = (niv = niveau) => { const pr = chargerSerie({ type: 'aleatoire', niveau: niv }); pr.catch(() => {}); avance.current = { pr, niveau: niv }; };
+  const setNiveau = (v) => { setNiveauEtat(v); try { localStorage.setItem(QUIZ_NIVEAU_CLE, v); } catch {} preparerAleatoire(v); };
   useEffect(() => { if (!preset) preparerAleatoire(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lancer = async (md) => {
     setMode(md); setErreur(null); setEtape('session'); setSession(null); setCorrection(null); setReps({}); setSoumission(null);
     try {
       let pr = null;
-      if (md.type === 'aleatoire' && avance.current) { pr = avance.current; avance.current = null; }
+      if (md.type === 'aleatoire' && avance.current?.niveau === niveau) pr = avance.current.pr;
+      if (md.type === 'aleatoire') avance.current = null;
       let d;
       try { d = await (pr || chargerSerie(md)); }
       catch (e) { if (!pr) throw e; d = await chargerSerie(md); } // série préparée d'avance en échec : nouvel essai
@@ -7244,6 +7266,21 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
     { titre: 'Autres matières', items: matieres.filter(m => !['francais', 'mathematiques'].includes(m[0])).map(m => choixDe(m[0])) },
   ];
   const retour = (vers, txt) => <button onClick={() => { setEtape(vers); setErreur(null); }} className="mb-3 text-sm font-semibold text-indigo-700 hover:underline">← {txt}</button>;
+  // Choix du niveau de difficulté (Difficile : à venir)
+  const choixNiveau = (
+    <div className="mt-4" role="group" aria-label="Niveau de difficulté">
+      <p className="text-gray-700 font-semibold">Niveau de difficulté</p>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        {QUIZ_NIVEAUX.map(([v, lib, bientot]) => (
+          <button key={v} type="button" disabled={bientot} aria-pressed={niveau === v} onClick={() => setNiveau(v)}
+            className={`min-h-[48px] px-2 rounded-xl border-2 text-[15px] font-bold transition-colors ${bientot ? 'border-gray-100 text-gray-400 cursor-not-allowed'
+              : niveau === v ? 'border-indigo-600 bg-indigo-50 text-indigo-800' : 'border-gray-200 text-gray-700 hover:border-indigo-300'}`}>
+            {lib}{bientot && <span className="block text-[10.5px] font-bold uppercase tracking-wide text-gray-400">À venir</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   // Objectif du jour : questions faites / à faire, ce qu'il reste, puis le bonus
   const objectif = quizCible != null && (
@@ -7315,7 +7352,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
                 <b className="text-lg text-gray-900">🎲 Questions aléatoires</b>
                 {pastille}
               </div>
-              <p className="mt-1 text-sm text-gray-500">{n} questions toutes matières confondues. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</p>
+              <p className="mt-1 text-sm text-gray-500">{n} questions de niveau <b>{QUIZ_NIVEAUX.find(x => x[0] === niveau)?.[1]}</b>, toutes matières confondues. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</p>
               <div className="mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className="block h-full bg-indigo-600 transition-[width]" style={{ width: `${nbRep / n * 100}%` }} /></div>
               <p className="mt-1.5 text-xs font-semibold text-gray-500 tabular-nums">{nbRep} / {n} répondue{nbRep > 1 ? 's' : ''}</p>
             </>
@@ -7328,7 +7365,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
           return (
             <div key={q.id} className={carte}>
               <div className="flex items-start justify-between gap-3 text-sm">
-                <span className="font-semibold text-gray-500">{mq?.[2]} {mq?.[1]}{q.theme ? ` · ${q.theme}` : ''}</span>
+                <QuizEtiquettes q={q} mq={mq} />
                 <span className="font-bold text-gray-900 tabular-nums whitespace-nowrap">{faite && c ? (c.correct ? '✅' : '❌') : ''} {k + 1} / {n}</span>
               </div>
               <p className="mt-3 text-[16.5px] leading-relaxed text-gray-900 font-semibold whitespace-pre-line">{q.question}</p>
@@ -7418,6 +7455,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
           <>
             <h1 className="text-2xl font-bold text-gray-900">Quiz CRPE</h1>
             {objectif && <div className="mt-4">{objectif}</div>}
+            {choixNiveau}
             <p className="mt-5 text-gray-700 font-semibold">Que voulez-vous faire ?</p>
             <div className="mt-3 grid min-[600px]:grid-cols-2 gap-3">
               <button onClick={() => lancer({ type: 'aleatoire' })} className={`${carte} text-left hover:border-indigo-300 transition`}>
@@ -7458,6 +7496,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
             {retour('epreuve', 'Épreuves')}
             <h1 className="text-2xl font-bold text-gray-900">Admissibilité : choisissez une matière</h1>
             <p className="mt-1 text-gray-500">Une série = {QUIZ_SESSION} questions sur cette matière, corrigées au fur et à mesure.</p>
+            {choixNiveau}
             {groupesMatieres.filter(g => g.items.length).map(g => (
               <section key={g.titre} className="mt-6">
                 <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-gray-500">{g.titre}</h2>
@@ -7491,8 +7530,8 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
               const n = session.questions.length, mq = nomMatiere(q.matiere);
               return (
                 <div className={carte}>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span className="font-semibold text-gray-500">{mq?.[2]} {mq?.[1]}{q.theme ? ` · ${q.theme}` : ''}</span>
+                  <div className="flex flex-wrap items-start justify-between gap-2 text-sm">
+                    <QuizEtiquettes q={q} mq={mq} />
                     <span className="flex items-center gap-2">{pastille}<span className="font-bold text-gray-900 tabular-nums">{session.i + 1} / {n}</span></span>
                   </div>
                   <div className="mt-2 h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className="block h-full bg-indigo-600 transition-[width]" style={{ width: `${(session.i + (correction ? 1 : 0)) / n * 100}%` }} /></div>
