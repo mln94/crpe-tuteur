@@ -6826,7 +6826,7 @@ function BottomNav({ active, onChange, unreadSupport = 0 }) {
 }
 
 // ---------------------------------------------------------------------------
-// AccueilView — onglet « Accueil » : une seule action principale (Continuer), l'objectif du jour et 4 raccourcis
+// AccueilView — onglet « Accueil » : une seule action principale (Continuer), l'objectif du jour et l'objectif total
 // ---------------------------------------------------------------------------
 function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAller, objectif, quizNotions, onModifierObjectif }) {
   const sc = useContext(SeanceContext);
@@ -6866,9 +6866,23 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
     })();
     return () => { fini = true; };
   }, []);
+  // Objectif total : questions du quiz répondues et quiz (séries) terminés depuis le début (une ligne par matière et par série)
+  const [quizTotalFait, setQuizTotalFait] = useState(null);
+  useEffect(() => {
+    let fini = false;
+    (async () => {
+      const { data: u } = await sbClient.auth.getUser();
+      if (!u?.user) return;
+      const { data, error } = await sbClient.from('quiz_series').select('total, created_at').eq('user_id', u.user.id).limit(10000);
+      if (!fini && !error) setQuizTotalFait({ questions: (data || []).reduce((a, x) => a + (x.total || 0), 0), series: new Set((data || []).map(x => x.created_at)).size });
+    })();
+    return () => { fini = true; };
+  }, []);
   // Objectif total d'ici les écrits : notions du tuteur à acquérir (objectif choisi, sinon OBJ_PCT % du parcours) et du quiz à maîtriser
   const totalTuteur = R ? { faits: p ? p.acquises || 0 : null, cible: R.notionsTuteur } : { faits: p ? O.acq : null, cible: O.objN };
   const totalQuiz = R && quizNotions ? { faits: quizMaitrisees, cible: R.notionsQuiz } : null;
+  const exosFaits = p ? (p.reponses || []).filter(r => r.t === 1).length : null;
+  const quizQuestionsCible = totalQuiz ? totalQuiz.cible * QUIZ_REPONSES_PAR_NOTION : null;
   const pctNotions = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
 
   // Action principale : séance en cours > série de questions en cours > nouvelle séance de 20 minutes
@@ -6879,13 +6893,6 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
     : banqueSession
       ? { titre: 'Reprendre où vous en étiez', texte: 'Votre dernière série de questions de français vous attend.', bouton: 'Reprendre ma série →', action: onReprendreSerie }
       : { titre: 'Votre séance du jour', texte: `${SEANCE_MIN} minutes sur les notions de votre parcours, en alternant français et maths.`, bouton: '▶️ Lancer ma séance', action: sc?.lancer };
-
-  const raccourcis = [
-    { ecran: 'parcours', emoji: '🧭', titre: 'Parcours guidé',    texte: 'Les notions dans le bon ordre, jusqu’aux écrits' },
-    { ecran: 'revision', emoji: '🔁', titre: 'Réviser mes erreurs', texte: 'Refaire les exercices déjà faits' },
-    { ecran: 'epreuves', emoji: '📝', titre: 'Épreuve blanche',   texte: 'Un sujet complet, en conditions réelles' },
-    { ecran: 'quiz',     emoji: '🎯', titre: 'Quiz CRPE',         texte: 'Des questions rapides pour tout revoir' },
-  ];
 
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-28">
@@ -6968,6 +6975,11 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
             {[
               { emoji: '✏️', label: 'Notions acquises (exercices)', ...totalTuteur, action: () => onAller('exercice') },
               ...(totalQuiz ? [{ emoji: '🎯', label: 'Notions maîtrisées (quiz)', ...totalQuiz, action: () => onAller('quiz') }] : []),
+              { emoji: '📝', label: 'Exercices du tuteur', faits: exosFaits, cible: totalTuteur.cible, action: () => onAller('exercice') },
+              ...(totalQuiz ? [
+                { emoji: '❓', label: 'Questions du quiz', faits: quizTotalFait?.questions ?? null, cible: quizQuestionsCible, action: () => onAller('quiz') },
+                { emoji: '📋', label: `Quiz de ${QUIZ_SESSION} questions`, faits: quizTotalFait?.series ?? null, cible: Math.ceil(quizQuestionsCible / QUIZ_SESSION), action: () => onAller('quiz') },
+              ] : []),
             ].map(l => {
               const pc = l.faits != null && l.cible ? Math.min(100, Math.round(l.faits / l.cible * 100)) : 0;
               const fini = l.faits != null && l.cible != null && l.faits >= l.cible;
@@ -6988,17 +7000,6 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
           </div>
         </section>
 
-        {/* Raccourcis */}
-        <section className="grid grid-cols-2 gap-3">
-          {raccourcis.map(r => (
-            <button key={r.ecran} onClick={() => onAller(r.ecran)}
-              className="text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
-              <span className="text-2xl">{r.emoji}</span>
-              <b className="block mt-1.5 text-[15px] text-gray-900">{r.titre}</b>
-              <small className="block mt-0.5 text-[13px] text-gray-500 leading-snug">{r.texte}</small>
-            </button>
-          ))}
-        </section>
       </div>
     </div>
   );
