@@ -496,18 +496,29 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     if (id !== "login") $(id).focus();
     window.scrollTo(0, 0);
   }
-  function api(chemin, opts) {
+  // Jeton de connexion à jour : il expire au bout d'une heure, supabase-js le renouvelle (getSession le rafraîchit s'il a expiré)
+  function majSession(s) { if (s && session) { session.access_token = s.access_token; session.refresh_token = s.refresh_token; session.expires_at = s.expires_at; } }
+  function jeton(forcer) {
+    return (forcer ? sb.auth.refreshSession() : sb.auth.getSession()).then(function (r) { majSession(r.data && r.data.session); return session.access_token; },
+      function () { return session.access_token; });
+  }
+  sb.auth.onAuthStateChange(function (ev, s) { if (ev === "TOKEN_REFRESHED") majSession(s); });
+  function api(chemin, opts, nouvelEssai) {
     opts = opts || {};
-    opts.headers = Object.assign({ Authorization: "Bearer " + session.access_token }, opts.body ? { "Content-Type": "application/json" } : {});
-    return fetch(chemin, opts).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || "Erreur"); e.status = r.status; throw e; } return j; });
+    return jeton(nouvelEssai).then(function (t) {
+      opts.headers = Object.assign({ Authorization: "Bearer " + t }, opts.body ? { "Content-Type": "application/json" } : {});
+      return fetch(chemin, opts);
+    }).then(function (r) {
+      // Jeton refusé : un seul nouvel essai après rafraîchissement de la session
+      if (r.status === 401 && !nouvelEssai) return api(chemin, opts, true);
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(r.status === 401 ? "Votre session a expiré : reconnectez-vous (vos réponses enregistrées sont conservées)." : j.error || "Erreur"); e.status = r.status; throw e; } return j; });
     });
   }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   // Première connexion au tableau de bord : enregistrée côté serveur (Supabase + Klaviyo connexion_dashboard)
   function signalerConnexion() {
-    fetch("/api/challenge/dashboard-connexion", { method: "POST", headers: { Authorization: "Bearer " + session.access_token } }).catch(function () {});
+    jeton().then(function (t) { return fetch("/api/challenge/dashboard-connexion", { method: "POST", headers: { Authorization: "Bearer " + t } }); }).catch(function () {});
   }
 
   // Après connexion : informations manquantes d'abord, puis le tableau de bord
