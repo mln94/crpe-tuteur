@@ -1034,6 +1034,11 @@ async function fetchTuteurProgress(userId) {
 // Niveaux des exercices de la banque (comme le Quiz CRPE) : on choisit Facile ou Intermédiaire au début de la série,
 // et, en facile, la version intermédiaire du même objectif est proposée dès que la réponse obtient au moins NOTION_ACQUISE/10
 const niveauExo = (q) => ((q?.niveau_difficulte || '').toLowerCase().startsWith('interm') ? 'Intermédiaire' : 'Facile');
+// Niveau des exercices du tuteur (Facile / Intermédiaire), choisi dans l'onglet Exercice et repris à l'ouverture d'une série
+const EXO_NIVEAUX = ['Facile', 'Intermédiaire'];
+const EXO_NIVEAU_CLE = 'exo_app_niveau';
+const exoNiveauPref = () => { try { const v = localStorage.getItem(EXO_NIVEAU_CLE); return EXO_NIVEAUX.includes(v) ? v : 'Facile'; } catch { return 'Facile'; } };
+const exoNiveauGarder = (v) => { try { localStorage.setItem(EXO_NIVEAU_CLE, v); } catch { /* rien */ } };
 function NiveauChoix({ valeur, onChange, nbFacile, nbInter, couleur = 'indigo' }) {
   // Couleurs de PassCRPE (comme le bouton « Lancer une série »), en français comme en maths
   const on = 'bg-gradient-to-r from-indigo-600 to-violet-600 border-indigo-600 text-white';
@@ -4050,7 +4055,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
   const [selectedClasseId, setSelectedClasseId] = useState(null);
   const [exercises, setExercises]               = useState([]);
   const [banque, setBanque]                     = useState([]); // exercices du thème et de la classe, les deux niveaux
-  const [difficulte, setDifficulte]             = useState('Facile');
+  const [difficulte, setDifficulte]             = useState(revision ? 'Facile' : exoNiveauPref);
   const [loadingEx, setLoadingEx]               = useState(preset);
   const [awaitingStart, setAwaitingStart]       = useState(false);
   const [currentIdx, setCurrentIdx]             = useState(0);
@@ -4133,6 +4138,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
   const demarrerSerie = async (thematique, classeId, diff = difficulte) => {
     const classe = NIVEAU_TO_CLASSE[classeId];
     setDifficulte(diff);
+    if (!revision) exoNiveauGarder(diff);
     setSelectedClasseId(classeId);
     setLoadingEx(true);
     setStep('exercises');
@@ -4145,6 +4151,8 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
     setOptions([]);
     const data = await fetchExercicesMaths(thematique, classe);
     setBanque(data);
+    // Niveau choisi sans exercice pour ce thème et cette classe : niveau Facile
+    if (!revision && diff !== 'Facile' && !data.some(e => niveauExo(e) === diff)) { diff = 'Facile'; setDifficulte(diff); }
     const shuffled = revision ? exercicesDejaFaits(data, revision.lignes, 'objectif_apprentissage') : await ordonnerParPriorite(shuffleArray(data.filter(e => niveauExo(e) === diff)), 'maths', 'objectif_apprentissage', authUser?.id || storage.get('crpe_user_id'));
     setExercises(shuffled);
     setLoadingEx(false);
@@ -4813,7 +4821,7 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
 
   const [pairs, setPairs]               = useState([]);
   const [loadingQ, setLoadingQ]         = useState(true);
-  const [difficulte, setDifficulte]     = useState('Facile');
+  const [difficulte, setDifficulte]     = useState('Facile');  // niveau choisi (exoNiveauPref) appliqué au chargement
   const questionsRef                    = useRef([]); // toutes les questions du thème et de la classe (les deux niveaux)
   const [currentIndex, setCurrentIndex] = useState(0);
   const [displayedDiff, setDisplayedDiff] = useState('base');
@@ -4887,7 +4895,12 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
     ]).then(([data, dbRow, completedIds, progressStats]) => {
       questionsRef.current = data || [];
       setPairs(revision ? exercicesDejaFaits(questionsRef.current, revision.lignes, 'objectif').map(q => ({ base: q, harder: null }))
-        : pairQuestions(questionsRef.current, completedIds, 'Facile'));
+        : (() => {
+            // Niveau choisi dans l'onglet Exercice (Facile si ce thème et cette classe n'ont pas d'exercice intermédiaire)
+            const d = exoNiveauPref() === 'Intermédiaire' && questionsRef.current.some(q => niveauExo(q) === 'Intermédiaire') ? 'Intermédiaire' : 'Facile';
+            setDifficulte(d);
+            return pairQuestions(questionsRef.current, completedIds, d);
+          })());
       if (dbRow && Array.isArray(dbRow.messages) && dbRow.messages.length > 1) {
         savedDbRowRef.current = dbRow;
         setHasSavedSession(true);
@@ -4920,6 +4933,7 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
   // Changer de niveau : nouvelle liste de questions, retour à l'écran de départ de la série
   const changerDifficulte = (d) => {
     setDifficulte(d);
+    exoNiveauGarder(d);
     setPairs(pairQuestions(questionsRef.current, new Set(), d));
     setCurrentIndex(0);
     setExerciceNum(1);
@@ -5542,7 +5556,13 @@ const PROFIL_REQUIS = ['prenom', 'nom', 'concours', 'academie', 'annee_examen', 
 const ANNEES_EXAMEN = ['2027', '2028', '2029', 'Je ne sais pas encore'];
 const TENTATIVES_CRPE = [['0', 'Jamais, ce sera ma première fois'], ['1', '1 fois'], ['2', '2 fois'], ['3', '3 fois ou plus']];
 const champVide = (v) => v === undefined || v === null || String(v).trim() === '';
-const champsManquants = (meta = {}) => PROFIL_REQUIS.filter(k => champVide(meta[k]));
+// 3 domaines de l'épreuve écrite d'application (CRPE Bac + 3), parmi 4 : comme sur /quizapp et le tableau de bord du challenge
+const CONCOURS_BAC3_APP = 'Concours externe et externe spécial — Bac+3';
+const DOMAINES_ECRIT_APP = [['hg', '🌍', 'Histoire-géographie et EMC'], ['sciences', '🔬', 'Sciences et technologie'], ['arts', '🎨', 'Arts'], ['lv', '🇬🇧', 'Langue vivante (anglais)']];
+const domainesValidesApp = (d) => Array.isArray(d) && d.length === 3 && new Set(d).size === 3 && d.every(k => DOMAINES_ECRIT_APP.some(x => x[0] === k));
+// Demandés aux Bac + 3 qui ne les ont pas, et à ceux sans concours (affichés s'ils choisissent le Bac + 3)
+const domainesManquants = (meta = {}) => !domainesValidesApp(meta.domaines) && (champVide(meta.concours) || meta.concours === CONCOURS_BAC3_APP);
+const champsManquants = (meta = {}) => [...PROFIL_REQUIS.filter(k => champVide(meta[k])), ...(domainesManquants(meta) ? ['domaines'] : [])];
 
 function CompleterProfil({ meta = {}, onComplete }) {
   const [manque] = useState(() => [...champsManquants(meta), ...(champVide(meta.telephone) ? ['telephone'] : [])]);
@@ -5550,17 +5570,22 @@ function CompleterProfil({ meta = {}, onComplete }) {
     prenom: meta.prenom || '', nom: meta.nom || '', academie: meta.academie || '', annee_examen: meta.annee_examen || '',
     concours: CONCOURS_LIST.includes(meta.concours) ? meta.concours : '',
     tentatives_crpe: champVide(meta.tentatives_crpe) ? '' : String(meta.tentatives_crpe), telephone: meta.telephone || '',
+    domaines: domainesValidesApp(meta.domaines) ? meta.domaines : [],
   });
   const [envoi, setEnvoi] = useState(false);
   const maj = (k) => (e) => setV(x => ({ ...x, [k]: e.target.value }));
   const demande = (k) => manque.includes(k);
-  const ok = PROFIL_REQUIS.every(k => !champVide(v[k]));
+  const voirDomaines = demande('domaines') && v.concours === CONCOURS_BAC3_APP;
+  const ok = PROFIL_REQUIS.every(k => !champVide(v[k])) && (!voirDomaines || domainesValidesApp(v.domaines));
+  const basculerDomaine = (k) => setV(x => ({ ...x, domaines: x.domaines.includes(k) ? x.domaines.filter(d => d !== k) : x.domaines.length < 3 ? [...x.domaines, k] : x.domaines }));
   const input = 'w-full px-3 py-2 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white';
   const label = 'block text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1';
   const valider = async () => {
     if (!ok || envoi) return;
     setEnvoi(true);
-    await onComplete({ ...v, prenom: v.prenom.trim(), nom: v.nom.trim(), telephone: v.telephone.trim(), tentatives_crpe: Number(v.tentatives_crpe) });
+    const { domaines, ...reste } = v;
+    await onComplete({ ...reste, prenom: v.prenom.trim(), nom: v.nom.trim(), telephone: v.telephone.trim(), tentatives_crpe: Number(v.tentatives_crpe),
+      ...(voirDomaines ? { domaines: DOMAINES_ECRIT_APP.map(x => x[0]).filter(k => domaines.includes(k)) } : {}) });
     setEnvoi(false);
   };
   return (
@@ -5592,6 +5617,23 @@ function CompleterProfil({ meta = {}, onComplete }) {
                     {c}
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+          {voirDomaines && (
+            <div role="group" aria-labelledby="cp-domaines">
+              <span id="cp-domaines" className={label}>Vos 3 domaines d'application ({v.domaines.length} / 3)</span>
+              <p className="text-xs text-gray-500 mb-1.5">En plus du français et des mathématiques, choisissez 3 domaines parmi ces 4.</p>
+              <div className="flex flex-col gap-1">
+                {DOMAINES_ECRIT_APP.map(([k, e, lib]) => {
+                  const on = v.domaines.includes(k), plein = !on && v.domaines.length >= 3;
+                  return (
+                    <button key={k} type="button" aria-pressed={on} disabled={plein} onClick={() => basculerDomaine(k)}
+                      className={`py-1.5 px-3 rounded-xl border-2 text-xs font-medium text-left transition-all ${on ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : plein ? 'border-gray-100 text-gray-300' : 'border-gray-100 bg-white text-gray-600 hover:border-gray-200'}`}>
+                      {on ? '✓ ' : ''}{e} {lib}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -6693,12 +6735,12 @@ function SiteHeader({ authUser, profile, onSupport }) {
   return <div ref={ref} className="flex-shrink-0 min-[1100px]:hidden" dangerouslySetInnerHTML={{ __html: APP_NAV_HTML }} />;
 }
 
-// Navigation : 4 onglets (Accueil, S'entraîner, Quiz, Mes progrès) + Compte. Chaque onglet regroupe des écrans
+// Navigation : onglets (Accueil, Exercice, Quiz, Réviser mes erreurs, Mes progrès) + Compte. Chaque onglet regroupe des écrans
 // existants, affichés en sous-onglets (SousOnglets). activeTab garde l'identifiant de l'écran (parcours, stats…).
 // ---------------------------------------------------------------------------
 const SECTIONS_APP = [
   { id: 'accueil',   label: 'Accueil',       icon: Home,       ecrans: ['accueil'] },
-  { id: 'entrainer', label: "S'entraîner",   icon: PenLine,    ecrans: ['parcours', 'seances', 'epreuves', 'chat'] },
+  { id: 'entrainer', label: 'Exercice',      icon: PenLine,    ecrans: ['exercice', 'parcours', 'seances', 'epreuves', 'chat'] },
   { id: 'quiz',      label: 'Quiz',          icon: Target,     ecrans: ['quiz'] },
   { id: 'arevoir',   label: 'Réviser mes erreurs', court: 'Mes erreurs', icon: Repeat, ecrans: ['erreurs_quiz', 'revision'] },
   { id: 'progres',   label: 'Mes progrès',   icon: TrendingUp, ecrans: ['stats', 'notions', 'history'] },
@@ -6706,6 +6748,7 @@ const SECTIONS_APP = [
 ];
 const SOUS_ONGLETS = {
   entrainer: [
+    { id: 'exercice', label: 'Par matière' },
     { id: 'parcours', label: 'Parcours guidé' },
     { id: 'seances',  label: 'Séances de 20 min' },
     { id: 'epreuves', label: 'Épreuves blanches' },
@@ -6859,7 +6902,7 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
           </div>
           <div className="mt-4 flex flex-col gap-3.5">
             {[
-              { emoji: '✏️', label: 'Exercices du tuteur', faits: p ? O.faitesAuj : null, cible: cibleJour, action: () => onAller('parcours') },
+              { emoji: '✏️', label: 'Exercices du tuteur', faits: p ? O.faitesAuj : null, cible: cibleJour, action: () => onAller('exercice') },
               { emoji: '🎯', label: 'Questions du quiz', faits: quizAuj, cible: R?.quizJour ?? null, action: () => onAller('quiz') },
             ].map(l => {
               const pc = l.faits != null && l.cible ? Math.min(100, Math.round(l.faits / l.cible * 100)) : 0;
@@ -7110,6 +7153,167 @@ const QUIZ_BRAVO_CLE = 'quiz_objectif_atteint_jour';
 // différentes) et séries terminées (quiz_series, une ligne par matière), pour que /quizapp et l'app restent synchronisés.
 // preset : série lancée depuis « Réviser mes erreurs » (erreurs du quiz à refaire).
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Onglet Exercice (comme le Quiz) : objectif du jour des exercices du tuteur, niveau de difficulté (Facile / Intermédiaire,
+// gardé sur l'appareil et repris par la série), puis épreuve, matière et thème. Le tuteur a des exercices de français et de
+// maths ; les autres matières sont à venir. Bac + 5 (tous les concours sauf l'externe Bac + 3) : épreuves écrites
+// disciplinaires, puis épreuve écrite d'application ; Bac + 3 : premières, puis secondes épreuves d'admissibilité.
+// ---------------------------------------------------------------------------
+const EXO_MATIERES_AVENIR = [['hg', 'Histoire, géographie', '🌍'], ['emc', 'Enseignement moral et civique', '⚖️'], ['arts', 'Arts', '🎨'], ['sciences', 'Sciences et technologie', '🔬']];
+const exoEcran = { etape: 'choix', matiere: null }; // écran gardé pendant la série : au retour, on revient sur la liste des thèmes
+function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
+  const [etape, setEtapeEtat] = useState(exoEcran.etape); // choix → epreuve → matieres → themes
+  const [matiere, setMatiereEtat] = useState(exoEcran.matiere); // 'francais' | 'maths'
+  const setEtape = (e) => { exoEcran.etape = e; setEtapeEtat(e); };
+  const setMatiere = (m) => { exoEcran.matiere = m; setMatiereEtat(m); };
+  const [niveau, setNiveauEtat] = useState(exoNiveauPref);
+  const setNiveau = (v) => { setNiveauEtat(v); exoNiveauGarder(v); };
+
+  const O = objectifJour(progress);
+  const R = objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress, quizNotions }) : null;
+  const cible = R ? R.tuteurJour : O.parJour;
+  const faites = progress ? O.faitesAuj : null;
+  const atteint = cible != null && faites != null && faites >= cible;
+
+  const bac5 = authUser?.user_metadata?.concours !== 'Concours externe et externe spécial — Bac+3';
+  const groupes = [
+    { titre: bac5 ? 'Épreuves écrites disciplinaires' : 'Premières épreuves d’admissibilité',
+      items: [{ id: 'francais', label: 'Français', emoji: '✍️' }, { id: 'maths', label: 'Mathématiques', emoji: '🔢' }] },
+    { titre: bac5 ? 'Épreuve écrite d’application' : 'Secondes épreuves d’admissibilité', bientot: true,
+      items: EXO_MATIERES_AVENIR.map(([id, label, emoji]) => ({ id, label, emoji })) },
+  ];
+  const themesDe = (m) => (m === 'francais'
+    ? FRANCAIS_TOPICS.map(t => ({ matiere: 'francais', id: t.id, label: t.label, thematique: TOPIC_TO_THEMATIQUE[t.id] }))
+    : GROUPES_PARCOURS.filter(x => x.matiere === 'maths'));
+  const prog = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
+  const totalMatiere = (m) => themesDe(m).reduce((a, x) => { const p = prog(x); return { t: a.t + (p?.total || 0), a: a.a + (p?.acquises || 0) }; }, { t: 0, a: 0 });
+
+  const carte = 'bg-white border border-gray-200 rounded-[20px] p-5 min-[700px]:p-7 shadow-[0_8px_30px_rgba(0,0,0,.04)]';
+  const retour = (vers, txt) => <button onClick={() => setEtape(vers)} className="mb-3 text-sm font-semibold text-indigo-700 hover:underline">← {txt}</button>;
+  const badgeAvenir = <span className="ml-2 align-middle text-[11px] font-bold normal-case tracking-normal bg-gray-100 text-gray-500 rounded-full px-2 py-0.5">À venir</span>;
+
+  const blocObjectif = (
+    <div className={`rounded-[18px] border px-5 py-4 ${atteint ? 'bg-emerald-50 border-emerald-200' : 'bg-indigo-50/60 border-indigo-100'}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <b className="text-gray-900">🎯 Objectif du jour : {cible != null ? nfr(cible) : '–'} exercice{cible > 1 ? 's' : ''}</b>
+        <span className="tabular-nums font-bold text-gray-900">{faites != null ? nfr(Math.min(faites, cible || faites)) : '…'}<span className="text-gray-400 font-semibold"> / {cible != null ? nfr(cible) : '–'}</span></span>
+      </div>
+      <div className="mt-2 h-2 rounded-full bg-white overflow-hidden">
+        <i className={`block h-full transition-[width] duration-500 ${atteint ? 'bg-emerald-500' : 'bg-indigo-600'}`} style={{ width: `${faites != null && cible ? Math.min(100, faites / cible * 100) : atteint ? 100 : 0}%` }} />
+      </div>
+      <p className="mt-2 text-sm text-gray-600">
+        {faites == null ? ' ' : atteint
+          ? <>✅ <b>Objectif atteint !</b> {faites > cible ? <>🎁 Bonus : <b>+{nfr(faites - cible)}</b> exercice{faites - cible > 1 ? 's' : ''}.</> : 'Les exercices en plus sont du bonus 🎁'}</>
+          : <>Encore <b>{nfr(cible - faites)}</b> exercice{cible - faites > 1 ? 's' : ''} pour atteindre votre objectif.</>}
+      </p>
+    </div>
+  );
+  const choixNiveau = (
+    <div className="mt-4" role="group" aria-label="Niveau de difficulté">
+      <p className="text-gray-700 font-semibold">Niveau de difficulté</p>
+      <div className="mt-2 grid grid-cols-2 gap-2 max-w-[420px]">
+        {EXO_NIVEAUX.map(v => (
+          <button key={v} type="button" aria-pressed={niveau === v} onClick={() => setNiveau(v)}
+            className={`min-h-[48px] px-2 rounded-xl border-2 text-[15px] font-bold transition-colors ${niveau === v ? 'border-indigo-600 bg-indigo-50 text-indigo-800' : 'border-gray-200 text-gray-700 hover:border-indigo-300'}`}>
+            {v}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-28">
+      <div className="max-w-[760px]">
+        {etape === 'choix' && (
+          <>
+            <h1 className="text-2xl font-bold text-gray-900">Exercices</h1>
+            <p className="mt-1 text-gray-500">Des exercices corrigés par le tuteur, notion par notion, comme le jour des écrits.</p>
+            <div className="mt-4">{blocObjectif}</div>
+            {choixNiveau}
+            <button onClick={() => setEtape('epreuve')} className={`${carte} mt-5 w-full text-left hover:border-indigo-300 transition`}>
+              <span className="text-3xl">📚</span>
+              <b className="block mt-2 text-lg text-gray-900">Choisir une matière</b>
+              <span className="block mt-1 text-sm text-gray-500">Puis le thème : la série démarre au niveau {niveau.toLowerCase()}, à la classe conseillée</span>
+            </button>
+          </>
+        )}
+
+        {etape === 'epreuve' && (
+          <>
+            {retour('choix', 'Exercices')}
+            <h1 className="text-2xl font-bold text-gray-900">Quelle épreuve voulez-vous préparer ?</h1>
+            <div className="mt-5 grid min-[600px]:grid-cols-2 gap-3">
+              <button onClick={() => setEtape('matieres')} className={`${carte} text-left hover:border-indigo-300 transition`}>
+                <span className="text-3xl">📝</span>
+                <b className="block mt-2 text-lg text-gray-900">Admissibilité</b>
+                <span className="block mt-1 text-sm text-gray-500">Les épreuves écrites</span>
+              </button>
+              <div className={`${carte} text-left opacity-50 cursor-not-allowed`} aria-disabled="true">
+                <span className="text-3xl">🎤</span>
+                <b className="block mt-2 text-lg text-gray-900">Admission <span className="ml-1 align-middle text-[11px] font-bold uppercase tracking-wide bg-gray-100 text-gray-500 rounded-full px-2 py-0.5">À venir</span></b>
+                <span className="block mt-1 text-sm text-gray-500">Les épreuves orales</span>
+              </div>
+            </div>
+          </>
+        )}
+
+        {etape === 'matieres' && (
+          <>
+            {retour('epreuve', 'Épreuves')}
+            <h1 className="text-2xl font-bold text-gray-900">Admissibilité : choisissez une matière</h1>
+            {choixNiveau}
+            {groupes.map(g => (
+              <section key={g.titre} className="mt-6">
+                <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-gray-500">{g.titre}{g.bientot && badgeAvenir}</h2>
+                <div className="mt-2.5 grid min-[600px]:grid-cols-2 gap-3">
+                  {g.items.map(c => {
+                    const t = !g.bientot && totalMatiere(c.id);
+                    return (
+                      <button key={c.id} disabled={g.bientot} onClick={() => { setMatiere(c.id); setEtape('themes'); }}
+                        className={`flex items-center gap-3.5 text-left bg-white border border-gray-200 rounded-[18px] p-4 transition ${g.bientot ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-300 hover:shadow-sm'}`}>
+                        <span className="text-2xl w-11 h-11 grid place-items-center rounded-xl bg-gray-50">{c.emoji}</span>
+                        <span className="min-w-0">
+                          <b className="block text-[15px] text-gray-900">{c.label}</b>
+                          <small className="block text-[13px] text-gray-500">{g.bientot ? 'À venir' : t.t ? `${nfr(t.a)} / ${nfr(t.t)} notions acquises` : ' '}</small>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </>
+        )}
+
+        {etape === 'themes' && matiere && (
+          <>
+            {retour('matieres', 'Matières')}
+            <h1 className="text-2xl font-bold text-gray-900">{matiere === 'francais' ? '✍️ Français' : '🔢 Mathématiques'} : choisissez un thème</h1>
+            <p className="mt-1 text-gray-500">Niveau {niveau.toLowerCase()} · la série démarre à la classe qui a encore des notions à acquérir (5e, puis 4e, puis 3e).</p>
+            <div className="mt-5 flex flex-col gap-3">
+              {themesDe(matiere).map(x => {
+                const p = prog(x), pc = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
+                const [, classe] = classeConseilleeDe(progress, x);
+                return (
+                  <button key={x.id} onClick={() => onLancer(x)} className="text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <b className="text-[15px] text-gray-900">{x.label}</b>
+                      <span className="shrink-0 text-[12px] font-bold rounded-full px-2 py-0.5 bg-indigo-50 text-indigo-700">📘 {classe}</span>
+                    </div>
+                    <div className="mt-2 h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className="block h-full bg-indigo-600" style={{ width: `${pc}%` }} /></div>
+                    <small className="block mt-1.5 text-[13px] text-gray-500">{p?.total ? `${nfr(p.acquises)} / ${nfr(p.total)} notions acquises` : ' '}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const [etape, setEtape] = useState('choix'); // choix → matieres → session → fin
   const [mode, setMode] = useState(null); // { type: 'aleatoire' } | { type: 'matiere', matiere } | { type: 'erreurs', items }
@@ -7256,7 +7460,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   const titreMode = !mode ? '' : mode.type === 'aleatoire' ? '🎲 Questions aléatoires' : mode.type === 'erreurs' ? '🔁 Mes erreurs à refaire' : `${mode.emoji} ${mode.label}`;
   // Matières proposées, par épreuve : Bac + 5 (tous les concours sauf l'externe Bac + 3, donc concours internes et troisième
   // concours compris), épreuves écrites disciplinaires (français, maths) et épreuve écrite d'application (4 domaines), à venir :
-  // ses attendus ne sont pas ceux des questions du Bac + 3 ; Bac + 3, épreuves écrites puis autres matières
+  // ses attendus ne sont pas ceux des questions du Bac + 3 ; Bac + 3, premières (français, maths) puis secondes épreuves d'admissibilité
   const bac5 = authUser?.user_metadata?.concours !== 'Concours externe et externe spécial — Bac+3';
   const choixDe = (id) => { const m = nomMatiere(id); return { id, matieres: [id], label: m[1], emoji: m[2] }; };
   const groupesMatieres = bac5 ? [
@@ -7266,8 +7470,8 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
       choixDe('emc'), choixDe('arts'),
       { id: 'sciences', matieres: ['svt', 'physique_chimie', 'technologie'], label: 'Sciences et technologie', emoji: '🔬' }] },
   ] : [
-    { titre: 'Épreuves écrites disciplinaires', items: [choixDe('francais'), choixDe('mathematiques')] },
-    { titre: 'Autres matières', items: matieres.filter(m => !['francais', 'mathematiques'].includes(m[0])).map(m => choixDe(m[0])) },
+    { titre: 'Premières épreuves d’admissibilité', items: [choixDe('francais'), choixDe('mathematiques')] },
+    { titre: 'Secondes épreuves d’admissibilité', items: matieres.filter(m => !['francais', 'mathematiques'].includes(m[0])).map(m => choixDe(m[0])) },
   ];
   const retour = (vers, txt) => <button onClick={() => { setEtape(vers); setErreur(null); }} className="mb-3 text-sm font-semibold text-indigo-700 hover:underline">← {txt}</button>;
   // Choix du niveau de difficulté
@@ -9380,8 +9584,8 @@ function AppContent({ authUser }) {
     if (SOUS_ONGLETS[o]) return SOUS_ONGLETS[o][0].id;               // ?onglet=entrainer, progres, compte
     return ECRANS_APP.includes(o) && o !== 'chat' ? o : 'accueil';
   });
-  // Dernier écran ouvert dans « S'entraîner » : on y revient quand on clique sur l'onglet
-  const [dernierEntrainement, setDernierEntrainement] = useState('parcours');
+  // Dernier écran ouvert dans « Exercice » : on y revient quand on clique sur l'onglet
+  const [dernierEntrainement, setDernierEntrainement] = useState('exercice');
   const [chatMatiere, setChatMatiere] = useState(null);
   const [sessionKey, setSessionKey] = useState(0);
   const [showTopicPicker, setShowTopicPicker] = useState(false);
@@ -9764,7 +9968,7 @@ function AppContent({ authUser }) {
     setActiveTab(tab);
   };
 
-  // Onglet surligné : pendant une série de questions ou le choix du thème / de la classe, « S'entraîner »
+  // Onglet surligné : pendant une série de questions ou le choix du thème / de la classe, « Exercice »
   const enSerie = showMathBanqueView || showBanqueView || showTopicPicker || showClassPicker;
   const navActive = NOUVELLE_APP
     ? (enSerie ? 'entrainer' : sectionDe(activeTab))
@@ -9906,6 +10110,9 @@ function AppContent({ authUser }) {
                 onLancerFrancais={lancerFrancaisParcours}
                 onLancerMaths={lancerMathsParcours}
               />
+            )}
+            {activeTab === 'exercice' && (
+              <ExerciceView authUser={authUser} progress={tuteurProgress} objectif={objectif} quizNotions={quizNotions} onLancer={lancerGroupe} />
             )}
             {activeTab === 'seances' && <SeancesView progress={tuteurProgress} />}
             {activeTab === 'epreuves' && (
