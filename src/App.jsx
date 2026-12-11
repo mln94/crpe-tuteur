@@ -7331,15 +7331,16 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
     const nbRep = session.questions.filter((q, k) => repDe(q, k)).length;
     // Erreurs à refaire : 10 par 10, puis les 10 suivantes
     const revoir = mode?.type === 'erreurs', page = mode?.page || 0, resteErreurs = revoir ? Math.max(0, mode.items.length - (page + 1) * QUIZ_SESSION) : 0;
-    const titreSerie = revoir ? `🔁 Mes erreurs à refaire${mode.items.length > QUIZ_SESSION ? ` · ${page * QUIZ_SESSION + 1}-${page * QUIZ_SESSION + n} sur ${mode.items.length}` : ''}` : '🎲 Questions aléatoires';
+    const parMatiere = mode?.type === 'matiere';
+    const titreSerie = revoir ? `🔁 Mes erreurs à refaire${mode.items.length > QUIZ_SESSION ? ` · ${page * QUIZ_SESSION + 1}-${page * QUIZ_SESSION + n} sur ${mode.items.length}` : ''}` : parMatiere ? `${mode.emoji} ${mode.label}` : '🎲 Questions aléatoires';
     const boutonsSuite = (
       <div className="flex flex-col min-[600px]:flex-row gap-2 justify-center">
         {revoir
           ? resteErreurs > 0
             ? <button onClick={() => lancer({ ...mode, page: page + 1 })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">{Math.min(QUIZ_SESSION, resteErreurs)} erreur{Math.min(QUIZ_SESSION, resteErreurs) > 1 ? 's' : ''} suivante{Math.min(QUIZ_SESSION, resteErreurs) > 1 ? 's' : ''} →</button>
             : <button onClick={() => lancer({ type: 'aleatoire' })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">🎲 {QUIZ_SESSION} questions aléatoires →</button>
-          : <button onClick={() => lancer({ type: 'aleatoire' })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">{QUIZ_SESSION} questions de plus →</button>}
-        <button onClick={() => setEtape('choix')} className="min-h-[48px] px-6 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50">Changer de mode</button>
+          : <button onClick={() => lancer(parMatiere ? mode : { type: 'aleatoire' })} className="min-h-[48px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">{QUIZ_SESSION} questions de plus →</button>}
+        <button onClick={() => setEtape(parMatiere ? 'matieres' : 'choix')} className="min-h-[48px] px-6 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50">{parMatiere ? 'Changer de matière' : 'Changer de mode'}</button>
       </div>
     );
     const pc = session.recap.length ? session.score / session.recap.length : 0;
@@ -7360,7 +7361,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
                 <b className="text-lg text-gray-900">{titreSerie}</b>
                 {pastille}
               </div>
-              <p className="mt-1 text-sm text-gray-500">{revoir ? <>{n} question{n > 1 ? 's' : ''} que vous aviez ratée{n > 1 ? 's' : ''}. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</> : <>{n} questions de niveau <b>{QUIZ_NIVEAUX.find(x => x[0] === niveau)?.[1]}</b>, toutes matières confondues. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</>}</p>
+              <p className="mt-1 text-sm text-gray-500">{revoir ? <>{n} question{n > 1 ? 's' : ''} que vous aviez ratée{n > 1 ? 's' : ''}. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</> : <>{n} questions de niveau <b>{QUIZ_NIVEAUX.find(x => x[0] === niveau)?.[1]}</b>{parMatiere ? ` en ${mode.label.toLowerCase()}` : ', toutes matières confondues'}. Répondez dans l'ordre que vous voulez, puis cliquez sur <b>Soumission finale</b> pour être corrigé·e.</>}</p>
               <div className="mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className="block h-full bg-indigo-600 transition-[width]" style={{ width: `${nbRep / n * 100}%` }} /></div>
               <p className="mt-1.5 text-xs font-semibold text-gray-500 tabular-nums">{nbRep} / {n} répondue{nbRep > 1 ? 's' : ''}</p>
             </>
@@ -7503,7 +7504,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
           <>
             {retour('epreuve', 'Épreuves')}
             <h1 className="text-2xl font-bold text-gray-900">Admissibilité : choisissez une matière</h1>
-            <p className="mt-1 text-gray-500">Une série = {QUIZ_SESSION} questions sur cette matière, corrigées au fur et à mesure.</p>
+            <p className="mt-1 text-gray-500">Une série = {QUIZ_SESSION} questions sur cette matière, affichées d’un coup et corrigées à la soumission finale.</p>
             {choixNiveau}
             {groupesMatieres.filter(g => g.items.length).map(g => (
               <section key={g.titre} className="mt-6">
@@ -7532,7 +7533,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
             {retour(mode?.type === 'matiere' ? 'matieres' : 'choix', mode?.type === 'matiere' ? 'Matières' : 'Quiz')}
             {erreur && !session ? blocErreur : !session ? (
               <div className={`${carte} flex items-center gap-3 text-gray-500`}><Loader2 className="w-5 h-5 animate-spin" /> Préparation de vos {QUIZ_SESSION} questions…</div>
-            ) : mode?.type === 'aleatoire' || mode?.type === 'erreurs' ? serieComplete() : (() => {
+            ) : mode ? serieComplete() : (() => {
               const q = session.questions[session.i];
               if (!q) return <div className={carte}>{mode?.type === 'erreurs' ? 'Ces questions ne sont plus disponibles.' : 'Aucune question disponible pour le moment.'}</div>;
               const n = session.questions.length, mq = nomMatiere(q.matiere);
