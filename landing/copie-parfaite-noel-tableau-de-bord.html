@@ -928,12 +928,13 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       etatsExercices(enregistres);
     });
   }
-  // Image réduite à 2 000 px au plus et convertie en JPEG (photos de téléphone : plusieurs Mo)
+  // Image réduite à 1 568 px au plus et convertie en JPEG (photos de téléphone : plusieurs Mo). L'IA compte environ largeur × hauteur / 750 tokens
+  // par image : 1 568 px au lieu de 2 000 px, c'est environ 40 % de tokens d'entrée en moins, et une page manuscrite reste bien lisible.
   function compresser(fichier) {
     return new Promise(function (ok, ko) {
       var img = new Image(), u = URL.createObjectURL(fichier);
       img.onload = function () {
-        var k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+        var k = Math.min(1, 1568 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
         c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
         var ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(u);
