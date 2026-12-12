@@ -170,6 +170,15 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .niveau { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--blue) 4%, var(--paper)); border: 1px solid var(--line); }
 .niveau .nom { flex: 1 0 100%; font-weight: 700; font-size: .9rem; }
 .niveau .etat { flex: 1 0 100%; margin: 0; }
+/* Rapport de fin de challenge */
+.rapport-bloc { margin: 0 0 22px; padding: 16px 18px; border-radius: 12px; border: 2px solid var(--line-strong); background: var(--paper); display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; justify-content: space-between; }
+.rapport-bloc.pret { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 9%, var(--paper)); }
+.rapport-bloc p { margin: 0; flex: 1 1 280px; font-size: .92rem; }
+.rapport-bloc p small { display: block; color: var(--muted); margin-top: 3px; }
+.rapport-bloc .jauge { height: 8px; border-radius: 99px; background: var(--surface); overflow: hidden; margin-top: 8px; max-width: 320px; }
+.rapport-bloc .jauge i { display: block; height: 100%; background: var(--ok); }
+.rapport-bloc .btn { margin: 0; white-space: nowrap; }
+.verrou-valide { margin: 0 0 16px; padding: 12px 16px; border-radius: 10px; border: 2px solid var(--ok); background: color-mix(in srgb, var(--ok) 10%, var(--paper)); font-size: .92rem; }
 /* Sujet validé (note d'au moins 16 / 20 sur une version) */
 .niveau.valide { background: color-mix(in srgb, var(--ok) 12%, var(--paper)); border: 2px solid var(--ok); }
 .niveau .badge-valide { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 10px; border-radius: 999px; background: var(--ok); color: #fff; font-size: .78rem; font-weight: 700; vertical-align: middle; }
@@ -445,6 +454,8 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
           <p><b>Rejoignez le groupe Facebook du challenge</b> : annonces, entraide entre candidats et réponses à vos questions.</p>
           <a class="btn-fb" href="https://www.facebook.com/groups/1789421825661180" target="_blank" rel="noopener">Rejoindre le groupe Facebook</a>
         </div>
+        <div class="rapport-bloc" id="rapport-bloc" hidden></div>
+        <div class="rapport-bloc pret" id="collectif-bloc" hidden></div>
         <h2 id="sujets-titre">Vos sujets blancs</h2>
         <p class="attente" id="attente" hidden>⏳ Les sujets sont en attente : ils seront prêts le 10 décembre à minuit. Revenez à ce moment-là pour les télécharger et rédiger vos réponses.</p>
         <p class="sub" id="sujets-intro">Pour chaque discipline, choisissez votre niveau (facile ou intermédiaire) et téléchargez le sujet. Rédigez votre réponse à chaque exercice et enregistrez-la. Quand toutes vos réponses sont enregistrées, soumettez votre copie à l'IA : elle corrige chaque exercice et vous donne une note par exercice et une note globale sur 20. Vous avez 4 versions par sujet, et la 4e donne votre note définitive. À rendre jusqu'au 22 décembre à 23 h 59.</p>
@@ -511,7 +522,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         <div class="valide-note" id="pop-valide-note"></div>
         <p id="pop-valide-txt"></p>
         <div class="actions">
-          <button type="button" class="btn btn-ghost" id="pop-valide-rester">Continuer à améliorer ma copie</button>
+          <button type="button" class="btn btn-ghost" id="pop-valide-rester">Revoir ma copie</button>
           <button type="button" class="btn" id="pop-valide-suite">Passer au sujet suivant →</button>
         </div>
       </dialog>
@@ -654,7 +665,28 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   function dateCourte(iso) {
     return new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   }
+  // Rapport de fin de challenge : disponible quand toutes les copies sont terminées (validées ou 4 versions) ou à la fin du challenge
+  function afficherRapport(f) {
+    var z = $("rapport-bloc");
+    if (!f || !f.total) { z.hidden = true; return; }
+    z.hidden = false; z.classList.toggle("pret", !!f.fini);
+    z.innerHTML = f.fini
+      ? "<p>📄 <b>Votre rapport de fin de challenge est prêt.</b><small>Toutes vos copies, les corrections de l'IA, votre progression et une synthèse personnalisée, à télécharger en PDF.</small></p>" +
+        '<a class="btn" href="/copie-parfaite-noel/rapport">Voir et télécharger mon rapport</a>'
+      : "<p>📄 <b>Votre rapport de fin de challenge</b> : " + f.terminees + " / " + f.total + " copies terminées." +
+        "<small>Une copie est terminée quand elle est validée (au moins " + f.note_validee + " / 20) ou que ses 4 versions sont utilisées. Votre rapport sera téléchargeable dès que toutes vos copies seront terminées, ou à la fin du challenge le 23 décembre.</small>" +
+        '<span class="jauge" style="display:block"><i style="width:' + Math.round(f.terminees / f.total * 100) + '%"></i></span></p>';
+  }
+  // Bilan collectif et meilleures copies : pour tous les candidats à la fin du challenge (aperçu réservé aux admins avant)
+  function afficherCollectif(c) {
+    var z = $("collectif-bloc");
+    z.hidden = !(c && c.acces);
+    if (z.hidden) return;
+    z.innerHTML = "<p>📊 <b>Le bilan du challenge</b>" + (c.apercu_admin ? " <small>👁️ Aperçu admin : visible par les candidats le 23 décembre.</small>" : "<small>Les résultats de tous les participants, votre position et les meilleures copies anonymes.</small>") + "</p>" +
+      '<span style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-ghost" href="/copie-parfaite-noel/bilan">Bilan collectif</a><a class="btn" href="/copie-parfaite-noel/meilleures-copies">Les meilleures copies</a></span>';
+  }
   function afficherTableau(d) {
+    afficherRapport(d.fin); afficherCollectif(d.collectif);
     tableau = d;
     $("done-title").textContent = d.prenom ? "Bienvenue " + d.prenom + " !" : "Bienvenue dans le challenge !";
     $("pas-inscrit").hidden = d.inscrit;
@@ -756,7 +788,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   function ouvrirSujet(id, r) {
     enregistres = {};
     sauve = Object.assign({}, r.reponses || {}); // réponses telles qu'enregistrées sur le serveur
-    courant = { id: id, questions: r.questions, ouvert: r.ouvert, bonus: !!r.bonus, analyses: r.analyses || [], max: r.max_analyses || 4, seuil: r.note_validee || 16 };
+    courant = { id: id, questions: r.questions, ouvert: r.ouvert, bonus: !!r.bonus, analyses: r.analyses || [], max: r.max_analyses || 4, seuil: r.note_validee || 16, verrouille: !!r.verrouille };
     $("sujet-pdf").hidden = r.pdf === false;
     $("sujet-bonus-info").hidden = !r.bonus;
     document.querySelector(".barre-sujet .sub").textContent = r.bonus ? "Lisez chaque énoncé, puis rédigez votre réponse juste en dessous." : "Lisez le sujet en PDF, puis rédigez vos réponses ci-dessous, ou envoyez une image de votre copie manuscrite.";
@@ -788,12 +820,15 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     $("rsubmit").hidden = !r.ouvert;
     afficherSoumission(r.archive ? null : r.soumis_at, r.nb_soumissions);
     afficherAnalyses(courant.analyses.length - 1);
-    $("rstatut").textContent = r.archive ? "Vos anciennes réponses au sujet n° 1, en lecture seule : elles ne comptent plus, le challenge repart à zéro avec les sujets par niveau."
+    var vz = $("verrou-valide"); if (vz) vz.remove();
+    if (r.verrouille) $("questions").insertAdjacentHTML("beforebegin", '<div class="verrou-valide" id="verrou-valide">🏆 <b>Sujet validé</b> (au moins ' + (r.note_validee || 16) + " / 20) : vos réponses sont verrouillées. Elles figureront dans votre rapport, téléchargeable quand vous aurez terminé le challenge.</div>");
+    $("rstatut").textContent = r.verrouille ? "Sujet validé : réponses verrouillées." : r.archive ? "Vos anciennes réponses au sujet n° 1, en lecture seule : elles ne comptent plus, le challenge repart à zéro avec les sujets par niveau."
       : !r.ouvert ? "Les réponses étaient à rendre avant le 22 décembre à 23 h 59."
       : r.enregistre_at ? "Dernier enregistrement : " + dateCourte(r.enregistre_at) : "Vos réponses sont enregistrées automatiquement pendant que vous écrivez.";
     voir("sujet");
   }
   function afficherSoumission(soumis) {
+    if (courant && courant.verrouille) soumis = null; // sujet validé : le bandeau « vous pouvez encore l'améliorer » ne s'applique plus
     $("sujet-soumis").hidden = !soumis;
     if (soumis) $("sujet-soumis").textContent = "✓ Copie complète soumise le " + dateCourte(soumis) +
       ". Vous pouvez encore l'améliorer et la soumettre de nouveau jusqu'au 22 décembre à 23 h 59.";
@@ -976,7 +1011,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     var A = courant.analyses, box = $("analyse");
     box.classList.remove("chargement");
     var n = restant();
-    $("rrestant").textContent = n ? "Version " + (courant.max - n + 1) + " sur " + courant.max + " · la " + courant.max + "e donne votre note définitive" : "Vos " + courant.max + " versions sont corrigées : votre note est définitive";
+    $("rrestant").textContent = courant.verrouille ? "🏆 Sujet validé : copie verrouillée" : n ? "Version " + (courant.max - n + 1) + " sur " + courant.max + " · la " + courant.max + "e donne votre note définitive" : "Vos " + courant.max + " versions sont corrigées : votre note est définitive";
     etatsExercices(enregistres);
     afficherCorrections();
     $("rsubmit").disabled = !n;
@@ -1103,13 +1138,15 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   }
   function feterValidation(note) {
     $("pop-valide-note").textContent = fr(note) + " / 20";
-    var reste = restant();
-    $("pop-valide-txt").textContent = "Vous avez dépassé " + courant.seuil + " / 20 : ce sujet est validé et apparaît comme tel dans votre tableau de bord. " +
-      "Vous pouvez passer au sujet suivant" + (reste ? ", ou utiliser vos " + reste + " version" + (reste > 1 ? "s" : "") + " restante" + (reste > 1 ? "s" : "") + " pour viser la copie parfaite." : ".");
+    $("pop-valide-txt").textContent = "Vous avez atteint " + courant.seuil + " / 20 : ce sujet est validé et vos réponses sont maintenant verrouillées. " +
+      "Elles figureront dans votre rapport de fin de challenge, que vous pourrez télécharger quand vous aurez terminé toutes vos copies. Passez au sujet suivant !";
     window.dataLayer && dataLayer.push({ event: "challenge_sujet_valide", sujet: courant.id, note: note });
     $("pop-valide").showModal();
   }
-  $("pop-valide-rester").addEventListener("click", function () { $("pop-valide").close(); });
+  $("pop-valide-rester").addEventListener("click", function () {
+    $("pop-valide").close();
+    api(q("/api/challenge/reponses/" + encodeURIComponent(courant.id))).then(function (r) { ouvrirSujet(courant.id, r); }).catch(function () {});
+  });
   $("pop-valide-suite").addEventListener("click", function () { $("pop-valide").close(); $("retour").click(); });
   $("pop-valide").addEventListener("click", function (ev) { if (ev.target === this) this.close(); });
   function revenirAuxSujets() {

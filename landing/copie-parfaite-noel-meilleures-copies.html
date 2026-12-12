@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<!-- Recueil anonymisé des meilleures copies (au moins 15 / 20), servi par /api/challenge/meilleures-copies : ouvert à tous les inscrits après la fin du challenge, avant aux admins seulement. Page non référencée. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Les meilleures copies · La Copie Parfaite avant Noël | PassCRPE</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=Caveat:wght@700&display=swap">
+<style>
+:root { --paper: #FFFFFF; --surface: #EEF2FB; --ink: #18264F; --muted: #56628A; --line: #CBD7EF; --line-strong: #A9BCE3;
+  --red: #CF2E25; --blue: #2950C8; --ok: #1E7F4F; --gold: #B7791F;
+  --font-display: "Bricolage Grotesque", "Inter", system-ui, sans-serif; --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; --font-hand: "Caveat", cursive; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--surface); color: var(--ink); font-family: var(--font-body); line-height: 1.5; }
+header { background: #1E2F7A; }
+header .hwrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 16px; max-width: 900px; margin: 0 auto; }
+.brand { font-family: var(--font-display); font-weight: 800; font-size: 1.3rem; color: #fff; text-decoration: none; }
+.chip { background: #fff; color: #1E2F7A; font-weight: 700; font-size: .75rem; letter-spacing: .08em; padding: 5px 12px; border-radius: 99px; }
+main { max-width: 900px; margin: 0 auto; padding: 20px 16px 60px; }
+.feuille { background: var(--paper); border: 1px solid var(--line-strong); border-radius: 14px; padding: 32px 36px; box-shadow: 0 24px 48px -30px rgba(24,38,79,.45); }
+.hand { font-family: var(--font-hand); color: var(--red); font-size: 1.7rem; margin: 0 0 4px; transform: rotate(-2deg); transform-origin: left; }
+h1 { font-family: var(--font-display); font-weight: 800; font-size: 2rem; line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 6px; }
+h2 { font-family: var(--font-display); font-size: 1.3rem; margin: 30px 0 10px; }
+h3 { font-size: 1rem; margin: 18px 0 6px; }
+.muted { color: var(--muted); }
+.barre-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 16px; }
+.btn { font: inherit; font-weight: 700; background: var(--blue); color: #fff; border: 0; border-radius: 12px; padding: 12px 20px; cursor: pointer; text-decoration: none; display: inline-block; box-shadow: 0 3px 0 color-mix(in srgb, var(--blue) 55%, #000); }
+.btn-ghost { background: transparent; color: var(--blue); border: 2px solid var(--blue); box-shadow: none; padding: 10px 16px; }
+.tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 18px 0 6px; }
+.tuile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #F7F9FF; }
+.tuile b { display: block; font-family: var(--font-display); font-size: 1.5rem; }
+.tuile small { color: var(--muted); }
+.synthese { border-left: 4px solid var(--blue); background: #F5F7FF; border-radius: 10px; padding: 16px 20px; }
+.synthese ul { margin: 6px 0 0; padding-left: 20px; }
+.colonnes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.copie { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 14px 0; break-inside: avoid-page; }
+.copie.validee { border: 2px solid var(--ok); }
+.copie-tete { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; align-items: baseline; }
+.copie-tete h3 { margin: 0; font-size: 1.05rem; }
+.statut { font-size: .8rem; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: #EEF2FB; color: var(--muted); white-space: nowrap; }
+.statut.validee { background: var(--ok); color: #fff; }
+.statut.versions_utilisees { background: #FFF4E0; color: var(--gold); }
+.progression { margin: 8px 0 0; font-weight: 600; }
+.progression span { display: inline-block; padding: 2px 8px; border-radius: 8px; background: #F2F5FD; margin: 2px 2px 2px 0; }
+.exo { border-top: 1px dashed var(--line); padding-top: 10px; margin-top: 12px; }
+.exo-tete { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; font-size: .95rem; }
+.reponse { white-space: pre-wrap; font-size: .9rem; background: #FAFBFF; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 6px 0; max-height: none; }
+.photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.photos img { width: 160px; border: 1px solid var(--line); border-radius: 6px; }
+.correction { font-size: .88rem; color: #2B3760; }
+.correction ul { margin: 4px 0; padding-left: 18px; }
+.correction p { margin: 4px 0; }
+.etiquette { font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 8px; }
+.msg { background: #fff; border: 1px solid var(--line-strong); border-radius: 12px; padding: 22px; text-align: center; }
+.pied { margin-top: 28px; font-size: .8rem; color: var(--muted); text-align: center; }
+@media (max-width: 640px) { .feuille { padding: 22px 18px; } .colonnes { grid-template-columns: 1fr; } }
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff; }
+  header, .barre-actions, .ecran-seul { display: none !important; }
+  main { padding: 0; max-width: none; }
+  .feuille { border: 0; box-shadow: none; padding: 0; }
+  .copie { break-inside: auto; }
+  .exo { break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+}
+
+.apercu { background: #FFF8E1; border: 1px solid #F0C36D; color: #7A5300; border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; font-size: .9rem; }
+.barres td { padding: 4px 6px; font-size: .9rem; border-bottom: 1px solid #F0F3FB; }
+.barres { width: 100%; border-collapse: collapse; }
+.barres .b { width: 45%; } .barres .b i { display: block; height: 9px; border-radius: 9px; background: var(--blue); }
+.barres .n { text-align: right; white-space: nowrap; color: var(--muted); }
+table.notes { width: 100%; border-collapse: collapse; font-size: .9rem; } table.notes th { font-size: .78rem; color: var(--muted); text-align: right; padding: 6px; } table.notes th:first-child, table.notes td:first-child { text-align: left; }
+table.notes td { padding: 6px; border-top: 1px solid #F0F3FB; text-align: right; white-space: nowrap; } table.notes td:first-child { white-space: normal; }
+.bloc { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
+.moi { border: 2px solid var(--blue); background: #F5F7FF; }
+.ex-liste li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<header><div class="hwrap"><a class="brand" href="/copie-parfaite-noel">PassCRPE</a><span class="chip">CHALLENGE CRPE</span></div></header>
+<main>
+  <div class="barre-actions">
+    <a class="btn btn-ghost" href="/copie-parfaite-noel/tableau-de-bord">← Retour au tableau de bord</a>
+    <button type="button" class="btn" id="imprimer" hidden onclick="window.print()">📄 Télécharger (PDF)</button>
+  </div>
+  <div class="apercu ecran-seul" id="apercu" hidden>👁️ Aperçu admin : cette page sera visible par les candidats le 23 décembre, à la fin du challenge.</div>
+  <div class="msg" id="etat">Chargement des copies…</div>
+  <article class="feuille" id="page" hidden></article>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(function () {
+  var sb = window.supabase.createClient('https://zqwcermgfvcusuwjfviz.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpxd2Nlcm1nZnZjdXN1d2pmdml6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxNzkzMDYsImV4cCI6MjA4ODc1NTMwNn0.2QjrNafsARpnIA605-hh3jZWjMxZoyQzGTC3LL99Wr8');
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function fr(n) { return n == null ? "–" : String(Math.round(n * 100) / 100).replace(".", ","); }
+  function md(t) {
+    var html = "", liste = false;
+    String(t || "").split("\n").forEach(function (l) {
+      l = l.trim(); var li = /^[-*•] +/.test(l);
+      if (liste && !li) { html += "</ul>"; liste = false; }
+      if (!l) return;
+      var c = esc(l.replace(/^[-*•] +/, "")).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+      if (li) { if (!liste) { html += "<ul>"; liste = true; } html += "<li>" + c + "</li>"; } else html += "<p>" + c + "</p>";
+    });
+    return html + (liste ? "</ul>" : "");
+  }
+
+  function afficher(d) {
+    var h = '<p class="hand">La Copie Parfaite avant Noël</p><h1>Les meilleures copies du challenge</h1>' +
+      '<p class="muted">Les copies notées au moins ' + d.note_min + ' / 20 par l\'IA, dans leur meilleure version, avec la correction de chaque exercice. Elles sont anonymes : seuls le type de concours et le nombre de passages du CRPE sont indiqués. Inspirez-vous de leur méthode : justifications, vocabulaire précis, rédaction soignée.</p>';
+    if (!d.copies.length) h += '<p class="msg">Aucune copie n\'a encore atteint ' + d.note_min + ' / 20.</p>';
+    var sujet = "";
+    d.copies.forEach(function (c) {
+      if (c.titre !== sujet) { sujet = c.titre; h += "<h2>" + esc(sujet) + "</h2>"; }
+      h += '<section class="copie validee"><div class="copie-tete"><h3>' + esc(c.auteur) + ' · ' + esc(c.concours) + '</h3><span class="statut validee">' + fr(c.note) + " / 20</span></div>" +
+        '<p class="muted" style="margin:4px 0 0">' + (c.passages == null ? "" : c.passages === 0 ? "Premier passage du CRPE · " : c.passages + " passage" + (c.passages > 1 ? "s" : "") + " du CRPE déjà · ") + "version " + c.version + " sur " + c.versions + "</p>";
+      c.exercices.forEach(function (e) {
+        h += '<div class="exo"><div class="exo-tete"><span>' + esc(e.titre) + "</span><span>" + (e.note != null ? fr(e.note) + " / " + fr(e.points) : "") + "</span></div>" +
+          (e.photos.length ? '<div class="photos">' + e.photos.map(function (p) { return d.photos[p] ? '<img src="' + esc(d.photos[p]) + '" alt="Copie manuscrite">' : ""; }).join("") + "</div>" : '<div class="reponse">' + (e.reponse ? esc(e.reponse) : '<span class="muted">Pas de réponse</span>') + "</div>") +
+          (e.correction ? '<div class="etiquette">Correction de l\'IA</div><div class="correction">' + md(e.correction) + "</div>" : "") + "</div>";
+      });
+      h += "</section>";
+    });
+    h += '<p class="pied">PassCRPE · Challenge « La Copie Parfaite avant Noël » 2026 · <a href="/copie-parfaite-noel/bilan">Voir le bilan collectif</a></p>';
+    $("page").innerHTML = h; $("page").hidden = false; $("etat").hidden = true; $("imprimer").hidden = false; $("apercu").hidden = !d.apercu_admin;
+  }
+  sb.auth.getSession().then(function (r) {
+    var s = r.data && r.data.session;
+    if (!s) { $("etat").innerHTML = 'Connectez-vous d\'abord à votre <a href="/copie-parfaite-noel/tableau-de-bord">tableau de bord</a>.'; return; }
+    fetch("/api/challenge/meilleures-copies", { headers: { Authorization: "Bearer " + s.access_token } }).then(function (x) { return x.json().then(function (j) { return { ok: x.ok, j: j }; }); })
+      .then(function (r) { if (!r.ok) { $("etat").textContent = r.j.error || "Recueil indisponible."; return; } afficher(r.j); })
+      .catch(function () { $("etat").textContent = "Recueil indisponible. Réessayez dans quelques instants."; });
+  });
+
+})();
+</script>
+</body>
+</html>

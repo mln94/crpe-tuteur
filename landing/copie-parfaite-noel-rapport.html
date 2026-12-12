@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<!-- Rapport de fin de challenge « La Copie Parfaite avant Noël » : disponible quand la personne a terminé (toutes ses copies validées
+     à 16 / 20 ou à 4 versions, ou fin du challenge). Données et synthèse de l'IA servies par /api/challenge/rapport ; le bouton
+     « Télécharger » enregistre le téléchargement puis ouvre l'impression du navigateur (Enregistrer au format PDF). Page non référencée. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mon rapport · La Copie Parfaite avant Noël | PassCRPE</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=Caveat:wght@700&display=swap">
+<style>
+:root { --paper: #FFFFFF; --surface: #EEF2FB; --ink: #18264F; --muted: #56628A; --line: #CBD7EF; --line-strong: #A9BCE3;
+  --red: #CF2E25; --blue: #2950C8; --ok: #1E7F4F; --gold: #B7791F;
+  --font-display: "Bricolage Grotesque", "Inter", system-ui, sans-serif; --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; --font-hand: "Caveat", cursive; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--surface); color: var(--ink); font-family: var(--font-body); line-height: 1.5; }
+header { background: #1E2F7A; }
+header .hwrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 16px; max-width: 900px; margin: 0 auto; }
+.brand { font-family: var(--font-display); font-weight: 800; font-size: 1.3rem; color: #fff; text-decoration: none; }
+.chip { background: #fff; color: #1E2F7A; font-weight: 700; font-size: .75rem; letter-spacing: .08em; padding: 5px 12px; border-radius: 99px; }
+main { max-width: 900px; margin: 0 auto; padding: 20px 16px 60px; }
+.feuille { background: var(--paper); border: 1px solid var(--line-strong); border-radius: 14px; padding: 32px 36px; box-shadow: 0 24px 48px -30px rgba(24,38,79,.45); }
+.hand { font-family: var(--font-hand); color: var(--red); font-size: 1.7rem; margin: 0 0 4px; transform: rotate(-2deg); transform-origin: left; }
+h1 { font-family: var(--font-display); font-weight: 800; font-size: 2rem; line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 6px; }
+h2 { font-family: var(--font-display); font-size: 1.3rem; margin: 30px 0 10px; }
+h3 { font-size: 1rem; margin: 18px 0 6px; }
+.muted { color: var(--muted); }
+.barre-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 16px; }
+.btn { font: inherit; font-weight: 700; background: var(--blue); color: #fff; border: 0; border-radius: 12px; padding: 12px 20px; cursor: pointer; text-decoration: none; display: inline-block; box-shadow: 0 3px 0 color-mix(in srgb, var(--blue) 55%, #000); }
+.btn-ghost { background: transparent; color: var(--blue); border: 2px solid var(--blue); box-shadow: none; padding: 10px 16px; }
+.tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 18px 0 6px; }
+.tuile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #F7F9FF; }
+.tuile b { display: block; font-family: var(--font-display); font-size: 1.5rem; }
+.tuile small { color: var(--muted); }
+.synthese { border-left: 4px solid var(--blue); background: #F5F7FF; border-radius: 10px; padding: 16px 20px; }
+.synthese ul { margin: 6px 0 0; padding-left: 20px; }
+.colonnes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.copie { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 14px 0; break-inside: avoid-page; }
+.copie.validee { border: 2px solid var(--ok); }
+.copie-tete { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; align-items: baseline; }
+.copie-tete h3 { margin: 0; font-size: 1.05rem; }
+.statut { font-size: .8rem; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: #EEF2FB; color: var(--muted); white-space: nowrap; }
+.statut.validee { background: var(--ok); color: #fff; }
+.statut.versions_utilisees { background: #FFF4E0; color: var(--gold); }
+.progression { margin: 8px 0 0; font-weight: 600; }
+.progression span { display: inline-block; padding: 2px 8px; border-radius: 8px; background: #F2F5FD; margin: 2px 2px 2px 0; }
+.exo { border-top: 1px dashed var(--line); padding-top: 10px; margin-top: 12px; }
+.exo-tete { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; font-size: .95rem; }
+.reponse { white-space: pre-wrap; font-size: .9rem; background: #FAFBFF; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 6px 0; max-height: none; }
+.photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.photos img { width: 160px; border: 1px solid var(--line); border-radius: 6px; }
+.correction { font-size: .88rem; color: #2B3760; }
+.correction ul { margin: 4px 0; padding-left: 18px; }
+.correction p { margin: 4px 0; }
+.etiquette { font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 8px; }
+.msg { background: #fff; border: 1px solid var(--line-strong); border-radius: 12px; padding: 22px; text-align: center; }
+.pied { margin-top: 28px; font-size: .8rem; color: var(--muted); text-align: center; }
+@media (max-width: 640px) { .feuille { padding: 22px 18px; } .colonnes { grid-template-columns: 1fr; } }
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff; }
+  header, .barre-actions, .ecran-seul { display: none !important; }
+  main { padding: 0; max-width: none; }
+  .feuille { border: 0; box-shadow: none; padding: 0; }
+  .copie { break-inside: auto; }
+  .exo { break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+<header><div class="hwrap"><a class="brand" href="/copie-parfaite-noel">PassCRPE</a><span class="chip">CHALLENGE CRPE</span></div></header>
+<main>
+  <div class="barre-actions">
+    <a class="btn btn-ghost" href="/copie-parfaite-noel/tableau-de-bord">← Retour au tableau de bord</a>
+    <button type="button" class="btn" id="telecharger" hidden>📄 Télécharger mon rapport (PDF)</button>
+  </div>
+  <div class="msg" id="etat">Préparation de votre rapport… <span class="muted">(la première fois, l'IA rédige votre synthèse : comptez une minute)</span></div>
+  <article class="feuille" id="rapport" hidden></article>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(function () {
+  var sb = window.supabase.createClient('https://zqwcermgfvcusuwjfviz.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpxd2Nlcm1nZnZjdXN1d2pmdml6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxNzkzMDYsImV4cCI6MjA4ODc1NTMwNn0.2QjrNafsARpnIA605-hh3jZWjMxZoyQzGTC3LL99Wr8');
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function fr(n) { return String(n).replace(".", ","); }
+  function date(iso) { return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }); }
+  function md(t) {
+    var html = "", liste = false;
+    String(t || "").split("\n").forEach(function (l) {
+      l = l.trim(); var li = /^[-*•] +/.test(l);
+      if (liste && !li) { html += "</ul>"; liste = false; }
+      if (!l) return;
+      var c = esc(l.replace(/^[-*•] +/, "")).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+      if (li) { if (!liste) { html += "<ul>"; liste = true; } html += "<li>" + c + "</li>"; } else html += "<p>" + c + "</p>";
+    });
+    return html + (liste ? "</ul>" : "");
+  }
+  var RAISONS = { toutes_validees: "Toutes vos copies sont validées : bravo !", copies_terminees: "Toutes vos copies sont terminées (validées ou 4 versions utilisées).", fin_du_challenge: "Le challenge est terminé." };
+  function afficher(R, photos) {
+    var S = R.stats || {}, nom = [R.prenom, R.nom].filter(Boolean).join(" ");
+    var h = '<p class="hand">La Copie Parfaite avant Noël</p><h1>Rapport de fin de challenge</h1>' +
+      '<p class="muted">' + esc(nom) + (R.concours ? " · " + esc(R.concours.replace("Concours externe et externe spécial — ", "Concours externe ")) : "") + (R.academie ? " · Académie de " + esc(R.academie) : "") +
+      "<br>Rapport établi le " + date(R.genere_at) + ". " + esc(RAISONS[R.raison] || "") + "</p>";
+    h += '<div class="tuiles">' +
+      '<div class="tuile"><b>' + (S.copies_validees || 0) + " / " + (S.copies_total || 0) + "</b><small>copies validées (≥ " + R.note_validee + " / 20)</small></div>" +
+      '<div class="tuile"><b>' + (S.corrections || 0) + "</b><small>corrections par l'IA</small></div>" +
+      '<div class="tuile"><b>' + (S.moyenne_premieres != null ? fr(S.moyenne_premieres) : "–") + "</b><small>moyenne de vos 1res versions / 20</small></div>" +
+      '<div class="tuile"><b>' + (S.moyenne_meilleures != null ? fr(S.moyenne_meilleures) : "–") + "</b><small>moyenne de vos meilleures versions / 20</small></div></div>";
+    if (R.synthese) {
+      var Y = R.synthese, li = function (a) { return "<ul>" + (a || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>"; };
+      h += "<h2>Synthèse</h2><div class=\"synthese\"><p>" + esc(Y.synthese) + "</p></div>" +
+        '<div class="colonnes"><div><h3>✅ Vos points forts</h3>' + li(Y.points_forts) + '</div><div><h3>🎯 Vos axes de progrès</h3>' + li(Y.axes) + "</div></div>" +
+        "<h3>📅 Nos conseils d'ici les écrits</h3>" + li(Y.conseils);
+    }
+    h += "<h2>Vos copies</h2>";
+    (R.copies || []).forEach(function (c) {
+      h += '<section class="copie ' + c.statut + '"><div class="copie-tete"><h3>' + esc(c.titre) + '</h3><span class="statut ' + c.statut + '">' +
+        (c.statut === "validee" ? "🏆 Validée" : c.statut === "versions_utilisees" ? "4 versions utilisées" : c.statut === "en_cours" ? "Non terminée" : "Non traitée") + "</span></div>";
+      if (!c.versions.length) { h += '<p class="muted">Cette copie n\'a pas été soumise à la correction.</p></section>'; return; }
+      h += '<p class="progression">Progression : ' + c.versions.map(function (v) { return "<span>V" + v.n + " · " + (v.note_globale != null ? fr(v.note_globale) : "–") + " / 20</span>"; }).join(" → ") +
+        (c.meilleure != null ? " · meilleure note : <b>" + fr(c.meilleure) + " / 20</b>" : "") + "</p>";
+      if (c.bilan) h += '<div class="etiquette">Bilan de l\'IA</div><div class="correction">' + md(c.bilan) + "</div>";
+      c.exercices.forEach(function (e) {
+        h += '<div class="exo"><div class="exo-tete"><span>' + esc(e.titre) + "</span><span>" + (e.note != null ? fr(e.note) + " / " + fr(e.points) : "") + "</span></div>" +
+          '<div class="etiquette">Votre réponse</div>' +
+          (e.photos && e.photos.length ? '<div class="photos">' + e.photos.map(function (p, k) { return photos[p] ? '<img src="' + esc(photos[p]) + '" alt="Page ' + (k + 1) + '">' : ""; }).join("") + "</div>"
+            : '<div class="reponse">' + (e.reponse ? esc(e.reponse) : '<span class="muted">Pas de réponse</span>') + "</div>") +
+          (e.correction ? '<div class="etiquette">Correction de l\'IA</div><div class="correction">' + md(e.correction) + "</div>" : "") + "</div>";
+      });
+      h += "</section>";
+    });
+    h += '<p class="pied">PassCRPE · Challenge « La Copie Parfaite avant Noël » 2026 · Corrections réalisées par l\'IA à partir des attendus du jury du CRPE.</p>';
+    $("rapport").innerHTML = h; $("rapport").hidden = false; $("etat").hidden = true; $("telecharger").hidden = false;
+    document.title = "Rapport " + nom + " · La Copie Parfaite avant Noël";
+  }
+  sb.auth.getSession().then(function (r) {
+    var s = r.data && r.data.session;
+    if (!s) { $("etat").innerHTML = 'Connectez-vous d\'abord à votre <a href="/copie-parfaite-noel/tableau-de-bord">tableau de bord</a> pour voir votre rapport.'; return; }
+    var jeton = s.access_token;
+    fetch("/api/challenge/rapport", { headers: { Authorization: "Bearer " + jeton } }).then(function (x) { return x.json().then(function (j) { return { ok: x.ok, j: j }; }); })
+      .then(function (r) {
+        if (!r.ok) { $("etat").innerHTML = esc(r.j.error || "Rapport indisponible.") + (r.j.total ? "<br><span class=\"muted\">Copies terminées : " + r.j.terminees + " / " + r.j.total + "</span>" : ""); return; }
+        afficher(r.j.rapport, r.j.photos || {});
+        $("telecharger").addEventListener("click", function () {
+          fetch("/api/challenge/rapport/telechargement", { method: "POST", headers: { Authorization: "Bearer " + jeton } }).catch(function () {});
+          window.dataLayer && dataLayer.push({ event: "challenge_rapport_telecharge" });
+          window.print();
+        });
+      }).catch(function () { $("etat").textContent = "Rapport indisponible. Réessayez dans quelques instants."; });
+  });
+})();
+</script>
+</body>
+</html>

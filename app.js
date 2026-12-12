@@ -827,6 +827,32 @@ function entrainementEtat(sj, lignes) {
 }
 const CHALLENGE_NOTE_VALIDEE = 16;
 const challengeMeilleureNote = analyses => { const n = (Array.isArray(analyses) ? analyses : []).map(a => a.note_globale).filter(x => typeof x === 'number'); return n.length ? Math.max(...n) : null; };
+const challengeSujetValide = r => (challengeMeilleureNote(r?.analyses) ?? -1) >= CHALLENGE_NOTE_VALIDEE;
+/* Fin du challenge pour une personne : ses copies sont les sujets d'entraînement de ses disciplines du challenge (maths, français,
+   sujet 3), aux niveaux facile et intermédiaire. Une copie est terminée quand elle est validée (16 / 20) ou que ses 4 versions
+   sont utilisées. La personne a fini quand toutes ses copies sont terminées, ou à la fin du challenge (22 décembre, 23 h 59) :
+   son rapport se génère alors et devient téléchargeable. */
+function challengeCopiesDe(p, meta) {
+  return p.sujets.flatMap(s => Object.keys(ENTRAINEMENT_NIVEAUX).map(n => entrainementSujet(`ent-${CHALLENGE_MATIERE_ENTRAINEMENT[s.cle]}-${n}`, meta))).filter(Boolean);
+}
+function challengeEtatFin(p, meta, lignes) {
+  const copies = challengeCopiesDe(p, meta).map(sj => {
+    const r = (lignes || []).find(x => x.sujet === sj.cle), versions = Array.isArray(r?.analyses) ? r.analyses.length : 0;
+    const valide = challengeSujetValide(r), epuise = versions >= CHALLENGE_MAX_ANALYSES;
+    return { sj, r, versions, meilleure: challengeMeilleureNote(r?.analyses), valide, epuise, terminee: valide || epuise };
+  });
+  const tout = copies.length > 0 && copies.every(c => c.terminee), date = Date.now() > CHALLENGE_REPONSES_FIN.getTime();
+  return { fini: tout || date, raison: tout ? (copies.every(c => c.valide) ? 'toutes_validees' : 'copies_terminees') : date ? 'fin_du_challenge' : null,
+    copies, terminees: copies.filter(c => c.terminee).length, total: copies.length };
+}
+// Coût des corrections de l'IA d'une personne, recopié dans challenge_inscriptions (ia_input_tokens, ia_output_tokens, ia_cout_usd).
+// Le coût de la synthèse du rapport est à part (rapport_input_tokens, rapport_output_tokens, rapport_cout_usd).
+async function challengeMajCoutsIa(userId) {
+  const { data } = await supabaseAdmin.from('challenge_reponses').select('input_tokens, output_tokens, cout_usd').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', userId);
+  const t = (data || []).reduce((a, r) => ({ i: a.i + (r.input_tokens || 0), o: a.o + (r.output_tokens || 0), c: a.c + Number(r.cout_usd || 0) }), { i: 0, o: 0, c: 0 });
+  await supabaseAdmin.from('challenge_inscriptions').update({ ia_input_tokens: t.i, ia_output_tokens: t.o, ia_cout_usd: Math.round(t.c * 1e4) / 1e4 })
+    .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', userId);
+}
 const challengeQuestionsDe = sujet => sujet.questions || CHALLENGE_QUESTIONS[sujet.cle] || (sujet.bonus ? [] : CHALLENGE_COPIE_LIBRE);
 
 app.get('/api/challenge/tableau-de-bord', async (req, res) => {
@@ -855,6 +881,14 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
           niveaux: Object.keys(ENTRAINEMENT_NIVEAUX).map(n => entrainementEtat(entrainementSujet(`ent-${CHALLENGE_MATIERE_ENTRAINEMENT[s.cle]}-${n}`, meta), repTous)) };
       });
     }
+    let fin = null;
+    if (p) {
+      const e = challengeEtatFin(p, meta, repTous);
+      const { data: ins } = await supabaseAdmin.from('challenge_inscriptions').select('rapport_genere_at, rapport_telecharge_at')
+        .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id).maybeSingle();
+      fin = { fini: e.fini, raison: e.raison, terminees: e.terminees, total: e.total, note_validee: CHALLENGE_NOTE_VALIDEE,
+        rapport_genere_at: ins?.rapport_genere_at || null, rapport_telecharge_at: ins?.rapport_telecharge_at || null };
+    }
     let bonus = null;
     if (p) {
       const etat = await challengeBonusDebloque(user, p);
@@ -874,7 +908,8 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
       matieres: entrainementBac(meta) === '5' ? [] : ENTRAINEMENT_MATIERES.filter(([cle]) => !p.sujets.some(s => CHALLENGE_MATIERE_ENTRAINEMENT[s.cle] === cle))
         .map(([cle, libelle]) => ({ cle, libelle, application: entrainementApplication(entrainementBac(meta), cle),
           niveaux: Object.keys(ENTRAINEMENT_NIVEAUX).map(niveau => entrainementEtat(entrainementSujet(`ent-${cle}-${niveau}`, meta), repTous)) })) } : null;
-    res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets, bonus, entrainement, sujet_optionnel: p?.option || null, concours: meta.concours || null,
+    const collectif = p || challengeAdmin(user) ? { acces: challengeCollectifOuvert(user), apercu_admin: challengeAdmin(user) && Date.now() <= CHALLENGE_REPONSES_FIN.getTime() } : null;
+    res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets, bonus, entrainement, fin, collectif, sujet_optionnel: p?.option || null, concours: meta.concours || null,
       acces_anticipe: !!p?.anticipe, apercu: !!p?.apercu, option: p?.option || null, options: p?.apercu ? CHALLENGE_OPTIONS.map(o => ({ cle: o, libelle: CHALLENGE_LIBELLES[o] })) : undefined,
       ouverture: CHALLENGE_SUJETS_DEBUT.toISOString(), fin_reponses: CHALLENGE_REPONSES_FIN.toISOString(),
       inscriptions_ouvertes: Date.now() <= CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS.getTime() });
@@ -1160,6 +1195,8 @@ app.post('/api/challenge/photo/:id', async (req, res) => {
     if (challengeArchive(ok.sujet) || Date.now() > CHALLENGE_REPONSES_FIN.getTime()) return res.status(410).json({ error: 'Les réponses à ce sujet sont closes.' });
     const q = (challengeQuestionsDe(ok.sujet) || []).find(x => x.id === req.body?.question);
     if (!q) return res.status(400).json({ error: 'Exercice introuvable.' });
+    const { data: dej } = await supabaseAdmin.from('challenge_reponses').select('analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
+    if (challengeSujetValide(dej)) return res.status(423).json({ error: 'Sujet validé : vos réponses sont verrouillées.' });
     const chemin = challengeDossierPhotos(ok.user.id, ok.sujet, q.id) + `${Date.now()}-${randomBytes(4).toString('hex')}.jpg`;
     const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUploadUrl(chemin);
     if (error) throw new Error(error.message);
@@ -1176,6 +1213,7 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
     const { data, error } = await supabaseAdmin.from('challenge_reponses').select('reponses, soumis_at, nb_soumissions, updated_at, analyses')
       .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
     if (error) throw new Error(error.message);
+    const verrouille = !!ok.sujet.entrainement && challengeSujetValide(data);
     // Liens d'affichage (1 h) des photos des réponses manuscrites
     const chemins = Object.values(data?.reponses || {}).flatMap(t => challengePhotosDe(t) || []);
     let photos = {};
@@ -1188,7 +1226,7 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
       photos_max: CHALLENGE_PHOTOS_MAX, note_validee: CHALLENGE_NOTE_VALIDEE,
       soumis_at: data?.soumis_at || null, nb_soumissions: data?.nb_soumissions || 0, enregistre_at: data?.updated_at || null,
       analyses: challengeAnalysesPubliques(data?.analyses), max_analyses: CHALLENGE_MAX_ANALYSES,
-      ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime() && !challengeArchive(ok.sujet), archive: challengeArchive(ok.sujet), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,
+      ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime() && !challengeArchive(ok.sujet) && !verrouille, verrouille, archive: challengeArchive(ok.sujet), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,
       soumission_debut: ok.sujet.bonus ? CHALLENGE_BONUS_SOUMISSION.toISOString() : null });
   } catch (err) {
     console.error('[challenge réponses]', err.message);
@@ -1229,6 +1267,9 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
     const { data: avant } = await supabaseAdmin.from('challenge_reponses').select('nb_soumissions, soumis_at, analyses')
       .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
     const analysesAvant = Array.isArray(avant?.analyses) ? avant.analyses : [];
+    // Sujet validé (16 / 20 atteint) : copie verrouillée, elle figurera dans le rapport de fin de challenge
+    if (ok.sujet.entrainement && challengeSujetValide(avant))
+      return res.status(423).json({ error: `Sujet validé (au moins ${CHALLENGE_NOTE_VALIDEE} / 20) : vos réponses sont verrouillées. Elles figureront dans votre rapport, téléchargeable quand vous aurez terminé le challenge.` });
     const base = { challenge: 'copie-parfaite-noel-2026', user_id: ok.user.id, email: String(ok.user.email || '').toLowerCase(), sujet: ok.sujet.cle };
     let maintenant = new Date().toISOString();
     if (!soumettre) {
@@ -1273,6 +1314,7 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
       input_tokens: totaux.i, output_tokens: totaux.o, cout_usd: Math.round(totaux.c * 1e6) / 1e6, ...(complete ? { soumis_at: maintenant } : {}) };
     const { error } = await supabaseAdmin.from('challenge_reponses').upsert(ligne, { onConflict: 'challenge,user_id,sujet' });
     if (error) throw new Error(error.message);
+    challengeMajCoutsIa(ok.user.id).catch(e => console.error('[challenge coûts IA]', e.message));
     if (complete && !ok.sujet.entrainement && process.env.KLAVIYO_PRIVATE_API_KEY) {
       try { await klaviyoSetProperties(ok.user.email, { [`challenge_${ok.sujet.id}_soumis`]: true, [`challenge_${ok.sujet.id}_soumis_at`]: maintenant }); }
       catch (e) { console.error('[challenge réponses Klaviyo]', e.message); }
@@ -1282,6 +1324,217 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
   } catch (err) {
     console.error('[challenge réponses enregistrement]', err.message);
     res.status(500).json({ error: "Vos réponses n'ont pas pu être enregistrées. Réessayez." });
+  }
+});
+
+/* ── Rapport de fin de challenge ──
+   Généré une seule fois, quand la personne a fini (challengeEtatFin) : les données de ses copies sont figées (notes de chaque
+   version, réponses finales, corrections de l'IA, bilans) et l'IA rédige une courte synthèse (points forts, axes de progrès,
+   conseils pour le CRPE). Gardé dans challenge_inscriptions.rapport ; la page /copie-parfaite-noel/rapport l'affiche et se
+   télécharge en PDF (impression du navigateur). Les téléchargements sont comptés (rapport_telecharge_at, …). */
+const CHALLENGE_SYSTEME_SYNTHESE = `Tu es correcteur expert du CRPE, membre de jury, bienveillant et exigeant. Le challenge PassCRPE « La Copie Parfaite avant Noël » est terminé pour ce candidat. À partir du relevé de ses copies (notes de chaque version, notes et corrections finales par exercice), rédige la synthèse de son rapport de fin de challenge.
+
+Exigences : exactitude, appui strict sur le relevé fourni (n'invente aucune note ni aucun exercice), vouvoiement, français impeccable, ton encourageant et concret. Réponds au format JSON demandé :
+- « synthese » : 3 ou 4 phrases sur le niveau atteint, la progression entre les versions et le principal levier pour le concours ;
+- « points_forts » : 2 à 4 points forts précis (une phrase chacun) ;
+- « axes » : 2 à 4 axes de progrès précis, avec la notion ou la méthode à retravailler (une phrase chacun) ;
+- « conseils » : 3 conseils d'entraînement concrets pour les semaines avant les écrits (une phrase chacun).
+Pas de titre, pas d'émoji, pas de markdown.`;
+async function challengeSynthese(user, copies) {
+  const releve = copies.filter(c => c.versions.length).map(c => `## ${c.titre}\nStatut : ${c.statut_libelle}. Notes des versions : ${c.versions.map(v => `${String(v.note_globale).replace('.', ',')}/20`).join(' → ')}.\n` +
+    c.exercices.map(e => `- ${e.titre} : ${e.note != null ? `${String(e.note).replace('.', ',')}/${String(e.points).replace('.', ',')}` : 'non noté'}${e.correction ? `\n  Correction : ${e.correction.replace(/\s+/g, ' ').slice(0, 600)}` : ''}`).join('\n') +
+    (c.bilan ? `\nBilan de la dernière version : ${c.bilan}` : '')).join('\n\n');
+  if (!releve) return null;
+  const schema = { type: 'object', additionalProperties: false, required: ['synthese', 'points_forts', 'axes', 'conseils'], properties: {
+    synthese: { type: 'string' }, points_forts: { type: 'array', items: { type: 'string' } }, axes: { type: 'array', items: { type: 'string' } }, conseils: { type: 'array', items: { type: 'string' } } } };
+  const debut = Date.now(), meta = { user_id: user.id, type_evenement: 'challenge_rapport', matiere: 'synthese' };
+  const msg = await client.beta.messages.create({ model: CHALLENGE_MODELE_ANALYSE, max_tokens: 6000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    output_config: { effort: 'low', format: { type: 'json_schema', schema } }, system: CHALLENGE_SYSTEME_SYNTHESE,
+    messages: [{ role: 'user', content: `Relevé des copies du candidat :\n\n${releve}\n\nRédige la synthèse de son rapport.` }] }, { timeout: 240_000, maxRetries: 1 });
+  const brut = (msg.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+  let res = null; try { res = msg.stop_reason === 'end_turn' ? JSON.parse(brut) : null; } catch { res = null; }
+  logConsommation({ meta, model: msg.model, usage: msg.usage, dureeMs: Date.now() - debut, success: !!res, erreur: res ? null : `stop_reason ${msg.stop_reason}` });
+  if (!res) throw new Error(`Synthèse invalide (${msg.stop_reason})`);
+  return { ...res, cout: challengeCout(msg.usage, msg.model) };
+}
+function challengeRapportCopie(c) {
+  const A = Array.isArray(c.r?.analyses) ? c.r.analyses : [], derniere = A[A.length - 1] || null, d = challengeDernieresCorrections(A);
+  const statut = c.valide ? 'validee' : c.epuise ? 'versions_utilisees' : A.length ? 'en_cours' : 'non_traitee';
+  return { cle: c.sj.cle, titre: c.sj.titre, matiere: c.sj.matiere, niveau: c.sj.niveau, bac: c.sj.bac, statut,
+    statut_libelle: { validee: `validée (au moins ${CHALLENGE_NOTE_VALIDEE} / 20)`, versions_utilisees: '4 versions utilisées', en_cours: 'non terminée', non_traitee: 'non traitée' }[statut],
+    meilleure: c.meilleure, note_definitive: c.r?.note_definitive ?? null,
+    versions: A.map((a, k) => ({ n: k + 1, at: a.at, note_globale: a.note_globale ?? null })),
+    exercices: c.sj.questions.map(q => {
+      const rep = String(c.r?.reponses?.[q.id] ?? d.texte[q.id] ?? ''), photos = challengePhotosDe(rep);
+      return { id: q.id, titre: q.titre, points: challengePoints(q), reponse: photos ? null : rep, photos: photos || [], note: d.note[q.id] ?? null, correction: d.correction[q.id] || null };
+    }),
+    bilan: derniere?.bilan || null, priorites: derniere?.priorites || [] };
+}
+app.get('/api/challenge/rapport', async (req, res) => {
+  const user = await getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ error: 'Non connecté.' });
+  try {
+    const meta = user.user_metadata || {}, p = await challengeParticipant(user);
+    if (!p) return res.status(403).json({ error: "Vous n'êtes pas inscrit·e au challenge." });
+    const { data: lignes } = await supabaseAdmin.from('challenge_reponses').select('sujet, reponses, analyses, note_definitive, input_tokens, output_tokens, cout_usd')
+      .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id);
+    const etat = challengeEtatFin(p, meta, lignes);
+    if (!etat.fini) return res.status(403).json({ error: 'Votre rapport sera disponible quand vous aurez terminé le challenge.', terminees: etat.terminees, total: etat.total });
+    const { data: ins } = await supabaseAdmin.from('challenge_inscriptions').select('rapport, prenom, nom, academie, concours, sujet_optionnel')
+      .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id).maybeSingle();
+    let rapport = ins?.rapport;
+    if (!rapport) {
+      const copies = etat.copies.map(challengeRapportCopie), faites = copies.filter(c => c.versions.length);
+      let synthese = null;
+      try { synthese = await challengeSynthese(user, copies); } catch (e) { console.error('[challenge rapport synthèse]', e.message); }
+      const premieres = faites.map(c => c.versions[0].note_globale).filter(n => typeof n === 'number'), meilleures = faites.map(c => c.meilleure).filter(n => typeof n === 'number');
+      const moy = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 100) / 100 : null;
+      rapport = { genere_at: new Date().toISOString(), raison: etat.raison, prenom: ins?.prenom || meta.prenom || '', nom: ins?.nom || meta.nom || '',
+        concours: meta.concours || ins?.concours || null, academie: meta.academie || ins?.academie || null, note_validee: CHALLENGE_NOTE_VALIDEE, copies,
+        stats: { copies_total: copies.length, copies_traitees: faites.length, copies_validees: copies.filter(c => c.statut === 'validee').length,
+          corrections: faites.reduce((a, c) => a + c.versions.length, 0), moyenne_premieres: moy(premieres), moyenne_meilleures: moy(meilleures) },
+        synthese: synthese ? { synthese: synthese.synthese, points_forts: synthese.points_forts, axes: synthese.axes, conseils: synthese.conseils } : null,
+        ia_synthese: synthese ? { input_tokens: synthese.cout.input_tokens, output_tokens: synthese.cout.output_tokens, cout_usd: synthese.cout.cout_usd } : null };
+      const { error } = await supabaseAdmin.from('challenge_inscriptions').update({ rapport, rapport_genere_at: rapport.genere_at,
+        rapport_input_tokens: synthese?.cout.input_tokens || 0, rapport_output_tokens: synthese?.cout.output_tokens || 0, rapport_cout_usd: synthese?.cout.cout_usd || 0 })
+        .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id);
+      if (error) throw new Error(error.message);
+      await challengeMajCoutsIa(user.id);
+    }
+    // Liens d'affichage (1 h) des réponses en image
+    const chemins = rapport.copies.flatMap(c => c.exercices.flatMap(e => e.photos || []));
+    let photos = {};
+    if (chemins.length) {
+      const { data: liens } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrls(chemins, 3600);
+      photos = Object.fromEntries((liens || []).filter(l => l.signedUrl).map(l => [l.path, l.signedUrl]));
+    }
+    const { ia_synthese, ...public_ } = rapport;
+    res.set('Cache-Control', 'no-store');
+    res.json({ rapport: public_, photos });
+  } catch (err) {
+    console.error('[challenge rapport]', err.message);
+    res.status(500).json({ error: 'Votre rapport n’a pas pu être préparé. Réessayez dans quelques instants.' });
+  }
+});
+// Téléchargement du rapport (bouton de la page) : premier et dernier téléchargement, nombre de téléchargements
+app.post('/api/challenge/rapport/telechargement', async (req, res) => {
+  const user = await getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ error: 'Non connecté.' });
+  try {
+    const { data: ins } = await supabaseAdmin.from('challenge_inscriptions').select('rapport_genere_at, rapport_telecharge_at, rapport_nb_telechargements')
+      .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id).maybeSingle();
+    if (!ins?.rapport_genere_at) return res.status(404).json({ error: 'Rapport introuvable.' });
+    const maintenant = new Date().toISOString();
+    await supabaseAdmin.from('challenge_inscriptions').update({ rapport_telecharge_at: ins.rapport_telecharge_at || maintenant,
+      rapport_dernier_telechargement_at: maintenant, rapport_nb_telechargements: (ins.rapport_nb_telechargements || 0) + 1 })
+      .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[challenge rapport téléchargement]', err.message);
+    res.status(500).json({ error: 'Erreur.' });
+  }
+});
+
+/* ── Bilan collectif et meilleures copies (pages pour les candidats, le jour J) ──
+   Ouverts à tous les inscrits après la fin des réponses (22 décembre, 23 h 59) ; avant, seulement aux admins du challenge (aperçu).
+   Statistiques calculées à la volée sur les copies des sujets par niveau ; comptes de test et admins exclus. Le recueil des meilleures
+   copies est anonymisé : ni nom, ni e-mail, ni académie ; seulement le type de concours et le nombre de passages du CRPE. */
+const CHALLENGE_ADMINS = new Set(['mohamed.necib94310@gmail.com']);
+const CHALLENGE_RECUEIL_NOTE_MIN = 15;
+const challengeAdmin = user => CHALLENGE_ADMINS.has(String(user?.email || '').toLowerCase());
+const challengeCollectifOuvert = user => challengeAdmin(user) || Date.now() > CHALLENGE_REPONSES_FIN.getTime();
+const challengeExclu = email => !email || CHALLENGE_ADMINS.has(String(email).toLowerCase()) || /^test-ui-.*@example\.com$/.test(email);
+const challengeInfoCle = cle => { const m = /^entrainement-bac(\d)-(.+)-(facile|intermediaire)$/.exec(cle || ''); if (!m) return null;
+  const mat = ENTRAINEMENT_MATIERES.find(([k]) => k.toLowerCase() === m[2]); if (!mat) return null;
+  const sj = entrainementSujet(`ent-${mat[0]}-${m[3]}`, { concours: m[1] === '3' ? CONCOURS_BAC3 : 'Concours externe et externe spécial — Bac+5' });
+  return { bac: m[1], matiere: mat[1], niveau: m[3], titre: `${mat[1]} · ${ENTRAINEMENT_LIBELLES_NIVEAU[m[3]].toLowerCase()} · Bac + ${m[1]}`, questions: sj?.questions || [] }; };
+const concoursCourt = c => !c ? 'Non renseigné' : c.replace('Concours externe et externe spécial — ', 'Externe ').replace(/^Concours /, '');
+async function challengeDonneesCollectives() {
+  const tout = async (table, select) => { const r = []; for (let de = 0; ; de += 1000) {
+    const { data, error } = await supabaseAdmin.from(table).select(select).eq('challenge', 'copie-parfaite-noel-2026').range(de, de + 999);
+    if (error) throw new Error(error.message); r.push(...data); if (data.length < 1000) return r; } };
+  const inscriptions = (await tout('challenge_inscriptions', 'user_id, email, concours, academie, tentatives_crpe')).filter(i => !challengeExclu(i.email));
+  const reponses = (await tout('challenge_reponses', 'user_id, email, sujet, reponses, analyses')).filter(r => !challengeExclu(r.email) && challengeInfoCle(r.sujet));
+  const ids = inscriptions.map(i => i.user_id).filter(Boolean), profils = new Map();
+  for (let k = 0; k < ids.length; k += 200) {
+    const { data } = await supabaseAdmin.from('profils_utilisateurs').select('user_id, concours, academie, tentatives_crpe').in('user_id', ids.slice(k, k + 200));
+    (data || []).forEach(p => profils.set(p.user_id, p));
+  }
+  const profil = i => { const p = profils.get(i.user_id) || {}; return { concours: p.concours || i.concours || null, academie: p.academie || i.academie || null, tentatives: p.tentatives_crpe ?? i.tentatives_crpe ?? null }; };
+  return { inscriptions, reponses, profil };
+}
+const moyenne = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 100) / 100 : null;
+app.get('/api/challenge/bilan-collectif', async (req, res) => {
+  const user = await getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ error: 'Non connecté.' });
+  if (!challengeCollectifOuvert(user)) return res.status(403).json({ error: 'Le bilan collectif sera disponible le 23 décembre, à la fin du challenge.' });
+  try {
+    const { inscriptions, reponses, profil } = await challengeDonneesCollectives();
+    const corrigees = reponses.filter(r => Array.isArray(r.analyses) && r.analyses.length);
+    const parSujet = new Map(); corrigees.forEach(r => { if (!parSujet.has(r.sujet)) parSujet.set(r.sujet, []); parSujet.get(r.sujet).push(r); });
+    const exercices = [];
+    const sujets = [...parSujet].map(([cle, rs]) => {
+      const info = challengeInfoCle(cle), v1 = rs.map(r => r.analyses[0]?.note_globale).filter(x => typeof x === 'number'), best = rs.map(r => challengeMeilleureNote(r.analyses)).filter(x => x != null);
+      info.questions.forEach(q => { // réussite moyenne de chaque exercice (dernière note / barème)
+        const t = rs.map(r => { const n = challengeDernieresCorrections(r.analyses).note[q.id]; return n != null ? n / challengePoints(q) : null; }).filter(x => x != null);
+        if (t.length >= 2) exercices.push({ sujet: info.titre, exercice: q.titre.replace(/\s*\([^)]*points?\)$/, ''), reussite: Math.round(moyenne(t) * 100), copies: t.length });
+      });
+      return { cle, titre: info.titre, bac: info.bac, copies: rs.length, moyenne_premiere: moyenne(v1), moyenne_meilleure: moyenne(best), meilleure: best.length ? Math.max(...best) : null,
+        validees: best.filter(x => x >= CHALLENGE_NOTE_VALIDEE).length, versions: moyenne(rs.map(r => r.analyses.length)) };
+    }).sort((a, b) => a.bac.localeCompare(b.bac) || a.titre.localeCompare(b.titre));
+    const compte = (vals) => { const m = new Map(); vals.forEach(v => m.set(v, (m.get(v) || 0) + 1)); return [...m].map(([libelle, n]) => ({ libelle, n })).sort((a, b) => b.n - a.n); };
+    const P = inscriptions.map(profil), actifs = new Set(corrigees.map(r => r.user_id));
+    const bestAll = corrigees.map(r => challengeMeilleureNote(r.analyses)).filter(x => x != null);
+    const gains = corrigees.filter(r => r.analyses.length > 1).map(r => challengeMeilleureNote(r.analyses) - (r.analyses[0].note_globale ?? 0));
+    // Ma position : ma meilleure note par sujet face à la moyenne des participants
+    // (lues à part : les copies des comptes exclus des statistiques, comme les admins, ont aussi leur position)
+    const { data: miennes } = await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id);
+    const mes = (miennes || []).filter(r => challengeInfoCle(r.sujet) && (r.analyses || []).length).map(r => ({ cle: r.sujet, titre: challengeInfoCle(r.sujet).titre, ma_meilleure: challengeMeilleureNote(r.analyses),
+      moyenne: sujets.find(x => x.cle === r.sujet)?.moyenne_meilleure ?? null }));
+    const academies = compte(P.map(p => p.academie || 'Non renseignée'));
+    res.set('Cache-Control', 'no-store');
+    res.json({ apercu_admin: Date.now() <= CHALLENGE_REPONSES_FIN.getTime(), maj_at: new Date().toISOString(), seuil: CHALLENGE_NOTE_VALIDEE,
+      chiffres: { inscrits: inscriptions.length, participants: actifs.size, copies: corrigees.length, corrections: corrigees.reduce((a, r) => a + r.analyses.length, 0),
+        validees: bestAll.filter(x => x >= CHALLENGE_NOTE_VALIDEE).length, note_mediane: (() => { const b = [...bestAll].sort((x, y) => x - y), m = Math.floor(b.length / 2); return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; })(),
+        gain_moyen: moyenne(gains), ameliorees: gains.filter(g => g > 0).length, retravaillees: gains.length },
+      sujets, exercices_difficiles: [...exercices].sort((a, b) => a.reussite - b.reussite).slice(0, 5), exercices_reussis: [...exercices].sort((a, b) => b.reussite - a.reussite).slice(0, 5),
+      concours: compte(P.map(p => concoursCourt(p.concours))), passages: compte(P.map(p => p.tentatives == null ? 'Non renseigné' : Number(p.tentatives) === 0 ? 'Premier passage' : `${p.tentatives} passage${Number(p.tentatives) > 1 ? 's' : ''} déjà`)),
+      academies: academies.slice(0, 12).concat(academies.length > 12 ? [{ libelle: 'Autres académies', n: academies.slice(12).reduce((a, x) => a + x.n, 0) }] : []), mes });
+  } catch (err) {
+    console.error('[challenge bilan collectif]', err.message);
+    res.status(500).json({ error: 'Bilan indisponible. Réessayez dans quelques instants.' });
+  }
+});
+app.get('/api/challenge/meilleures-copies', async (req, res) => {
+  const user = await getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ error: 'Non connecté.' });
+  if (!challengeCollectifOuvert(user)) return res.status(403).json({ error: 'Le recueil des meilleures copies sera disponible le 23 décembre, à la fin du challenge.' });
+  try {
+    const { inscriptions, reponses, profil } = await challengeDonneesCollectives();
+    const alias = new Map(), lettre = uid => { if (!alias.has(uid)) { const k = alias.size; alias.set(uid, `Candidat·e ${String.fromCharCode(65 + k % 26)}${k >= 26 ? Math.floor(k / 26) : ''}`); } return alias.get(uid); };
+    const choisies = reponses.filter(r => Array.isArray(r.analyses) && r.analyses.length).map(r => {
+      const A = r.analyses; let k = 0; A.forEach((a, i) => { if ((a.note_globale ?? -1) > (A[k].note_globale ?? -1)) k = i; });
+      return { r, k, note: A[k].note_globale, info: challengeInfoCle(r.sujet) };
+    }).filter(c => typeof c.note === 'number' && c.note >= CHALLENGE_RECUEIL_NOTE_MIN)
+      .sort((a, b) => a.info.bac.localeCompare(b.info.bac) || a.info.titre.localeCompare(b.info.titre) || b.note - a.note);
+    const copies = choisies.map(c => {
+      const ins = inscriptions.find(i => i.user_id === c.r.user_id), p = ins ? profil(ins) : {}, a = c.r.analyses[c.k];
+      // Texte et correction de chaque exercice tels qu'ils étaient à cette version (les exercices non modifiés viennent des versions précédentes)
+      const d = challengeDernieresCorrections(c.r.analyses.slice(0, c.k + 1));
+      return { titre: c.info.titre, note: c.note, version: c.k + 1, versions: c.r.analyses.length, auteur: lettre(c.r.user_id), concours: concoursCourt(p.concours),
+        passages: p.tentatives == null ? null : Number(p.tentatives),
+        exercices: c.info.questions.map(q => { const t = d.texte[q.id] ?? c.r.reponses?.[q.id] ?? '', ph = challengePhotosDe(t);
+          return { titre: q.titre, note: a.notes?.[q.id] ?? d.note[q.id] ?? null, points: challengePoints(q), reponse: ph ? null : t, photos: ph || [], correction: d.correction[q.id] || null }; }) };
+    });
+    const chemins = copies.flatMap(c => c.exercices.flatMap(e => e.photos));
+    let photos = {};
+    if (chemins.length) { const { data: liens } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrls(chemins, 3600);
+      photos = Object.fromEntries((liens || []).filter(l => l.signedUrl).map(l => [l.path, l.signedUrl])); }
+    res.set('Cache-Control', 'no-store');
+    res.json({ apercu_admin: Date.now() <= CHALLENGE_REPONSES_FIN.getTime(), note_min: CHALLENGE_RECUEIL_NOTE_MIN, copies, photos });
+  } catch (err) {
+    console.error('[challenge meilleures copies]', err.message);
+    res.status(500).json({ error: 'Recueil indisponible. Réessayez dans quelques instants.' });
   }
 });
 
