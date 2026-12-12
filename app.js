@@ -1095,7 +1095,10 @@ ${Object.keys(photos).length ? "Certaines réponses sont manuscrites, en photo :
   try {
     msg = await client.beta.messages.create({
       model: CHALLENGE_MODELE_ANALYSE,
-      max_tokens: 2000, // réponse visée : 1 500 tokens de sortie au plus (réflexion comprise) ; marge pour ne jamais la couper
+      // Réponse visée : 1 500 tokens de sortie environ (réflexion comprise). Plafond large pour ne jamais la couper : avec des
+      // réponses en image (copie de 10 pages = 36 000 tokens d'entrée), la réflexion s'allonge et 2 000 ne suffisaient plus.
+      // Seuls les tokens réellement produits sont facturés.
+      max_tokens: Object.keys(photos).length ? 12000 : 6000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default', // en cas de refus du modèle, l'API relance la même demande sur un modèle de repli
       output_config: { effort: 'low', format: { type: 'json_schema', schema } }, // « high » réfléchissait plus de 2 000 tokens avant d'écrire
