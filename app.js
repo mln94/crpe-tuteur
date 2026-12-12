@@ -2424,6 +2424,101 @@ const ENTRAINEUR_MODEL_CORRECTION = process.env.ENTRAINEUR_MODEL_CORRECTION || '
 registerEntraineurRoutes(app, { supabaseAdmin, anthropic: entraineurClient, model: CHAT_MODEL, modelCorrection: ENTRAINEUR_MODEL_CORRECTION, klaviyoHeaders, klaviyoApiBase: KLAVIYO_API_BASE });
 
 /* ── Static (dev local uniquement — sur Vercel ces fichiers sont servis directement depuis dist/) ── */
+/* ── Série de jours : tâche du soir (19 h, heure de Paris) ──
+   Lancée par Vercel Cron à 17 h et 18 h UTC (19 h à Paris en été et en hiver ; la route ne fait rien à une autre heure).
+   À partir de serie_jours (même règle que l'app : jours de repos selon le rythme choisi, 1 joker par semaine), elle envoie
+   à Klaviyo deux événements, une seule fois par personne et par jour (table serie_alertes) :
+   - « Série en danger » : série d'au moins SERIE_ALERTE_MIN jours, objectif du jour pas atteint, et manquer aujourd'hui
+     casserait la série (jours de repos de la semaine et joker déjà utilisés) ;
+   - « Inactivité 3 jours » : dernière activité il y a exactement 3 jours (un seul envoi par période d'inactivité).
+   Les propriétés du profil serie_jours, serie_record, objectif_atteint_le et derniere_activite_le sont mises à jour pour
+   toutes les personnes actives depuis 60 jours. Sans danger si on l'appelle à la main : rien n'est envoyé deux fois. */
+const SERIE_ALERTE_MIN = 2, SERIE_INACTIVITE_JOURS = 3, SERIE_JOKERS_SEMAINE = 1;
+const jourDecale = (jour, n) => { const d = new Date(`${jour}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const lundiDe = jour => jourDecale(jour, -((new Date(`${jour}T12:00:00Z`).getUTCDay() + 6) % 7));
+// Série qui se termine le jour fin (le jour « enCours » ne la casse pas) : nombre de jours atteints, jokers utilisés par semaine
+function serieJusquA(atteints, fin, joursSemaine, enCours) {
+  const repos = Math.max(0, 7 - (joursSemaine || 5)), manques = {}, jokers = {};
+  const premier = [...atteints].sort()[0];
+  let n = 0;
+  if (!premier) return { n, manques, jokers };
+  for (let j = fin, k = 0; k < 800 && j >= premier; k++, j = jourDecale(j, -1)) {
+    if (atteints.has(j)) { n++; continue; }
+    if (j === enCours) continue;
+    const sem = lundiDe(j); manques[sem] = (manques[sem] || 0) + 1;
+    if (manques[sem] <= repos) continue;
+    if ((jokers[sem] || 0) < SERIE_JOKERS_SEMAINE) { jokers[sem] = (jokers[sem] || 0) + 1; continue; }
+    break;
+  }
+  return { n, manques, jokers };
+}
+async function klaviyoEvenement(email, metrique, proprietes, profil) {
+  const r = await fetch(`${KLAVIYO_API_BASE}/events/`, { method: 'POST', headers: klaviyoHeaders(), body: JSON.stringify({ data: { type: 'event', attributes: {
+    properties: proprietes, metric: { data: { type: 'metric', attributes: { name: metrique } } },
+    profile: { data: { type: 'profile', attributes: { email, properties: profil } } } } } }) });
+  if (!r.ok) throw new Error(`Klaviyo événement ${r.status} ${(await r.text()).slice(0, 200)}`);
+}
+app.get('/api/cron/serie', async (req, res) => {
+  if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Non autorisé.' });
+  const heure = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).find(p => p.type === 'hour').value);
+  if (heure !== 19 && req.query.test !== '1') return res.json({ ok: true, ignore: `il est ${heure} h à Paris` });
+  const essai = req.query.test === '1'; // test : calcule sans rien envoyer ni enregistrer
+  try {
+    const auj = jourParis(), depuis = jourDecale(auj, -60);
+    const { data: lignes, error } = await supabaseAdmin.from('serie_jours').select('user_id, jour, exercices, questions, cible_exercices, cible_questions, atteint')
+      .gte('jour', depuis).limit(100000);
+    if (error) throw new Error(error.message);
+    const { data: dejaEnvoyes } = await supabaseAdmin.from('serie_alertes').select('user_id, type').eq('jour', auj);
+    const deja = new Set((dejaEnvoyes || []).map(x => `${x.user_id}|${x.type}`));
+    const parPersonne = new Map();
+    for (const l of lignes || []) { if (!parPersonne.has(l.user_id)) parPersonne.set(l.user_id, []); parPersonne.get(l.user_id).push(l); }
+    const bilan = { personnes: parPersonne.size, danger: [], inactivite: [], profils: 0, erreurs: 0 };
+    for (const [uid, ls] of parPersonne) {
+      try {
+        const { data: u } = await supabaseAdmin.auth.admin.getUserById(uid);
+        const email = u?.user?.email; if (!email) continue;
+        const joursSemaine = Number(u.user.user_metadata?.objectif_jours_semaine) || 5;
+        const atteints = new Set(ls.filter(l => l.atteint).map(l => l.jour));
+        const actifs = ls.filter(l => (l.exercices || 0) + (l.questions || 0) > 0).map(l => l.jour).sort();
+        const derniere = actifs[actifs.length - 1] || null;
+        const serie = serieJusquA(atteints, auj, joursSemaine, auj);
+        let record = serie.n;
+        for (const j of atteints) if (!atteints.has(jourDecale(j, 1))) record = Math.max(record, serieJusquA(atteints, j, joursSemaine, null).n);
+        const atteintLe = [...atteints].sort().pop() || null;
+        const profil = { serie_jours: serie.n, serie_record: record, objectif_atteint_le: atteintLe, derniere_activite_le: derniere };
+        const ligneAuj = ls.find(l => l.jour === auj), recente = [...ls].sort((a, b) => (a.jour < b.jour ? 1 : -1))[0];
+        let envoi = null;
+        // Série en danger : manquer aujourd'hui dépasserait les jours de repos de la semaine et le joker
+        if (!atteints.has(auj) && serie.n >= SERIE_ALERTE_MIN) {
+          const sem = lundiDe(auj), repos = Math.max(0, 7 - joursSemaine);
+          const sauve = (serie.manques[sem] || 0) + 1 <= repos || (serie.jokers[sem] || 0) < SERIE_JOKERS_SEMAINE;
+          if (!sauve) {
+            const cibleEx = ligneAuj?.cible_exercices ?? recente?.cible_exercices ?? 0, cibleQ = ligneAuj?.cible_questions ?? recente?.cible_questions ?? 0;
+            envoi = { type: 'serie_en_danger', metrique: 'Série en danger', proprietes: { serie: serie.n, record,
+              exercices_restants: Math.max(0, cibleEx - (ligneAuj?.exercices || 0)), questions_restantes: Math.max(0, (cibleQ || 0) - (ligneAuj?.questions || 0)) } };
+          }
+        }
+        // Inactivité : dernière activité il y a exactement 3 jours
+        if (!envoi && derniere === jourDecale(auj, -SERIE_INACTIVITE_JOURS))
+          envoi = { type: 'inactivite_3_jours', metrique: 'Inactivité 3 jours', proprietes: { jours_inactif: SERIE_INACTIVITE_JOURS, derniere_activite_le: derniere, record } };
+        if (envoi && deja.has(`${uid}|${envoi.type}`)) envoi = null;
+        if (envoi) bilan[envoi.type === 'serie_en_danger' ? 'danger' : 'inactivite'].push(essai ? { email, ...envoi.proprietes } : uid);
+        if (essai || !process.env.KLAVIYO_PRIVATE_API_KEY) continue;
+        if (envoi) {
+          const { error: e } = await supabaseAdmin.from('serie_alertes').insert({ user_id: uid, jour: auj, type: envoi.type, details: envoi.proprietes });
+          if (e) continue; // déjà envoyé (appel en double)
+          await klaviyoEvenement(email, envoi.metrique, envoi.proprietes, profil);
+        } else await klaviyoSetProperties(email, profil);
+        bilan.profils++;
+      } catch (e) { bilan.erreurs++; console.error('[cron série]', uid, e.message); }
+    }
+    res.json({ ok: true, jour: auj, essai, ...bilan, danger: essai ? bilan.danger : bilan.danger.length, inactivite: essai ? bilan.inactivite : bilan.inactivite.length });
+  } catch (err) {
+    console.error('[cron série]', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.use(express.static(path.join(__dirname, 'landing')));
 
 // Dev local : mêmes adresses courtes que sur Vercel (/quizcrpe, /quizapp…), lues dans vercel.json

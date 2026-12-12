@@ -2,6 +2,10 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "regions": ["dub1"],
+  "crons": [
+    { "path": "/api/cron/serie?utc=17", "schedule": "0 17 * * *" },
+    { "path": "/api/cron/serie", "schedule": "0 18 * * *" }
+  ],
   "redirects": [
     { "source": "/rapports-jury-crpe", "destination": "/rapports-jury-crpe/2026", "permanent": false },
     { "source": "/quizz", "destination": "/quizcrpe", "permanent": true },
