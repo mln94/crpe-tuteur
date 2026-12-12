@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, createContext, useContext, useMemo } from 'react';
+import { useState, useEffect, useRef, createContext, useContext, useMemo, useCallback } from 'react';
 import {
   GraduationCap, Calculator, BookMarked, Home, MessageCircle,
   BookOpen, Send, Loader2, RotateCcw, ChevronRight, ChevronDown,
@@ -6826,9 +6826,138 @@ function BottomNav({ active, onChange, unreadSupport = 0 }) {
 }
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Série de jours : un jour compte quand l'objectif du jour est atteint (exercices du tuteur et questions du quiz).
+// Enregistrée dans serie_jours (une ligne par jour, heure de Paris), avec l'objectif du jour figé à la première activité.
+// La série suit les jours de travail choisis (objectif.jours par semaine) : les autres jours de la semaine sont des jours
+// de repos qui ne la cassent pas ; en plus, un joker par semaine sauve un jour manqué. Le jour en cours ne la casse jamais.
+// ---------------------------------------------------------------------------
+const jourParis = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(d);
+const jourDecale = (jour, n) => { const d = new Date(`${jour}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const lundiDe = (jour) => { const d = new Date(`${jour}T12:00:00Z`); return jourDecale(jour, -((d.getUTCDay() + 6) % 7)); };
+const SERIE_JOKERS_SEMAINE = 1;
+// Série qui se termine le jour fin : { n, etats: { jour: 'atteint' | 'repos' | 'joker' } }
+function serieJusquA(atteints, fin, joursSemaine, aujourdhui) {
+  const repos = Math.max(0, 7 - (joursSemaine || 5));
+  const manques = {}, jokers = {}, etats = {};
+  let n = 0, j = fin;
+  const premier = [...atteints].sort()[0];
+  if (!premier) return { n: 0, etats };
+  for (let k = 0; k < 800 && j >= premier; k++, j = jourDecale(j, -1)) {
+    if (atteints.has(j)) { n++; etats[j] = 'atteint'; continue; }
+    if (j === aujourdhui) continue; // journée en cours
+    const sem = lundiDe(j);
+    manques[sem] = (manques[sem] || 0) + 1;
+    if (manques[sem] <= repos) { etats[j] = 'repos'; continue; }
+    if ((jokers[sem] || 0) < SERIE_JOKERS_SEMAINE) { jokers[sem] = (jokers[sem] || 0) + 1; etats[j] = 'joker'; continue; }
+    break;
+  }
+  return { n, etats, jokers };
+}
+function calculerSerie(lignes, joursSemaine) {
+  const auj = jourParis();
+  const atteints = new Set(lignes.filter(l => l.atteint).map(l => l.jour));
+  const cur = serieJusquA(atteints, auj, joursSemaine, auj);
+  let record = cur.n;
+  for (const j of atteints) { if (j < auj && !atteints.has(jourDecale(j, 1))) record = Math.max(record, serieJusquA(atteints, j, joursSemaine, auj).n); }
+  const lundi = lundiDe(auj);
+  const semaine = Array.from({ length: 7 }, (_, i) => {
+    const j = jourDecale(lundi, i);
+    return { jour: j, etat: atteints.has(j) ? 'atteint' : j === auj ? 'aujourdhui' : j > auj ? 'avenir' : cur.etats[j] || 'manque' };
+  });
+  const jokerUtilise = semaine.some(x => x.etat === 'joker');
+  return { serie: cur.n, record, semaine, jokerDispo: !jokerUtilise, atteintAuj: atteints.has(auj) };
+}
+const SERIE_EVT = 'passcrpe-serie-maj'; // envoyé après chaque quiz terminé
+function useSerieJours({ userId, progress, objectif, quizNotions }) {
+  const [lignes, setLignes] = useState(null);
+  const [quizAuj, setQuizAuj] = useState(null);
+  const [fete, setFete] = useState(null); // objectif du jour atteint à l'instant : petite célébration
+  const charger = useCallback(async () => {
+    if (!userId) return;
+    const [{ data }, q] = await Promise.all([
+      sbClient.from('serie_jours').select('jour, exercices, questions, cible_exercices, cible_questions, atteint').eq('user_id', userId).order('jour', { ascending: false }).limit(400),
+      quizFaitesAujourdhui(),
+    ]);
+    setLignes(data || []); setQuizAuj(q);
+  }, [userId]);
+  useEffect(() => { charger(); }, [charger]);
+  useEffect(() => { const f = () => setTimeout(charger, 1200); window.addEventListener(SERIE_EVT, f); return () => window.removeEventListener(SERIE_EVT, f); }, [charger]);
+  useEffect(() => { if (progress) quizFaitesAujourdhui().then(setQuizAuj); }, [progress]);
+  // Activité du jour enregistrée dès qu'elle change ; l'objectif du jour est figé à la première activité
+  useEffect(() => {
+    if (!userId || !lignes || !progress || quizAuj == null) return;
+    const auj = jourParis(), ligne = lignes.find(l => l.jour === auj);
+    const O = objectifJour(progress), exercices = O.faitesAuj, questions = quizAuj;
+    if (!exercices && !questions) return;
+    const R = objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress, quizNotions }) : null;
+    const cibleEx = ligne?.cible_exercices ?? (R ? R.tuteurJour : O.parJour);
+    const cibleQ = ligne ? ligne.cible_questions : (R ? R.quizJour : null);
+    const atteint = !!ligne?.atteint || (exercices >= (cibleEx || 0) && (cibleQ == null || questions >= cibleQ));
+    if (ligne && ligne.exercices === exercices && ligne.questions === questions && ligne.atteint === atteint) return;
+    const nouvelle = { user_id: userId, jour: auj, exercices, questions, cible_exercices: cibleEx, cible_questions: cibleQ, atteint,
+      ...(atteint && !ligne?.atteint ? { atteint_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString() };
+    setLignes(ls => [nouvelle, ...ls.filter(l => l.jour !== auj)]);
+    sbClient.from('serie_jours').upsert(nouvelle, { onConflict: 'user_id,jour' }).then(({ error }) => error && console.error('[série]', error.message));
+    if (atteint && !ligne?.atteint) {
+      const cle = `serie_fete_${userId}`;
+      if (localStorage.getItem(cle) !== auj) { localStorage.setItem(cle, auj); setFete(Date.now()); }
+    }
+  }, [userId, lignes, progress, quizAuj, objectif, quizNotions]);
+  const S = useMemo(() => lignes ? calculerSerie(lignes, objectif?.jours || 5) : null, [lignes, objectif?.jours]);
+  return S ? { ...S, fete, finirFete: () => setFete(null) } : null;
+}
+
+// Semaine de la série (lundi → dimanche) : objectif atteint, jour de repos, joker utilisé, jour manqué, aujourd'hui
+const SERIE_JOURS_COURTS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+function SerieSemaine({ serie }) {
+  const style = {
+    atteint: 'bg-orange-500 text-white border-orange-500',
+    aujourdhui: 'bg-white text-orange-600 border-orange-400 border-dashed',
+    repos: 'bg-gray-50 text-gray-400 border-gray-200',
+    joker: 'bg-sky-50 text-sky-600 border-sky-300',
+    manque: 'bg-white text-gray-300 border-gray-200',
+    avenir: 'bg-white text-gray-300 border-gray-100',
+  };
+  const icone = { atteint: '🔥', aujourdhui: '…', repos: '💤', joker: '🧊', manque: '·', avenir: '' };
+  const titre = { atteint: 'Objectif atteint', aujourdhui: "Aujourd'hui : atteignez l'objectif pour allonger la série", repos: 'Jour de repos', joker: 'Joker utilisé : la série est sauvée', manque: 'Jour manqué', avenir: 'À venir' };
+  return (
+    <div className="mt-4 rounded-2xl border border-orange-100 bg-orange-50/50 p-3.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <b className="text-sm text-gray-900">🔥 Série : {serie.serie} jour{serie.serie > 1 ? 's' : ''}</b>
+        <span className="text-xs text-gray-500">{serie.atteintAuj ? '✅ Objectif du jour atteint' : 'Atteignez l’objectif du jour pour l’allonger'} · {serie.jokerDispo ? '🧊 1 joker cette semaine' : 'Joker utilisé cette semaine'}</span>
+      </div>
+      <div className="mt-2.5 grid grid-cols-7 gap-1.5">
+        {serie.semaine.map((x, i) => (
+          <div key={x.jour} title={titre[x.etat]} className="flex flex-col items-center gap-1">
+            <span className="text-[11px] font-bold text-gray-500">{SERIE_JOURS_COURTS[i]}</span>
+            <span className={`w-9 h-9 rounded-full border-2 grid place-items-center text-sm font-bold ${style[x.etat]}`}>{icone[x.etat]}</span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-[11px] text-gray-400">Record : {serie.record} jour{serie.record > 1 ? 's' : ''} · Les jours de repos de votre rythme et le joker ne cassent pas la série.</p>
+    </div>
+  );
+}
+// Célébration quand l'objectif du jour vient d'être atteint
+function SerieFete({ serie }) {
+  useEffect(() => { if (!serie?.fete) return; const t = setTimeout(serie.finirFete, 7000); return () => clearTimeout(t); }, [serie?.fete]);
+  if (!serie?.fete) return null;
+  return (
+    <div role="status" className="fixed z-[80] left-1/2 -translate-x-1/2 bottom-24 min-[900px]:bottom-8 w-[min(92vw,420px)] rounded-2xl bg-[#1e1b2e] text-white shadow-2xl px-5 py-4 flex items-center gap-4">
+      <span className="text-4xl">🔥</span>
+      <div className="flex-1">
+        <b className="block text-[16px]">Objectif du jour atteint !</b>
+        <span className="text-sm text-orange-200">Série : {serie.serie} jour{serie.serie > 1 ? 's' : ''} d’affilée{serie.serie >= serie.record && serie.serie > 1 ? ' · nouveau record 🏆' : ''}</span>
+      </div>
+      <button onClick={serie.finirFete} className="text-gray-400 hover:text-white text-xl leading-none" aria-label="Fermer">×</button>
+    </div>
+  );
+}
+
 // AccueilView — onglet « Accueil » : une seule action principale (Continuer), l'objectif du jour et l'objectif total
 // ---------------------------------------------------------------------------
-function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAller, objectif, quizNotions, onModifierObjectif }) {
+function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAller, objectif, quizNotions, serie, onModifierObjectif }) {
   const sc = useContext(SeanceContext);
   const offre7 = useContext(Offre7Context);
   const p = progress, O = objectifJour(p), S = sc?.seance;
@@ -6900,7 +7029,15 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
         {/* Bandeau : bonjour, échéance, action principale */}
         <section className="relative overflow-hidden rounded-[22px] px-6 py-7 min-[700px]:px-8 text-white shadow-[0_20px_40px_-24px_rgba(30,27,46,.6)]"
           style={{ background: 'radial-gradient(520px 260px at 72% 125%, rgba(99,102,241,.55), transparent 70%), linear-gradient(120deg, #1e1b2e, #241f4a 60%, #2e1d4d)' }}>
-          <div className="text-indigo-300 font-extrabold text-sm">⏳ {jEcrits > 0 ? `J-${jEcrits} avant les écrits` : 'Les écrits sont passés : place aux oraux'}</div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <div className="text-indigo-300 font-extrabold text-sm">⏳ {jEcrits > 0 ? `J-${jEcrits} avant les écrits` : 'Les écrits sont passés : place aux oraux'}</div>
+            {serie && (
+              <div className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-extrabold ${serie.serie ? 'bg-orange-400/20 text-orange-200 border border-orange-400/40' : 'bg-white/10 text-gray-300 border border-white/15'}`}
+                title="Jours d'affilée avec l'objectif du jour atteint (vos jours de repos ne cassent pas la série)">
+                🔥 {serie.serie} jour{serie.serie > 1 ? 's' : ''} d’affilée
+              </div>
+            )}
+          </div>
           <h1 className="mt-1.5 mb-5 text-[26px] min-[700px]:text-[30px] font-bold tracking-tight">{prenom ? `Bonjour ${prenom} 👋` : 'Bonjour 👋'}</h1>
           <div className="rounded-2xl bg-white/10 border border-white/15 p-4 min-[700px]:p-5">
             <div className="font-extrabold text-lg">{principale.titre}</div>
@@ -6951,6 +7088,7 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
               );
             })}
           </div>
+          {serie && <SerieSemaine serie={serie} />}
           {objectif && R && (
             <p className="mt-3.5 text-xs text-gray-400">Objectif {objectif.pct} % du programme · {objectif.jours} j / semaine · ≈ {dureeTxt(R.minJour)} par jour de travail</p>
           )}
@@ -6962,7 +7100,7 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
               <b className="block text-lg text-gray-900 tabular-nums">{p?.moyenne != null ? nfr(p.moyenne) : '–'}<span className="text-sm text-gray-400"> /10</span></b><small className="text-xs text-gray-500">moyenne</small>
             </button>
             <button onClick={() => onAller('history')} className="rounded-xl bg-gray-50 hover:bg-indigo-50 py-3">
-              <b className="block text-lg text-gray-900 tabular-nums">🔥 {p?.serie || 0} j</b><small className="text-xs text-gray-500">d’affilée</small>
+              <b className="block text-lg text-gray-900 tabular-nums">🏆 {serie ? serie.record : p?.serie || 0} j</b><small className="text-xs text-gray-500">{serie ? 'record de série' : 'd’affilée'}</small>
             </button>
           </div>
         </section>
@@ -7499,7 +7637,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
       niveau: ['facile', 'intermediaire', 'difficile'].map(n => [n, xs.filter(x => x.niveau === n).length]).sort((a, b) => b[1] - a[1])[0][0],
       score: xs.filter(x => x.ok).length, total: xs.length,
       details: xs.map(x => ({ id: x.id, question: x.q, theme: x.theme, ok: x.ok, attendu: x.attendu })) }));
-    sbClient.from('quiz_series').insert(lignes).then(() => {}, () => {});
+    sbClient.from('quiz_series').insert(lignes).then(() => window.dispatchEvent(new Event(SERIE_EVT)), () => {});
   };
 
   const carte = 'bg-white border border-gray-200 rounded-[20px] p-5 min-[700px]:p-7 shadow-[0_8px_30px_rgba(0,0,0,.04)]';
@@ -9126,7 +9264,7 @@ const ECHEANCES_CONCOURS = [
 const joursAvant = (iso) => { const a = new Date(); a.setHours(0, 0, 0, 0); return Math.round((new Date(`${iso}T00:00:00`) - a) / 864e5); };
 const nfr = (n) => Number(n).toLocaleString('fr-FR');
 
-function TopBar({ progress, cibleJour = null }) {
+function TopBar({ progress, cibleJour = null, serie = null }) {
   const p = progress;
   const sc = useContext(SeanceContext);
   const oj = objectifJour(p);
@@ -9188,8 +9326,8 @@ function TopBar({ progress, cibleJour = null }) {
         >
           📊 Moyenne {p?.moyenne != null ? nfr(p.moyenne) : '–'} / 10
         </span>
-        <span className={pill} title={`${p?.serie || 0} jour${(p?.serie || 0) > 1 ? 's' : ''} d’affilée avec au moins une réponse`}>
-          🔥 {p?.serie || 0} j
+        <span className={pill} title={serie ? `${serie.serie} jour${serie.serie > 1 ? 's' : ''} d’affilée avec l’objectif du jour atteint (record : ${serie.record})` : `${p?.serie || 0} jour${(p?.serie || 0) > 1 ? 's' : ''} d’affilée avec au moins une réponse`}>
+          🔥 {serie ? serie.serie : p?.serie || 0} j
         </span>
         <span className={pill} title={`${nfr(p?.questions || 0)} question${(p?.questions || 0) > 1 ? 's' : ''} répondue${(p?.questions || 0) > 1 ? 's' : ''} avec le tuteur`}>
           ✅ {nfr(p?.questions || 0)} q.
@@ -9889,6 +10027,7 @@ function AppContent({ authUser }) {
     return m.objectif_fixe_at && m.objectif_pct != null ? { pct: Number(m.objectif_pct), jours: Number(m.objectif_jours_semaine) || 5 } : null;
   });
   const [objectifOuvert, setObjectifOuvert] = useState(false);
+  const serieJours = useSerieJours({ userId: NOUVELLE_APP ? authUser?.id : null, progress: tuteurProgress, objectif, quizNotions });
   const enregistrerObjectif = async ({ pct, jours }) => {
     const { error } = await sbClient.auth.updateUser({ data: { objectif_pct: pct, objectif_jours_semaine: jours, objectif_fixe_at: new Date().toISOString() } });
     if (error) console.error('[objectif]', error.message);
@@ -10036,7 +10175,8 @@ function AppContent({ authUser }) {
         ? <SideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />
         : <AncienneSideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />}
       <BasculeVersion />
-      <TopBar progress={tuteurProgress} cibleJour={NOUVELLE_APP && objectif && tuteurProgress ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).tuteurJour : null} />
+      <SerieFete serie={serieJours} />
+      <TopBar progress={tuteurProgress} serie={serieJours} cibleJour={NOUVELLE_APP && objectif && tuteurProgress ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).tuteurJour : null} />
       <div
         className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${showMathBanqueView || showBanqueView ? 'min-[1100px]:max-w-[1240px]' : activeTab === 'parcours' && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : 'min-[1100px]:max-w-[900px]'}`}
       >
@@ -10095,7 +10235,7 @@ function AppContent({ authUser }) {
             {activeTab === 'accueil' && (
               <AccueilView profile={profile} progress={tuteurProgress} banqueSession={banqueSession}
                 onReprendreSerie={handleResumeBanque} onAller={handleTabChange}
-                objectif={objectif} quizNotions={quizNotions} onModifierObjectif={() => setObjectifOuvert(true)} />
+                objectif={objectif} quizNotions={quizNotions} serie={serieJours} onModifierObjectif={() => setObjectifOuvert(true)} />
             )}
             {activeTab === 'quiz' && (
               <QuizView authUser={authUser} preset={quizPreset} onPresetPris={() => setQuizPreset(null)}
