@@ -1399,6 +1399,16 @@ app.get('/api/challenge/rapport', async (req, res) => {
         rapport_input_tokens: synthese?.cout.input_tokens || 0, rapport_output_tokens: synthese?.cout.output_tokens || 0, rapport_cout_usd: synthese?.cout.cout_usd || 0 })
         .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id);
       if (error) throw new Error(error.message);
+      // Même coût, réparti à parts égales sur les copies corrigées dans challenge_reponses (rapport_*) : la somme par candidat donne le total exact
+      const lignesCorrigees = (lignes || []).filter(l => Array.isArray(l.analyses) && l.analyses.length);
+      if (synthese && lignesCorrigees.length) {
+        const n = lignesCorrigees.length, part = (total, k, dec) => { const f = 10 ** dec, base = Math.floor(total * f / n) / f;
+          return k === 0 ? Math.round((total - base * (n - 1)) * f) / f : base; };
+        await Promise.all(lignesCorrigees.map((l, k) => supabaseAdmin.from('challenge_reponses').update({
+          rapport_input_tokens: part(synthese.cout.input_tokens || 0, k, 0), rapport_output_tokens: part(synthese.cout.output_tokens || 0, k, 0),
+          rapport_cout_usd: part(Number(synthese.cout.cout_usd) || 0, k, 4) })
+          .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id).eq('sujet', l.sujet)));
+      }
       await challengeMajCoutsIa(user.id);
     }
     // Liens d'affichage (1 h) des réponses en image
@@ -1437,7 +1447,7 @@ app.post('/api/challenge/rapport/telechargement', async (req, res) => {
 
 /* ── Bilan collectif et meilleures copies (pages pour les candidats, le jour J) ──
    Ouverts à tous les inscrits après la fin des réponses (22 décembre, 23 h 59) ; avant, seulement aux admins du challenge (aperçu).
-   Statistiques calculées à la volée sur les copies des sujets par niveau ; comptes de test et admins exclus. Le recueil des meilleures
+   Aperçu admin calculé à la volée ; à la fin du challenge, générés une fois puis figés (table challenge_bilans). Copies des sujets par niveau ; comptes de test et admins exclus. Le recueil des meilleures
    copies est anonymisé : ni nom, ni e-mail, ni académie ; seulement le type de concours et le nombre de passages du CRPE. */
 const CHALLENGE_ADMINS = new Set(['mohamed.necib94310@gmail.com']);
 const CHALLENGE_RECUEIL_NOTE_MIN = 15;
@@ -1464,11 +1474,7 @@ async function challengeDonneesCollectives() {
   return { inscriptions, reponses, profil };
 }
 const moyenne = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 100) / 100 : null;
-app.get('/api/challenge/bilan-collectif', async (req, res) => {
-  const user = await getAuthenticatedUser(req);
-  if (!user) return res.status(401).json({ error: 'Non connecté.' });
-  if (!challengeCollectifOuvert(user)) return res.status(403).json({ error: 'Le bilan collectif sera disponible le 23 décembre, à la fin du challenge.' });
-  try {
+async function challengeCalculBilan() {
     const { inscriptions, reponses, profil } = await challengeDonneesCollectives();
     const corrigees = reponses.filter(r => Array.isArray(r.analyses) && r.analyses.length);
     const parSujet = new Map(); corrigees.forEach(r => { if (!parSujet.has(r.sujet)) parSujet.set(r.sujet, []); parSujet.get(r.sujet).push(r); });
@@ -1486,30 +1492,16 @@ app.get('/api/challenge/bilan-collectif', async (req, res) => {
     const P = inscriptions.map(profil), actifs = new Set(corrigees.map(r => r.user_id));
     const bestAll = corrigees.map(r => challengeMeilleureNote(r.analyses)).filter(x => x != null);
     const gains = corrigees.filter(r => r.analyses.length > 1).map(r => challengeMeilleureNote(r.analyses) - (r.analyses[0].note_globale ?? 0));
-    // Ma position : ma meilleure note par sujet face à la moyenne des participants
-    // (lues à part : les copies des comptes exclus des statistiques, comme les admins, ont aussi leur position)
-    const { data: miennes } = await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id);
-    const mes = (miennes || []).filter(r => challengeInfoCle(r.sujet) && (r.analyses || []).length).map(r => ({ cle: r.sujet, titre: challengeInfoCle(r.sujet).titre, ma_meilleure: challengeMeilleureNote(r.analyses),
-      moyenne: sujets.find(x => x.cle === r.sujet)?.moyenne_meilleure ?? null }));
-    const academies = compte(P.map(p => p.academie || 'Non renseignée'));
-    res.set('Cache-Control', 'no-store');
-    res.json({ apercu_admin: Date.now() <= CHALLENGE_REPONSES_FIN.getTime(), maj_at: new Date().toISOString(), seuil: CHALLENGE_NOTE_VALIDEE,
+    const academies = compte(P.map(p => p.academie || 'Non renseignée')); // toutes les académies, sans regroupement
+    return { seuil: CHALLENGE_NOTE_VALIDEE,
       chiffres: { inscrits: inscriptions.length, participants: actifs.size, copies: corrigees.length, corrections: corrigees.reduce((a, r) => a + r.analyses.length, 0),
         validees: bestAll.filter(x => x >= CHALLENGE_NOTE_VALIDEE).length, note_mediane: (() => { const b = [...bestAll].sort((x, y) => x - y), m = Math.floor(b.length / 2); return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; })(),
         gain_moyen: moyenne(gains), ameliorees: gains.filter(g => g > 0).length, retravaillees: gains.length },
       sujets, exercices_difficiles: [...exercices].sort((a, b) => a.reussite - b.reussite).slice(0, 5), exercices_reussis: [...exercices].sort((a, b) => b.reussite - a.reussite).slice(0, 5),
       concours: compte(P.map(p => concoursCourt(p.concours))), passages: compte(P.map(p => p.tentatives == null ? 'Non renseigné' : Number(p.tentatives) === 0 ? 'Premier passage' : `${p.tentatives} passage${Number(p.tentatives) > 1 ? 's' : ''} déjà`)),
-      academies: academies.slice(0, 12).concat(academies.length > 12 ? [{ libelle: 'Autres académies', n: academies.slice(12).reduce((a, x) => a + x.n, 0) }] : []), mes });
-  } catch (err) {
-    console.error('[challenge bilan collectif]', err.message);
-    res.status(500).json({ error: 'Bilan indisponible. Réessayez dans quelques instants.' });
-  }
-});
-app.get('/api/challenge/meilleures-copies', async (req, res) => {
-  const user = await getAuthenticatedUser(req);
-  if (!user) return res.status(401).json({ error: 'Non connecté.' });
-  if (!challengeCollectifOuvert(user)) return res.status(403).json({ error: 'Le recueil des meilleures copies sera disponible le 23 décembre, à la fin du challenge.' });
-  try {
+      academies };
+}
+async function challengeCalculCopies() {
     const { inscriptions, reponses, profil } = await challengeDonneesCollectives();
     const alias = new Map(), lettre = uid => { if (!alias.has(uid)) { const k = alias.size; alias.set(uid, `Candidat·e ${String.fromCharCode(65 + k % 26)}${k >= 26 ? Math.floor(k / 26) : ''}`); } return alias.get(uid); };
     const choisies = reponses.filter(r => Array.isArray(r.analyses) && r.analyses.length).map(r => {
@@ -1526,12 +1518,48 @@ app.get('/api/challenge/meilleures-copies', async (req, res) => {
         exercices: c.info.questions.map(q => { const t = d.texte[q.id] ?? c.r.reponses?.[q.id] ?? '', ph = challengePhotosDe(t);
           return { titre: q.titre, note: a.notes?.[q.id] ?? d.note[q.id] ?? null, points: challengePoints(q), reponse: ph ? null : t, photos: ph || [], correction: d.correction[q.id] || null }; }) };
     });
-    const chemins = copies.flatMap(c => c.exercices.flatMap(e => e.photos));
+    return { note_min: CHALLENGE_RECUEIL_NOTE_MIN, copies };
+}
+// Avant la fin : aperçu admin calculé à la volée. Après la fin (réponses closes) : généré une seule fois, puis figé dans challenge_bilans.
+async function challengeCollectif(type, calculer) {
+  if (Date.now() <= CHALLENGE_REPONSES_FIN.getTime()) return { donnees: await calculer(), genere_at: new Date().toISOString(), apercu: true };
+  const { data: fige } = await supabaseAdmin.from('challenge_bilans').select('donnees, genere_at').eq('challenge', 'copie-parfaite-noel-2026').eq('type', type).maybeSingle();
+  if (fige) return { donnees: fige.donnees, genere_at: fige.genere_at, apercu: false };
+  const donnees = await calculer(), genere_at = new Date().toISOString();
+  const { error } = await supabaseAdmin.from('challenge_bilans').insert({ challenge: 'copie-parfaite-noel-2026', type, donnees, genere_at });
+  if (error && error.code !== '23505') throw new Error(error.message);
+  return { donnees, genere_at, apercu: false };
+}
+app.get('/api/challenge/bilan-collectif', async (req, res) => {
+  const user = await getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ error: 'Non connecté.' });
+  if (!challengeCollectifOuvert(user)) return res.status(403).json({ error: 'Le bilan collectif sera disponible le 23 décembre, à la fin du challenge.' });
+  try {
+    const { donnees: d, genere_at, apercu } = await challengeCollectif('bilan-collectif', challengeCalculBilan);
+    // Ma position : ma meilleure note par sujet face à la moyenne des participants
+    // (lues à part : les copies des comptes exclus des statistiques, comme les admins, ont aussi leur position)
+    const { data: miennes } = await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id);
+    const mes = (miennes || []).filter(r => challengeInfoCle(r.sujet) && (r.analyses || []).length).map(r => ({ cle: r.sujet, titre: challengeInfoCle(r.sujet).titre, ma_meilleure: challengeMeilleureNote(r.analyses),
+      moyenne: d.sujets.find(x => x.cle === r.sujet)?.moyenne_meilleure ?? null }));
+    res.set('Cache-Control', 'no-store');
+    res.json({ ...d, apercu_admin: apercu, maj_at: genere_at, mes });
+  } catch (err) {
+    console.error('[challenge bilan collectif]', err.message);
+    res.status(500).json({ error: 'Bilan indisponible. Réessayez dans quelques instants.' });
+  }
+});
+app.get('/api/challenge/meilleures-copies', async (req, res) => {
+  const user = await getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ error: 'Non connecté.' });
+  if (!challengeCollectifOuvert(user)) return res.status(403).json({ error: 'Le recueil des meilleures copies sera disponible le 23 décembre, à la fin du challenge.' });
+  try {
+    const { donnees: d, genere_at, apercu } = await challengeCollectif('meilleures-copies', challengeCalculCopies);
+    const chemins = d.copies.flatMap(c => c.exercices.flatMap(e => e.photos));
     let photos = {};
     if (chemins.length) { const { data: liens } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrls(chemins, 3600);
       photos = Object.fromEntries((liens || []).filter(l => l.signedUrl).map(l => [l.path, l.signedUrl])); }
     res.set('Cache-Control', 'no-store');
-    res.json({ apercu_admin: Date.now() <= CHALLENGE_REPONSES_FIN.getTime(), note_min: CHALLENGE_RECUEIL_NOTE_MIN, copies, photos });
+    res.json({ ...d, apercu_admin: apercu, genere_at, photos });
   } catch (err) {
     console.error('[challenge meilleures copies]', err.message);
     res.status(500).json({ error: 'Recueil indisponible. Réessayez dans quelques instants.' });

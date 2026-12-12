@@ -81,6 +81,15 @@ table.notes td { padding: 6px; border-top: 1px solid #F0F3FB; text-align: right;
 .bloc { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
 .moi { border: 2px solid var(--blue); background: #F5F7FF; }
 .ex-liste li { margin: 4px 0; }
+details.copie > summary { list-style: none; cursor: pointer; }
+details.copie > summary::-webkit-details-marker { display: none; }
+details.copie > summary .bascule { font-size: .85rem; font-weight: 700; color: var(--blue); white-space: nowrap; }
+details.copie > summary .bascule::before { content: "▸ Agrandir"; }
+details.copie[open] > summary .bascule::before { content: "▾ Réduire"; }
+details.copie:not([open]) { padding-bottom: 14px; }
+.tout { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 0; }
+.tout button { font: inherit; font-size: .85rem; font-weight: 700; color: var(--blue); background: #fff; border: 1.5px solid var(--blue); border-radius: 99px; padding: 6px 14px; cursor: pointer; }
+@media print { .tout, details.copie > summary .bascule { display: none !important; } }
 </style>
 </head>
 <body>
@@ -116,22 +125,29 @@ table.notes td { padding: 6px; border-top: 1px solid #F0F3FB; text-align: right;
   function afficher(d) {
     var h = '<p class="hand">La Copie Parfaite avant Noël</p><h1>Les meilleures copies du challenge</h1>' +
       '<p class="muted">Les copies notées au moins ' + d.note_min + ' / 20 par l\'IA, dans leur meilleure version, avec la correction de chaque exercice. Elles sont anonymes : seuls le type de concours et le nombre de passages du CRPE sont indiqués. Inspirez-vous de leur méthode : justifications, vocabulaire précis, rédaction soignée.</p>';
+    if (d.copies.length) h += '<div class="tout ecran-seul"><button type="button" data-tout="1">▾ Tout agrandir</button><button type="button" data-tout="0">▸ Tout réduire</button></div>';
     if (!d.copies.length) h += '<p class="msg">Aucune copie n\'a encore atteint ' + d.note_min + ' / 20.</p>';
     var sujet = "";
     d.copies.forEach(function (c) {
       if (c.titre !== sujet) { sujet = c.titre; h += "<h2>" + esc(sujet) + "</h2>"; }
-      h += '<section class="copie validee"><div class="copie-tete"><h3>' + esc(c.auteur) + ' · ' + esc(c.concours) + '</h3><span class="statut validee">' + fr(c.note) + " / 20</span></div>" +
-        '<p class="muted" style="margin:4px 0 0">' + (c.passages == null ? "" : c.passages === 0 ? "Premier passage du CRPE · " : c.passages + " passage" + (c.passages > 1 ? "s" : "") + " du CRPE déjà · ") + "version " + c.version + " sur " + c.versions + "</p>";
+      h += '<details class="copie validee"><summary><div class="copie-tete"><h3>' + esc(c.auteur) + ' · ' + esc(c.concours) + '</h3><span><span class="statut validee">' + fr(c.note) + ' / 20</span> <span class="bascule"></span></span></div>' +
+        '<p class="muted" style="margin:4px 0 0">' + (c.passages == null ? "" : c.passages === 0 ? "Premier passage du CRPE · " : c.passages + " passage" + (c.passages > 1 ? "s" : "") + " du CRPE déjà · ") + "version " + c.version + " sur " + c.versions + "</p></summary>";
       c.exercices.forEach(function (e) {
         h += '<div class="exo"><div class="exo-tete"><span>' + esc(e.titre) + "</span><span>" + (e.note != null ? fr(e.note) + " / " + fr(e.points) : "") + "</span></div>" +
           (e.photos.length ? '<div class="photos">' + e.photos.map(function (p) { return d.photos[p] ? '<img src="' + esc(d.photos[p]) + '" alt="Copie manuscrite">' : ""; }).join("") + "</div>" : '<div class="reponse">' + (e.reponse ? esc(e.reponse) : '<span class="muted">Pas de réponse</span>') + "</div>") +
           (e.correction ? '<div class="etiquette">Correction de l\'IA</div><div class="correction">' + md(e.correction) + "</div>" : "") + "</div>";
       });
-      h += "</section>";
+      h += "</details>";
     });
     h += '<p class="pied">PassCRPE · Challenge « La Copie Parfaite avant Noël » 2026 · <a href="/copie-parfaite-noel/bilan">Voir le bilan collectif</a></p>';
     $("page").innerHTML = h; $("page").hidden = false; $("etat").hidden = true; $("imprimer").hidden = false; $("apercu").hidden = !d.apercu_admin;
+    var copies = function () { return [].slice.call(document.querySelectorAll("details.copie")); };
+    [].forEach.call(document.querySelectorAll("[data-tout]"), function (b) { b.onclick = function () { var o = b.getAttribute("data-tout") === "1"; copies().forEach(function (x) { x.open = o; }); }; });
   }
+  // Le PDF contient toutes les copies en entier, puis la page revient à son état d'avant
+  var ouvertes = [];
+  window.addEventListener("beforeprint", function () { ouvertes = [].slice.call(document.querySelectorAll("details.copie")).map(function (x) { var o = x.open; x.open = true; return o; }); });
+  window.addEventListener("afterprint", function () { [].slice.call(document.querySelectorAll("details.copie")).forEach(function (x, i) { x.open = !!ouvertes[i]; }); });
   sb.auth.getSession().then(function (r) {
     var s = r.data && r.data.session;
     if (!s) { $("etat").innerHTML = 'Connectez-vous d\'abord à votre <a href="/copie-parfaite-noel/tableau-de-bord">tableau de bord</a>.'; return; }

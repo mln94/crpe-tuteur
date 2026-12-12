@@ -114,7 +114,7 @@ table.notes td { padding: 6px; border-top: 1px solid #F0F3FB; text-align: right;
   }
 
   function barres(liste) { var max = Math.max.apply(null, liste.map(function (x) { return x.n; }).concat([1])), tot = liste.reduce(function (a, x) { return a + x.n; }, 0);
-    return '<table class="barres">' + liste.map(function (x) { return "<tr><td>" + esc(x.libelle) + '</td><td class="b"><i style="width:' + (x.n / max * 100) + '%"></i></td><td class="n">' + Math.round(x.n / tot * 100) + " %</td></tr>"; }).join("") + "</table>"; }
+    return '<table class="barres">' + liste.map(function (x) { return "<tr><td>" + esc(x.libelle) + '</td><td class="b"><i style="width:' + (x.n / max * 100) + '%"></i></td><td class="n">' + x.n + " · <b>" + Math.round(x.n / tot * 100) + " %</b></td></tr>"; }).join("") + "</table>"; }
   function afficher(d) {
     var C = d.chiffres, h = '<p class="hand">La Copie Parfaite avant Noël</p><h1>Le bilan collectif du challenge</h1>' +
       '<p class="muted">Comment s\'est passé le challenge pour l\'ensemble des participants, et où vous situez-vous. Données au ' + new Date(d.maj_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) + ".</p>";
