@@ -223,14 +223,23 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .q textarea.long { min-height: 380px; }
 .q textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
 .q textarea[aria-invalid="true"] { border-color: var(--red); }
-/* Réponse en photo (copie manuscrite) : vignettes à la place du champ de texte, saisie bloquée */
+/* Réponse en image (copie manuscrite) : bandeau bien visible au-dessus du champ ; vignettes à la place du champ, saisie bloquée */
+.q-image { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 0 0 10px; padding: 12px 14px;
+  border: 2px solid color-mix(in srgb, var(--blue) 45%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--blue) 8%, var(--paper)); }
+.q-image.survol, .q-photos.survol { border-style: dashed; background: color-mix(in srgb, var(--blue) 16%, var(--paper)); }
+.q-image p { margin: 0; flex: 1 1 260px; font-size: .9rem; line-height: 1.45; color: var(--ink); }
+.q-image p small { display: block; color: var(--muted); font-size: .8rem; margin-top: 2px; }
+.q-image .btn-image { margin: 0; font-size: .95rem; padding: 10px 18px; white-space: nowrap; }
+.q-image .btn-image:disabled { opacity: .45; cursor: not-allowed; }
+.q-photos .ajout { display: grid; place-items: center; aspect-ratio: 3 / 4; border: 2px dashed color-mix(in srgb, var(--blue) 55%, transparent); border-radius: 8px;
+  background: none; color: var(--blue); font: inherit; font-weight: 700; font-size: .85rem; cursor: pointer; text-align: center; padding: 8px; }
+.q-photos .ajout:hover { background: color-mix(in srgb, var(--blue) 8%, transparent); }
 .q-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; padding: 12px; border: 2px dashed var(--line-strong); border-radius: 10px; background: var(--paper); }
 .q-photos figure { margin: 0; position: relative; }
 .q-photos img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; border: 1px solid var(--line-strong); background: #fff; }
 .q-photos figcaption { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: .75rem; color: var(--muted); margin-top: 4px; }
 .q-photos figcaption button { font: inherit; color: var(--red); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
 .q-photos .info { grid-column: 1 / -1; margin: 0; font-size: .85rem; color: var(--muted); }
-.btn-photo:disabled { opacity: .5; cursor: not-allowed; }
 .q .cpt { display: block; text-align: right; font-size: .78rem; color: var(--muted); margin-top: 4px; }
 .actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 24px -8px 0; padding: 14px 8px; background: var(--paper); border-top: 1px solid var(--line); }
 .actions .btn { margin: 0; font-size: .95rem; padding: 11px 18px; }
@@ -459,7 +468,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       <p class="hand">La Copie Parfaite avant Noël</p>
       <h1 id="sujet-titre"></h1>
       <div class="barre-sujet">
-        <span class="sub" style="margin:0">Lisez le sujet en PDF, puis rédigez vos réponses ci-dessous.</span>
+        <span class="sub" style="margin:0">Lisez le sujet en PDF, puis rédigez vos réponses ci-dessous, ou envoyez une image de votre copie manuscrite.</span>
         <button type="button" class="btn" id="sujet-pdf">Télécharger le sujet (PDF)</button>
       </div>
       <p class="bonus-info" id="sujet-bonus-info" hidden>🎁 <b>Exercices bonus</b>, facultatifs. Rédigez vos réponses sous chaque énoncé : elles sont enregistrées automatiquement. La soumission à l'IA sera disponible le 11 décembre à 8 h.</p>
@@ -731,7 +740,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     courant = { id: id, questions: r.questions, ouvert: r.ouvert, bonus: !!r.bonus, analyses: r.analyses || [], max: r.max_analyses || 4 };
     $("sujet-pdf").hidden = r.pdf === false;
     $("sujet-bonus-info").hidden = !r.bonus;
-    document.querySelector(".barre-sujet .sub").textContent = r.bonus ? "Lisez chaque énoncé, puis rédigez votre réponse juste en dessous." : "Lisez le sujet en PDF, puis rédigez vos réponses ci-dessous.";
+    document.querySelector(".barre-sujet .sub").textContent = r.bonus ? "Lisez chaque énoncé, puis rédigez votre réponse juste en dessous." : "Lisez le sujet en PDF, puis rédigez vos réponses ci-dessous, ou envoyez une image de votre copie manuscrite.";
     $("retour").textContent = $("retour-bas").textContent = "← Retour au tableau de bord";
     // Une entrée d'historique par sujet ouvert : le bouton retour du navigateur ramène à la liste des sujets
     if (!history.state || history.state.sujet !== id) history.pushState({ sujet: id }, "", "#" + id);
@@ -745,12 +754,13 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       if (x.partie !== partie) { partie = x.partie; html += '<h2 class="partie">' + esc(partie) + "</h2>"; }
       var v = r.reponses[x.id] || "";
       html += '<div class="q"><label for="q-' + esc(x.id) + '">' + esc(x.titre) + '</label><p class="consigne">' + esc(x.consigne) + "</p>" +
+        (r.ouvert ? '<div class="q-image" id="qimg-' + esc(x.id) + '" data-depot="' + esc(x.id) + '"><p id="qimg-txt-' + esc(x.id) + '"></p>' +
+          '<button type="button" class="btn btn-image" data-photo="' + esc(x.id) + '">🖼️ Envoyer une image</button></div>' : "") +
         '<textarea id="q-' + esc(x.id) + '" data-q="' + esc(x.id) + '" maxlength="' + x.max + '"' + (x.max > 8000 ? ' class="long"' : "") + (r.ouvert ? "" : " readonly") + ">" + esc(v) + "</textarea>" +
         '<div class="q-photos" id="qph-' + esc(x.id) + '" hidden></div>' +
         '<span class="cpt" id="cpt-' + esc(x.id) + '">' + v.length.toLocaleString("fr-FR") + " / " + x.max.toLocaleString("fr-FR") + " caractères</span>" +
         '<div class="q-actions"><span class="q-etat" id="qetat-' + esc(x.id) + '"></span>' +
-        (r.ouvert ? '<span><button type="button" class="btn btn-ghost btn-photo" data-photo="' + esc(x.id) + '">📷 Répondre en photo</button> ' +
-          '<button type="button" class="btn btn-ghost" data-enregistrer="' + esc(x.id) + '">Enregistrer cette réponse</button></span>' : "") + "</div>" +
+        (r.ouvert ? '<button type="button" class="btn btn-ghost" data-enregistrer="' + esc(x.id) + '">Enregistrer cette réponse</button>' : "") + "</div>" +
         '<div id="qia-' + esc(x.id) + '"></div></div>';
     });
     $("questions").innerHTML = html;
@@ -828,28 +838,31 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       }).join("");
     });
   }
-  /* ── Réponse en photo : une ou plusieurs photos de la copie manuscrite remplacent le texte (saisie bloquée) ── */
+  /* ── Réponse en image : une ou plusieurs images de la copie manuscrite remplacent le texte (saisie bloquée) ── */
   var PHOTOS = "[[photos]]", urlsPhotos = {}, photosMax = 4;
   function photosDe(v) {
     v = String(v || "");
     return v.indexOf(PHOTOS) === 0 ? v.slice(PHOTOS.length).split("\n").map(function (l) { return l.trim(); }).filter(Boolean) : null;
   }
-  // Affichage d'un exercice : vignettes et champ bloqué s'il y a des photos, sinon le champ de texte
+  // Affichage d'un exercice : vignettes et champ bloqué s'il y a des images, sinon le bandeau « Envoyer une image » et le champ de texte
   function majPhotos(id) {
-    var t = $("q-" + id), z = $("qph-" + id), b = document.querySelector('[data-photo="' + id + '"]');
-    var ph = photosDe(t.value), ouvert = courant && courant.ouvert;
+    var t = $("q-" + id), z = $("qph-" + id), bandeau = $("qimg-" + id), b = bandeau && bandeau.querySelector("[data-photo]");
+    var ph = photosDe(t.value), ouvert = courant && courant.ouvert, texte = !ph && !!t.value.trim();
     t.hidden = !!ph; $("cpt-" + id).hidden = !!ph; z.hidden = !ph;
-    if (b) {
-      b.disabled = !ph && !!t.value.trim();
-      b.title = b.disabled ? "Videz le texte de cette réponse pour répondre en photo" : "";
-      b.textContent = ph ? "📷 Ajouter une page" : "📷 Répondre en photo";
-      b.hidden = !!ph && ph.length >= photosMax;
+    if (bandeau) {
+      bandeau.hidden = !!ph;
+      b.disabled = texte;
+      $("qimg-txt-" + id).innerHTML = texte
+        ? "🖼️ <b>Réponse en image possible</b><small>Pour envoyer une image de votre copie à la place, videz d'abord le texte ci-dessous.</small>"
+        : "🖼️ <b>Vous avez rédigé sur papier ?</b> Envoyez une image de votre copie manuscrite, l'IA la corrigera." +
+          "<small>Jusqu'à " + photosMax + " pages par exercice. Vous pouvez aussi glisser vos images ici. Sinon, écrivez votre réponse ci-dessous.</small>";
     }
     if (!ph) { z.innerHTML = ""; return; }
     z.innerHTML = ph.map(function (c, k) {
       return '<figure><a href="' + esc(urlsPhotos[c] || "#") + '" target="_blank" rel="noopener"><img src="' + esc(urlsPhotos[c] || "") + '" alt="Page ' + (k + 1) + ' de votre réponse"></a>' +
         "<figcaption><span>Page " + (k + 1) + "</span>" + (ouvert ? '<button type="button" data-retirer-photo="' + esc(id) + '" data-chemin="' + esc(c) + '">Retirer</button>' : "") + "</figcaption></figure>";
-    }).join("") + '<p class="info">✍️ Réponse envoyée en photo' + (ouvert ? " : la saisie de texte est bloquée. Retirez toutes les photos pour écrire votre réponse." : ".") + "</p>";
+    }).join("") + (ouvert && ph.length < photosMax ? '<button type="button" class="ajout" data-photo="' + esc(id) + '">＋ Ajouter une page</button>' : "") +
+      '<p class="info">🖼️ Réponse envoyée en image' + (ouvert ? " : la saisie de texte est bloquée. Retirez toutes les images pour écrire votre réponse." : ".") + "</p>";
   }
   function changerReponse(id, valeur) {
     $("q-" + id).value = valeur;
@@ -861,7 +874,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       etatsExercices(enregistres);
     });
   }
-  // Photo réduite à 2 000 px au plus et convertie en JPEG (photos de téléphone : plusieurs Mo)
+  // Image réduite à 2 000 px au plus et convertie en JPEG (photos de téléphone : plusieurs Mo)
   function compresser(fichier) {
     return new Promise(function (ok, ko) {
       var img = new Image(), u = URL.createObjectURL(fichier);
@@ -880,27 +893,45 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   choixPhoto.type = "file"; choixPhoto.accept = "image/*"; choixPhoto.multiple = true; choixPhoto.hidden = true;
   document.body.appendChild(choixPhoto);
   choixPhoto.addEventListener("change", function () {
-    var id = choixPhoto.dataset.q, fichiers = [].slice.call(choixPhoto.files || []); choixPhoto.value = "";
+    var fichiers = [].slice.call(choixPhoto.files || []); choixPhoto.value = "";
+    envoyerImages(choixPhoto.dataset.q, fichiers);
+  });
+  // Glisser-déposer des images sur le bandeau ou sur les vignettes
+  ["dragover", "dragleave", "drop"].forEach(function (type) {
+    $("questions").addEventListener(type, function (ev) {
+      var z = ev.target.closest(".q-image, .q-photos"); if (!z || !courant || !courant.ouvert) return;
+      ev.preventDefault();
+      z.classList.toggle("survol", type === "dragover");
+      if (type !== "drop") return;
+      var id = z.dataset.depot || z.id.replace(/^qph-/, ""), b = z.querySelector("[data-photo]");
+      if (b && b.disabled) { $("rmsg").textContent = "Videz le texte de cette réponse pour envoyer une image."; return; }
+      envoyerImages(id, [].slice.call(ev.dataTransfer.files || []).filter(function (f) { return /^image\//.test(f.type); }));
+    });
+  });
+  function envoyerImages(id, fichiers) {
     if (!id || !fichiers.length || !courant) return;
     var deja = photosDe($("q-" + id).value) || [], place = photosMax - deja.length;
-    if (fichiers.length > place) $("rmsg").textContent = photosMax + " photos au maximum par exercice : seules les " + place + " premières sont ajoutées.";
+    if (fichiers.length > place) $("rmsg").textContent = photosMax + " images au maximum par exercice : seules les " + place + " premières sont ajoutées.";
     fichiers = fichiers.slice(0, place);
-    var b = document.querySelector('[data-photo="' + id + '"]'); if (b) { b.disabled = true; b.textContent = "Envoi de la photo…"; }
+    document.querySelectorAll('[data-photo="' + id + '"]').forEach(function (b) { b.disabled = true; b.textContent = "Envoi de l'image…"; });
     var chemins = deja.slice();
     fichiers.reduce(function (p, f) {
       return p.then(function () { return Promise.all([compresser(f), api(q("/api/challenge/photo/" + encodeURIComponent(courant.id)), { method: "POST", body: JSON.stringify({ question: id }) })]); })
         .then(function (res) {
           var blob = res[0], lien = res[1];
           return sb.storage.from("challenge-noel-2026").uploadToSignedUrl(lien.chemin, lien.jeton, blob, { contentType: "image/jpeg" }).then(function (u) {
-            if (u.error) throw new Error("La photo n'a pas pu être envoyée. Réessayez.");
+            if (u.error) throw new Error("L'image n'a pas pu être envoyée. Réessayez.");
             urlsPhotos[lien.chemin] = URL.createObjectURL(blob); chemins.push(lien.chemin);
           });
         });
     }, Promise.resolve())
       .catch(function (e) { $("rmsg").textContent = e.message; })
-      .then(function () { return chemins.length > deja.length ? changerReponse(id, PHOTOS + "\n" + chemins.join("\n")) : majPhotos(id); })
+      .then(function () {
+        var b = $("qimg-" + id) && $("qimg-" + id).querySelector("[data-photo]"); if (b) b.textContent = "🖼️ Envoyer une image";
+        return chemins.length > deja.length ? changerReponse(id, PHOTOS + "\n" + chemins.join("\n")) : majPhotos(id);
+      })
       .catch(function () {});
-  });
+  }
   $("questions").addEventListener("click", function (ev) {
     var b = ev.target.closest("[data-photo]");
     if (b) { choixPhoto.dataset.q = b.dataset.photo; choixPhoto.click(); return; }
