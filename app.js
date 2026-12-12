@@ -821,8 +821,12 @@ function entrainementEtat(sj, lignes) {
   const r = lignes.find(x => x.sujet === sj.cle), qs = sj.questions;
   return { niveau: sj.niveau, id: sj.id, nb_questions: qs.length, nb_repondues: qs.filter(q => String(r?.reponses?.[q.id] || '').trim()).length,
     nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0, soumis_at: r?.soumis_at || null,
-    note: r?.derniere_note ?? null, note_definitive: r?.note_definitive ?? null };
+    note: r?.derniere_note ?? null, note_definitive: r?.note_definitive ?? null,
+    // Sujet validé dès qu'une version atteint CHALLENGE_NOTE_VALIDEE / 20 (meilleure note des versions corrigées)
+    meilleure_note: challengeMeilleureNote(r?.analyses), valide: (challengeMeilleureNote(r?.analyses) ?? -1) >= CHALLENGE_NOTE_VALIDEE };
 }
+const CHALLENGE_NOTE_VALIDEE = 16;
+const challengeMeilleureNote = analyses => { const n = (Array.isArray(analyses) ? analyses : []).map(a => a.note_globale).filter(x => typeof x === 'number'); return n.length ? Math.max(...n) : null; };
 const challengeQuestionsDe = sujet => sujet.questions || CHALLENGE_QUESTIONS[sujet.cle] || (sujet.bonus ? [] : CHALLENGE_COPIE_LIBRE);
 
 app.get('/api/challenge/tableau-de-bord', async (req, res) => {
@@ -1181,7 +1185,7 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
     }
     res.set('Cache-Control', 'no-store');
     res.json({ titre: challengeTitre(ok.sujet), questions: challengeQuestionsDe(ok.sujet), reponses: data?.reponses || {}, photos,
-      photos_max: CHALLENGE_PHOTOS_MAX,
+      photos_max: CHALLENGE_PHOTOS_MAX, note_validee: CHALLENGE_NOTE_VALIDEE,
       soumis_at: data?.soumis_at || null, nb_soumissions: data?.nb_soumissions || 0, enregistre_at: data?.updated_at || null,
       analyses: challengeAnalysesPubliques(data?.analyses), max_analyses: CHALLENGE_MAX_ANALYSES,
       ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime() && !challengeArchive(ok.sujet), archive: challengeArchive(ok.sujet), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,

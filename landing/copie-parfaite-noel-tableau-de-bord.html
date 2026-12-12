@@ -170,6 +170,14 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .niveau { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--blue) 4%, var(--paper)); border: 1px solid var(--line); }
 .niveau .nom { flex: 1 0 100%; font-weight: 700; font-size: .9rem; }
 .niveau .etat { flex: 1 0 100%; margin: 0; }
+/* Sujet validé (note d'au moins 16 / 20 sur une version) */
+.niveau.valide { background: color-mix(in srgb, var(--ok) 12%, var(--paper)); border: 2px solid var(--ok); }
+.niveau .badge-valide { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 10px; border-radius: 999px; background: var(--ok); color: #fff; font-size: .78rem; font-weight: 700; vertical-align: middle; }
+.pop-valide { text-align: center; }
+.pop-valide .trophee { font-size: 3rem; line-height: 1; margin-bottom: 8px; }
+.pop-valide .valide-note { display: inline-block; margin: 4px 0 12px; padding: 6px 16px; border-radius: 999px; background: color-mix(in srgb, var(--ok) 14%, var(--paper)); color: var(--ok); font-weight: 800; font-size: 1.15rem; }
+.pop-manque.pop-valide .actions { justify-content: center; gap: 10px; flex-wrap: wrap; }
+.pop-manque.pop-valide .actions .btn { margin: 0; }
 .sj.niv { flex-wrap: wrap; }
 .sj.niv .niveaux { flex: 1 0 100%; }
 .sj .ancien { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .85rem; color: var(--muted); }
@@ -497,6 +505,16 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
         <div id="pop-manque-liste"></div>
         <div class="actions"><button type="button" class="btn" id="pop-manque-ok">Compléter ma copie</button></div>
       </dialog>
+      <dialog class="pop-manque pop-valide" id="pop-valide" aria-labelledby="pop-valide-titre">
+        <div class="trophee" aria-hidden="true">🏆</div>
+        <h2 id="pop-valide-titre">Sujet validé, bravo !</h2>
+        <div class="valide-note" id="pop-valide-note"></div>
+        <p id="pop-valide-txt"></p>
+        <div class="actions">
+          <button type="button" class="btn btn-ghost" id="pop-valide-rester">Continuer à améliorer ma copie</button>
+          <button type="button" class="btn" id="pop-valide-suite">Passer au sujet suivant →</button>
+        </div>
+      </dialog>
       <div class="ia-attente" id="ia-attente" hidden role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>
         <span><b>L'IA corrige votre copie…</b><span id="ia-attente-txt"></span></span></div>
       <p style="margin:22px 0 0"><button type="button" class="linkish" id="retour-bas">← Retour à mes sujets</button></p>
@@ -660,7 +678,8 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
           : n.soumis_at ? "✓ Copie complète soumise" + (n.nb_analyses ? " · version " + n.nb_analyses + " / 4" : "")
           : n.nb_analyses ? "Version " + n.nb_analyses + " / 4 · " + n.nb_repondues + " / " + n.nb_questions + " exercices rédigés"
           : n.nb_repondues ? n.nb_repondues + " / " + n.nb_questions + " exercices rédigés (brouillon)" : n.nb_questions + " exercices";
-        return '<div class="niveau"><span class="nom">' + NOMS[n.niveau] + '</span><span class="etat' + (n.soumis_at || n.nb_analyses ? " ok" : n.nb_repondues ? " encours" : "") + '">' + esc(etat) + "</span>" +
+        if (n.valide) etat = "🏆 Sujet validé avec " + String(n.meilleure_note).replace(".", ",") + " / 20" + (n.note_definitive != null ? " · note définitive : " + String(n.note_definitive).replace(".", ",") + " / 20" : n.nb_analyses < 4 ? " · version " + n.nb_analyses + " / 4" : "");
+        return '<div class="niveau' + (n.valide ? " valide" : "") + '"><span class="nom">' + NOMS[n.niveau] + (n.valide ? '<span class="badge-valide">✓ Validé</span>' : "") + '</span><span class="etat' + (n.soumis_at || n.nb_analyses ? " ok" : n.nb_repondues ? " encours" : "") + '">' + esc(etat) + "</span>" +
           (actif ? '<button type="button" class="btn btn-ghost" data-entrainement="' + esc(mat) + '" data-niveau="' + n.niveau + '">Télécharger</button>' +
             '<button type="button" class="btn" data-sujet="' + esc(n.id) + '">' + (n.nb_repondues ? "Continuer" : "Rédiger") + "</button>" : "") + "</div>";
       }).join("") + "</div>";
@@ -737,7 +756,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   function ouvrirSujet(id, r) {
     enregistres = {};
     sauve = Object.assign({}, r.reponses || {}); // réponses telles qu'enregistrées sur le serveur
-    courant = { id: id, questions: r.questions, ouvert: r.ouvert, bonus: !!r.bonus, analyses: r.analyses || [], max: r.max_analyses || 4 };
+    courant = { id: id, questions: r.questions, ouvert: r.ouvert, bonus: !!r.bonus, analyses: r.analyses || [], max: r.max_analyses || 4, seuil: r.note_validee || 16 };
     $("sujet-pdf").hidden = r.pdf === false;
     $("sujet-bonus-info").hidden = !r.bonus;
     document.querySelector(".barre-sujet .sub").textContent = r.bonus ? "Lisez chaque énoncé, puis rédigez votre réponse juste en dessous." : "Lisez le sujet en PDF, puis rédigez vos réponses ci-dessous, ou envoyez une image de votre copie manuscrite.";
@@ -1063,8 +1082,14 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     box.className = "analyse chargement"; box.hidden = false;
     box.innerHTML = "<p><b>⏳ L'IA réfléchit à votre copie…</b></p><p>Chaque réponse envoyée est relue et notée avec le sujet. La correction et la note apparaîtront sous chaque question, la note globale ici.</p>";
     box.scrollIntoView({ behavior: "smooth", block: "center" });
+    var meilleureAvant = meilleureNote(courant.analyses);
     enregistrer(true).then(function (r) {
       if (r.analyses) courant.analyses = r.analyses;
+      // Première version à au moins 16 / 20 : sujet validé, on le fête et on propose la suite
+      var derniere = courant.analyses[courant.analyses.length - 1];
+      if (derniere && typeof derniere.note_globale === "number" && derniere.note_globale >= courant.seuil && !(meilleureAvant >= courant.seuil)) {
+        setTimeout(function () { feterValidation(derniere.note_globale); }, 600);
+      }
       window.dataLayer && dataLayer.push({ event: "challenge_reponses_soumises", sujet: courant.id, soumission: courant.analyses.length });
       afficherAnalyses(courant.analyses.length - 1);
       var z = envoi.length && $("qia-" + envoi[0].id);
@@ -1072,6 +1097,21 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     }).catch(function () { afficherAnalyses(courant.analyses.length - 1); })
       .finally(function () { clearInterval(tic); att.hidden = true; b.disabled = false; });
   });
+  function meilleureNote(analyses) {
+    var n = (analyses || []).map(function (a) { return a.note_globale; }).filter(function (x) { return typeof x === "number"; });
+    return n.length ? Math.max.apply(null, n) : null;
+  }
+  function feterValidation(note) {
+    $("pop-valide-note").textContent = fr(note) + " / 20";
+    var reste = restant();
+    $("pop-valide-txt").textContent = "Vous avez dépassé " + courant.seuil + " / 20 : ce sujet est validé et apparaît comme tel dans votre tableau de bord. " +
+      "Vous pouvez passer au sujet suivant" + (reste ? ", ou utiliser vos " + reste + " version" + (reste > 1 ? "s" : "") + " restante" + (reste > 1 ? "s" : "") + " pour viser la copie parfaite." : ".");
+    window.dataLayer && dataLayer.push({ event: "challenge_sujet_valide", sujet: courant.id, note: note });
+    $("pop-valide").showModal();
+  }
+  $("pop-valide-rester").addEventListener("click", function () { $("pop-valide").close(); });
+  $("pop-valide-suite").addEventListener("click", function () { $("pop-valide").close(); $("retour").click(); });
+  $("pop-valide").addEventListener("click", function (ev) { if (ev.target === this) this.close(); });
   function revenirAuxSujets() {
     var suite = modifie ? enregistrer(false).catch(function () {}) : Promise.resolve();
     courant = null;
