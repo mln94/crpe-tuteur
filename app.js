@@ -746,6 +746,11 @@ const CHALLENGE_APPLICATIONS_BAC5 = ['histoire-geographie', 'emc', 'sciences-tec
 const challengeOptionsPour = concours => concours === CONCOURS_BAC3 ? CHALLENGE_OPTIONS : CHALLENGE_APPLICATIONS_BAC5;
 const challengeApplicationADemander = (p, meta) => !!p && !p.apercu &&
   (!CONCOURS_VALIDES.has(meta?.concours) || (meta.concours !== CONCOURS_BAC3 && !p.applicationChoisie));
+// 3 domaines de l'épreuve écrite d'application (CRPE Bac + 3) choisis parmi 4, dans le compte (user_metadata.domaines),
+// comme sur /quizapp et dans l'app : demandés aux Bac + 3 qui ne les ont pas, et à ceux dont le concours est inconnu (si Bac + 3)
+const DOMAINES_ECRIT = ['hg', 'sciences', 'arts', 'lv'];
+const domainesValides = d => Array.isArray(d) && d.length === 3 && new Set(d).size === 3 && d.every(k => DOMAINES_ECRIT.includes(k));
+const domainesADemander = meta => !domainesValides(meta?.domaines) && (meta?.concours === CONCOURS_BAC3 || !CONCOURS_VALIDES.has(meta?.concours));
 const challengeProfilManque = (k, meta) => k === 'tentatives_crpe' ? !/^[0-3]$/.test(String(meta?.tentatives_crpe ?? ''))
   : k === 'concours' ? !CONCOURS_VALIDES.has(meta?.concours) : !String(meta?.[k] ?? '').trim();
 /* Sujets blancs d'entraînement (Ressources/Sujets blancs/Bac + 3 et Bac + 5), dans le bucket du challenge (entrainement/bac3|bac5/) :
@@ -828,6 +833,7 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
     const p = await challengeParticipant(user, req.query.option);
     const manquants = CHALLENGE_PROFIL_REQUIS.filter(k => challengeProfilManque(k, meta));
     if (challengeApplicationADemander(p, meta)) manquants.push('sujet_application');
+    if (domainesADemander(meta)) manquants.push('domaines');
     let sujets = [], repTous = [];
     if (p) {
       const [fichiers, { data: rep }] = await Promise.all([challengeFichiers(),
@@ -890,9 +896,13 @@ app.post('/api/challenge/profil', async (req, res) => {
   const demanderApplication = challengeApplicationADemander(p, meta);
   const applicationValide = challengeOptionsPour(profil.concours || meta.concours).includes(application);
   if (demanderApplication && !applicationValide) manque.push('sujet_application');
+  // Domaines : seulement si le concours final est le Bac + 3 et que le compte ne les a pas
+  const demanderDomaines = (profil.concours || meta.concours) === CONCOURS_BAC3 && !domainesValides(meta.domaines);
+  const domaines = Array.isArray(req.body?.domaines) ? DOMAINES_ECRIT.filter(k => req.body.domaines.includes(k)) : null;
+  if (demanderDomaines && !domainesValides(domaines)) manque.push('domaines');
   if (manque.length) return res.status(400).json({ error: 'Complétez tous les champs.', manquants: manque });
   try {
-    const nouveau = { ...meta, ...profil };
+    const nouveau = { ...meta, ...profil, ...(demanderDomaines ? { domaines } : {}) };
     const { error } = await supabaseAdmin.auth.admin.updateUserById(user.id, { user_metadata: nouveau });
     if (error) throw new Error(error.message);
     // Inscription au challenge : les trois informations, qu'elles viennent du formulaire ou du compte
@@ -1023,10 +1033,26 @@ async function challengeSujetPdf(sujet) {
   return b64;
 }
 
+/* Réponses en photo : la réponse d'un exercice peut être une ou plusieurs photos de la copie manuscrite (au plus
+   CHALLENGE_PHOTOS_MAX), envoyées directement au stockage du challenge (lien d'envoi signé) et lues par l'IA. La réponse
+   enregistrée est alors « [[photos]] » suivi des chemins, un par ligne : la saisie de texte est bloquée tant qu'il y a des photos. */
+const CHALLENGE_PHOTOS = '[[photos]]';
+const CHALLENGE_PHOTOS_MAX = 4;
+const challengePhotosDe = t => String(t || '').startsWith(CHALLENGE_PHOTOS)
+  ? String(t).slice(CHALLENGE_PHOTOS.length).split('\n').map(x => x.trim()).filter(Boolean) : null;
+const challengeDossierPhotos = (userId, sujet, qid) => `reponses/${userId}/${sujet.cle}/${qid}/`;
+async function challengePhotoBase64(chemin) {
+  const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).download(chemin);
+  if (error || !data) throw new Error(`Photo introuvable : ${chemin}`);
+  return Buffer.from(await data.arrayBuffer()).toString('base64');
+}
+
 async function challengeAnalyser(user, sujet, questions, reponses, analysesAvant) {
   // questions : uniquement les exercices nouveaux ou modifiés envoyés à l'analyse
   const { correction } = challengeDernieresCorrections(analysesAvant);
-  const copie = questions.map(q => `<exercice id="${q.id}" bareme="${challengePoints(q)}">\n## ${q.partie} · ${q.titre} · noté sur ${String(challengePoints(q)).replace('.', ',')} points\nConsigne : ${q.consigne}\nRéponse du candidat :\n${reponses[q.id].trim()}` +
+  const photos = Object.fromEntries(questions.map(q => [q.id, challengePhotosDe(reponses[q.id])]).filter(([, p]) => p));
+  const copie = questions.map(q => `<exercice id="${q.id}" bareme="${challengePoints(q)}">\n## ${q.partie} · ${q.titre} · noté sur ${String(challengePoints(q)).replace('.', ',')} points\nConsigne : ${q.consigne}\nRéponse du candidat :\n${photos[q.id]
+    ? `réponse manuscrite, en ${photos[q.id].length} photo${photos[q.id].length > 1 ? 's' : ''} jointe${photos[q.id].length > 1 ? 's' : ''} après la copie (« Photos de l'exercice ${q.id} »).` : reponses[q.id].trim()}` +
     (correction[q.id] ? `\n\nTa correction précédente de cet exercice (signale en une demi-phrase ce qui a progressé ou non) :\n${correction[q.id]}` : '') + '\n</exercice>').join('\n\n');
   const libre = questions.some(q => q.id === 'copie');
   // Texte du sujet plutôt que son PDF : environ 4 fois moins de tokens d'entrée (un PDF est lu page par page, texte + image)
@@ -1041,7 +1067,7 @@ Soumission ${analysesAvant.length + 1} sur ${CHALLENGE_MAX_ANALYSES} pour ce suj
 ${copie}
 </copie>
 
-Analyse ces exercices en respectant strictement le format et les longueurs demandés.`;
+${Object.keys(photos).length ? "Certaines réponses sont manuscrites, en photo : lis-les attentivement et corrige-les comme une copie rédigée (orthographe comprise). Si un passage est illisible, signale-le en quelques mots sans inventer son contenu.\n\n" : ''}Analyse ces exercices en respectant strictement le format et les longueurs demandés.`;
   // Pas de cache : peu de copies par sujet, le cache (écriture 25 % plus chère, durée 5 minutes) n'était presque jamais relu
   const contenu = [];
   if (enonce) contenu.push({ type: 'text', text: `<sujet titre="${challengeTitre(sujet)}">\n${enonce}\n</sujet>` });
@@ -1050,6 +1076,13 @@ Analyse ces exercices en respectant strictement le format et les longueurs deman
     if (pdf) contenu.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf }, title: challengeTitre(sujet) });
   }
   contenu.push({ type: 'text', text: consigne });
+  // Photos des réponses manuscrites, après la copie, chacune précédée de son exercice et de sa page
+  for (const [id, chemins] of Object.entries(photos)) {
+    const images = await Promise.all(chemins.map(challengePhotoBase64));
+    images.forEach((data, k) => contenu.push(
+      { type: 'text', text: `Photos de l'exercice ${id}${images.length > 1 ? ` · page ${k + 1} sur ${images.length}` : ''} :` },
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }));
+  }
   const ids = questions.map(q => q.id);
   const schema = { type: 'object', additionalProperties: false, required: ['bilan', 'exercices', 'priorites'], properties: {
     bilan: { type: 'string' },
@@ -1112,14 +1145,40 @@ app.post('/api/challenge/entrainement/:matiere/:niveau', async (req, res) => {
 });
 
 // Questions du sujet et réponses déjà enregistrées
+// Lien d'envoi signé pour une photo de réponse manuscrite : { question } → { chemin, jeton } ; la page envoie l'image
+// (JPEG, compressée dans le navigateur) directement au stockage avec uploadToSignedUrl
+app.post('/api/challenge/photo/:id', async (req, res) => {
+  try {
+    const ok = await challengeSujetAutorise(req, res); if (!ok) return;
+    if (challengeArchive(ok.sujet) || Date.now() > CHALLENGE_REPONSES_FIN.getTime()) return res.status(410).json({ error: 'Les réponses à ce sujet sont closes.' });
+    const q = (challengeQuestionsDe(ok.sujet) || []).find(x => x.id === req.body?.question);
+    if (!q) return res.status(400).json({ error: 'Exercice introuvable.' });
+    const chemin = challengeDossierPhotos(ok.user.id, ok.sujet, q.id) + `${Date.now()}-${randomBytes(4).toString('hex')}.jpg`;
+    const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUploadUrl(chemin);
+    if (error) throw new Error(error.message);
+    res.json({ chemin, jeton: data.token });
+  } catch (err) {
+    console.error('[challenge photo]', err.message);
+    res.status(500).json({ error: "La photo n'a pas pu être envoyée. Réessayez." });
+  }
+});
+
 app.get('/api/challenge/reponses/:id', async (req, res) => {
   try {
     const ok = await challengeSujetAutorise(req, res); if (!ok) return;
     const { data, error } = await supabaseAdmin.from('challenge_reponses').select('reponses, soumis_at, nb_soumissions, updated_at, analyses')
       .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
     if (error) throw new Error(error.message);
+    // Liens d'affichage (1 h) des photos des réponses manuscrites
+    const chemins = Object.values(data?.reponses || {}).flatMap(t => challengePhotosDe(t) || []);
+    let photos = {};
+    if (chemins.length) {
+      const { data: liens } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrls(chemins, 3600);
+      photos = Object.fromEntries((liens || []).filter(l => l.signedUrl).map(l => [l.path, l.signedUrl]));
+    }
     res.set('Cache-Control', 'no-store');
-    res.json({ titre: challengeTitre(ok.sujet), questions: challengeQuestionsDe(ok.sujet), reponses: data?.reponses || {},
+    res.json({ titre: challengeTitre(ok.sujet), questions: challengeQuestionsDe(ok.sujet), reponses: data?.reponses || {}, photos,
+      photos_max: CHALLENGE_PHOTOS_MAX,
       soumis_at: data?.soumis_at || null, nb_soumissions: data?.nb_soumissions || 0, enregistre_at: data?.updated_at || null,
       analyses: challengeAnalysesPubliques(data?.analyses), max_analyses: CHALLENGE_MAX_ANALYSES,
       ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime() && !challengeArchive(ok.sujet), archive: challengeArchive(ok.sujet), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,
@@ -1145,6 +1204,14 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
     const reponses = {};
     for (const q of questions) {
       const t = String(src[q.id] ?? '').replace(/\r\n/g, '\n');
+      const ph = challengePhotosDe(t);
+      if (ph) {
+        const dossier = challengeDossierPhotos(ok.user.id, ok.sujet, q.id);
+        if (!ph.length || ph.length > CHALLENGE_PHOTOS_MAX || ph.some(c => !c.startsWith(dossier) || !/^[\w.-]+\.jpg$/.test(c.slice(dossier.length))))
+          return res.status(400).json({ error: `${q.partie}, ${q.titre} : photos invalides (${CHALLENGE_PHOTOS_MAX} au maximum).` });
+        reponses[q.id] = CHALLENGE_PHOTOS + '\n' + ph.join('\n');
+        continue;
+      }
       if (t.length > q.max) return res.status(400).json({ error: `${q.partie}, ${q.titre} : ${q.max.toLocaleString('fr-FR')} caractères au maximum.` });
       if (t.trim()) reponses[q.id] = t;
     }

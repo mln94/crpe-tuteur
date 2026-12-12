@@ -223,6 +223,14 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; lett
 .q textarea.long { min-height: 380px; }
 .q textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
 .q textarea[aria-invalid="true"] { border-color: var(--red); }
+/* Réponse en photo (copie manuscrite) : vignettes à la place du champ de texte, saisie bloquée */
+.q-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; padding: 12px; border: 2px dashed var(--line-strong); border-radius: 10px; background: var(--paper); }
+.q-photos figure { margin: 0; position: relative; }
+.q-photos img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; border: 1px solid var(--line-strong); background: #fff; }
+.q-photos figcaption { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: .75rem; color: var(--muted); margin-top: 4px; }
+.q-photos figcaption button { font: inherit; color: var(--red); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.q-photos .info { grid-column: 1 / -1; margin: 0; font-size: .85rem; color: var(--muted); }
+.btn-photo:disabled { opacity: .5; cursor: not-allowed; }
 .q .cpt { display: block; text-align: right; font-size: .78rem; color: var(--muted); margin-top: 4px; }
 .actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 24px -8px 0; padding: 14px 8px; background: var(--paper); border-top: 1px solid var(--line); }
 .actions .btn { margin: 0; font-size: .95rem; padding: 11px 18px; }
@@ -388,6 +396,17 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
           <select id="sujet_application"></select>
           <span class="err" id="sujet_application-err"></span>
         </div>
+        <div class="field" id="f-domaines" hidden>
+          <span class="label-dom" id="domaines-label" style="display:block;font-weight:600;margin-bottom:4px">Vos 3 domaines pour l'épreuve écrite d'application</span>
+          <p class="aide" style="margin:0 0 6px;font-size:.85rem;color:var(--muted)">Au CRPE Bac + 3, en plus du français et des mathématiques, vous choisissez 3 domaines parmi ces 4. Cochez-en exactement 3.</p>
+          <div id="domaines" role="group" aria-labelledby="domaines-label" style="display:grid;gap:6px">
+            <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" value="hg"> 🌍 Histoire-géographie et EMC</label>
+            <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" value="sciences"> 🔬 Sciences et technologie</label>
+            <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" value="arts"> 🎨 Arts (arts plastiques et éducation musicale)</label>
+            <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" value="lv"> 🇬🇧 Langue vivante (anglais)</label>
+          </div>
+          <span class="err" id="domaines-err"></span>
+        </div>
         <div class="msg" id="pmsg" role="alert"></div>
         <button class="btn" type="submit" id="psubmit">Accéder à mon tableau de bord</button>
       </form>
@@ -539,7 +558,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     ["concours", "academie", "annee_examen", "tentatives_crpe", "sujet_application"].forEach(function (k) { $("f-" + k).hidden = d.manquants.indexOf(k) < 0; });
     $("pform").dataset.manquants = d.manquants.join(",");
     sujetActuel = d.sujet_optionnel || ""; concoursCompte = d.concours || "";
-    applicationSelonConcours();
+    applicationSelonConcours(); domainesSelonConcours();
     voir("profil");
   }
   // Sujet 3 : 4 épreuves écrites d'application en Bac + 5, 5 sujets en Bac + 3, selon le concours (formulaire, sinon compte)
@@ -562,12 +581,30 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       liste.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + "</option>"; }).join("");
     el.value = liste.some(function (o) { return o[0] === avant; }) ? avant : "";
   }
+  // 3 domaines : seulement pour le concours Bac + 3 (choisi dans le formulaire, sinon celui du compte)
+  var BAC3 = "Concours externe et externe spécial — Bac+3";
+  function domainesSelonConcours() {
+    var m = $("pform").dataset.manquants.split(",");
+    if (m.indexOf("domaines") < 0) { $("f-domaines").hidden = true; return; }
+    $("f-domaines").hidden = (m.indexOf("concours") >= 0 ? $("concours").value : concoursCompte) !== BAC3;
+  }
+  function domainesCoches() { return [].map.call($("domaines").querySelectorAll("input:checked"), function (c) { return c.value; }); }
+  $("domaines").addEventListener("change", function () {
+    var n = domainesCoches().length;
+    $("domaines-err").textContent = n > 3 ? "3 domaines au maximum : décochez-en un." : "";
+  });
   $("pform").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var manquants = this.dataset.manquants.split(","), corps = {}, premier = null;
     $("pmsg").textContent = "";
     manquants.forEach(function (k) {
       if ($("f-" + k).hidden) return;
+      if (k === "domaines") {
+        var d = domainesCoches();
+        if (d.length !== 3) { $("domaines-err").textContent = "Cochez exactement 3 domaines (" + d.length + " coché" + (d.length > 1 ? "s" : "") + ")."; premier = premier || $("domaines").querySelector("input"); }
+        else corps.domaines = d;
+        return;
+      }
       var el = $(k);
       if (!el.value) { $(k + "-err").textContent = "Choisissez une option."; el.setAttribute("aria-invalid", "true"); premier = premier || el; }
       else corps[k] = el.value;
@@ -584,7 +621,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       .finally(function () { b.disabled = false; b.textContent = "Accéder à mon tableau de bord"; });
   });
   ["concours", "academie", "annee_examen", "tentatives_crpe", "sujet_application"].forEach(function (k) {
-    $(k).addEventListener("change", function () { $(k + "-err").textContent = ""; this.removeAttribute("aria-invalid"); if (k === "concours") applicationSelonConcours(); });
+    $(k).addEventListener("change", function () { $(k + "-err").textContent = ""; this.removeAttribute("aria-invalid"); if (k === "concours") { applicationSelonConcours(); domainesSelonConcours(); } });
   });
 
   function dateCourte(iso) {
@@ -709,12 +746,16 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       var v = r.reponses[x.id] || "";
       html += '<div class="q"><label for="q-' + esc(x.id) + '">' + esc(x.titre) + '</label><p class="consigne">' + esc(x.consigne) + "</p>" +
         '<textarea id="q-' + esc(x.id) + '" data-q="' + esc(x.id) + '" maxlength="' + x.max + '"' + (x.max > 8000 ? ' class="long"' : "") + (r.ouvert ? "" : " readonly") + ">" + esc(v) + "</textarea>" +
+        '<div class="q-photos" id="qph-' + esc(x.id) + '" hidden></div>' +
         '<span class="cpt" id="cpt-' + esc(x.id) + '">' + v.length.toLocaleString("fr-FR") + " / " + x.max.toLocaleString("fr-FR") + " caractères</span>" +
         '<div class="q-actions"><span class="q-etat" id="qetat-' + esc(x.id) + '"></span>' +
-        (r.ouvert ? '<button type="button" class="btn btn-ghost" data-enregistrer="' + esc(x.id) + '">Enregistrer cette réponse</button>' : "") + "</div>" +
+        (r.ouvert ? '<span><button type="button" class="btn btn-ghost btn-photo" data-photo="' + esc(x.id) + '">📷 Répondre en photo</button> ' +
+          '<button type="button" class="btn btn-ghost" data-enregistrer="' + esc(x.id) + '">Enregistrer cette réponse</button></span>' : "") + "</div>" +
         '<div id="qia-' + esc(x.id) + '"></div></div>';
     });
     $("questions").innerHTML = html;
+    urlsPhotos = Object.assign({}, r.photos || {}); photosMax = r.photos_max || 4;
+    r.questions.forEach(function (x) { majPhotos(x.id); });
     $("rsubmit").hidden = !r.ouvert;
     afficherSoumission(r.archive ? null : r.soumis_at, r.nb_soumissions);
     afficherAnalyses(courant.analyses.length - 1);
@@ -787,6 +828,86 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       }).join("");
     });
   }
+  /* ── Réponse en photo : une ou plusieurs photos de la copie manuscrite remplacent le texte (saisie bloquée) ── */
+  var PHOTOS = "[[photos]]", urlsPhotos = {}, photosMax = 4;
+  function photosDe(v) {
+    v = String(v || "");
+    return v.indexOf(PHOTOS) === 0 ? v.slice(PHOTOS.length).split("\n").map(function (l) { return l.trim(); }).filter(Boolean) : null;
+  }
+  // Affichage d'un exercice : vignettes et champ bloqué s'il y a des photos, sinon le champ de texte
+  function majPhotos(id) {
+    var t = $("q-" + id), z = $("qph-" + id), b = document.querySelector('[data-photo="' + id + '"]');
+    var ph = photosDe(t.value), ouvert = courant && courant.ouvert;
+    t.hidden = !!ph; $("cpt-" + id).hidden = !!ph; z.hidden = !ph;
+    if (b) {
+      b.disabled = !ph && !!t.value.trim();
+      b.title = b.disabled ? "Videz le texte de cette réponse pour répondre en photo" : "";
+      b.textContent = ph ? "📷 Ajouter une page" : "📷 Répondre en photo";
+      b.hidden = !!ph && ph.length >= photosMax;
+    }
+    if (!ph) { z.innerHTML = ""; return; }
+    z.innerHTML = ph.map(function (c, k) {
+      return '<figure><a href="' + esc(urlsPhotos[c] || "#") + '" target="_blank" rel="noopener"><img src="' + esc(urlsPhotos[c] || "") + '" alt="Page ' + (k + 1) + ' de votre réponse"></a>' +
+        "<figcaption><span>Page " + (k + 1) + "</span>" + (ouvert ? '<button type="button" data-retirer-photo="' + esc(id) + '" data-chemin="' + esc(c) + '">Retirer</button>' : "") + "</figcaption></figure>";
+    }).join("") + '<p class="info">✍️ Réponse envoyée en photo' + (ouvert ? " : la saisie de texte est bloquée. Retirez toutes les photos pour écrire votre réponse." : ".") + "</p>";
+  }
+  function changerReponse(id, valeur) {
+    $("q-" + id).value = valeur;
+    majPhotos(id);
+    modifie = true; $("rmsg").textContent = ""; $("q-" + id).removeAttribute("aria-invalid");
+    etatsExercices(enregistres);
+    return enregistrer(false).then(function (r) {
+      enregistres[id] = new Date(r.enregistre_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      etatsExercices(enregistres);
+    });
+  }
+  // Photo réduite à 2 000 px au plus et convertie en JPEG (photos de téléphone : plusieurs Mo)
+  function compresser(fichier) {
+    return new Promise(function (ok, ko) {
+      var img = new Image(), u = URL.createObjectURL(fichier);
+      img.onload = function () {
+        var k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        var ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(u);
+        c.toBlob(function (b) { b ? ok(b) : ko(new Error("Image illisible.")); }, "image/jpeg", 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(u); ko(new Error("Ce fichier n'est pas une image lisible (JPEG ou PNG).")); };
+      img.src = u;
+    });
+  }
+  var choixPhoto = document.createElement("input");
+  choixPhoto.type = "file"; choixPhoto.accept = "image/*"; choixPhoto.multiple = true; choixPhoto.hidden = true;
+  document.body.appendChild(choixPhoto);
+  choixPhoto.addEventListener("change", function () {
+    var id = choixPhoto.dataset.q, fichiers = [].slice.call(choixPhoto.files || []); choixPhoto.value = "";
+    if (!id || !fichiers.length || !courant) return;
+    var deja = photosDe($("q-" + id).value) || [], place = photosMax - deja.length;
+    if (fichiers.length > place) $("rmsg").textContent = photosMax + " photos au maximum par exercice : seules les " + place + " premières sont ajoutées.";
+    fichiers = fichiers.slice(0, place);
+    var b = document.querySelector('[data-photo="' + id + '"]'); if (b) { b.disabled = true; b.textContent = "Envoi de la photo…"; }
+    var chemins = deja.slice();
+    fichiers.reduce(function (p, f) {
+      return p.then(function () { return Promise.all([compresser(f), api(q("/api/challenge/photo/" + encodeURIComponent(courant.id)), { method: "POST", body: JSON.stringify({ question: id }) })]); })
+        .then(function (res) {
+          var blob = res[0], lien = res[1];
+          return sb.storage.from("challenge-noel-2026").uploadToSignedUrl(lien.chemin, lien.jeton, blob, { contentType: "image/jpeg" }).then(function (u) {
+            if (u.error) throw new Error("La photo n'a pas pu être envoyée. Réessayez.");
+            urlsPhotos[lien.chemin] = URL.createObjectURL(blob); chemins.push(lien.chemin);
+          });
+        });
+    }, Promise.resolve())
+      .catch(function (e) { $("rmsg").textContent = e.message; })
+      .then(function () { return chemins.length > deja.length ? changerReponse(id, PHOTOS + "\n" + chemins.join("\n")) : majPhotos(id); })
+      .catch(function () {});
+  });
+  $("questions").addEventListener("click", function (ev) {
+    var b = ev.target.closest("[data-photo]");
+    if (b) { choixPhoto.dataset.q = b.dataset.photo; choixPhoto.click(); return; }
+    var r = ev.target.closest("[data-retirer-photo]"); if (!r) return;
+    var id = r.dataset.retirerPhoto, reste = (photosDe($("q-" + id).value) || []).filter(function (c) { return c !== r.dataset.chemin; });
+    changerReponse(id, reste.length ? PHOTOS + "\n" + reste.join("\n") : "").catch(function () {});
+  });
   var enregistres = {}, sauve = {};
   // Questions sans réponse enregistrée : champ vide, ou texte pas encore enregistré
   function manquantes() {
@@ -854,7 +975,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     $("cpt-" + x.id).textContent = t.value.length.toLocaleString("fr-FR") + " / " + x.max.toLocaleString("fr-FR") + " caractères";
     t.removeAttribute("aria-invalid"); $("rmsg").textContent = "";
     modifie = true; $("rstatut").textContent = "Modifications non enregistrées…";
-    etatsExercices(enregistres);
+    etatsExercices(enregistres); majPhotos(x.id);
     clearTimeout(minuteur); minuteur = setTimeout(function () { enregistrer(false).catch(function () {}); }, 2500);
   });
   $("rform").addEventListener("submit", function (ev) {
