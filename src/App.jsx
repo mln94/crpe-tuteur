@@ -4,7 +4,7 @@ import {
   BookOpen, Send, Loader2, RotateCcw, ChevronRight, ChevronDown,
   ChevronUp, Trash2, X, AlertCircle, ChevronLeft, PenLine, AlignLeft, ListChecks,
   BarChart2, User, Lightbulb, ClipboardList, HelpCircle, CheckCircle2, Lock, Timer, Repeat,
-  Target, TrendingUp,
+  Target, TrendingUp, Flag,
 } from 'lucide-react';
 // Outils de réponse (droite graduée, repère, tableau) partagés avec l'Entraîneur : définit window.OutilsReponse
 import '../landing/outils-reponse.js';
@@ -6146,7 +6146,7 @@ function StatsView() {
 // ---------------------------------------------------------------------------
 // ProfileView
 // ---------------------------------------------------------------------------
-function ProfileView({ profile, authUser, onUpdateProfile }) {
+function ProfileView({ profile, authUser, onUpdateProfile, objectif, onModifierObjectif }) {
   const [editing, setEditing]   = useState(false);
   const [prenom, setPrenom]     = useState(profile?.prenom   || '');
   const [concours, setConcours] = useState(authUser?.user_metadata?.concours || profile?.concours || '');
@@ -6174,6 +6174,21 @@ function ProfileView({ profile, authUser, onUpdateProfile }) {
           <p className="text-sm text-gray-400 truncate">{authUser?.email}</p>
         </div>
       </div>
+
+      {/* Mon objectif (nouvelle version) */}
+      {onModifierObjectif && (
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-4 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h3 className="font-semibold text-gray-800 text-sm">Mon objectif</h3>
+            <p className="text-sm text-gray-500 mt-1">
+              {objectif ? `${objectif.pct} % du programme, ${objectif.jours} jour${objectif.jours > 1 ? 's' : ''} de travail par semaine` : 'Aucun objectif fixé'}
+            </p>
+          </div>
+          <button onClick={onModifierObjectif} className="text-xs text-indigo-600 font-semibold hover:text-indigo-700 transition-colors flex-shrink-0">
+            {objectif ? 'Modifier' : 'Fixer'}
+          </button>
+        </div>
+      )}
 
       {/* Profil CRPE */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-4">
@@ -9265,7 +9280,7 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
 // SideNav — menu à gauche sur ordinateur (≥ 1100 px), même organisation que le Quiz CRPE :
 // logo en haut, onglets, compte en bas. Sur mobile, l'en-tête et la BottomNav restent affichés.
 // ---------------------------------------------------------------------------
-function SideNav({ active, onChange, unreadSupport = 0, authUser, profile }) {
+function SideNav({ active, onChange, unreadSupport = 0, authUser, profile, onObjectif }) {
   const tabs = SECTIONS_APP.filter(x => x.id !== 'compte');
   const m = authUser?.user_metadata || {};
   const nom = `${profile?.prenom || m.prenom || ''} ${profile?.nom || m.nom || ''}`.trim() || authUser?.email || '';
@@ -9306,11 +9321,29 @@ function SideNav({ active, onChange, unreadSupport = 0, authUser, profile }) {
           </button>
         );
       })}
+      {/* Raccourcis du bas : objectif et aide, au-dessus du compte */}
+      <div className="mt-auto flex flex-col gap-1 pt-3 border-t border-gray-100">
+        {authUser && onObjectif && (
+          <button onClick={onObjectif}
+            className="flex items-center gap-3 px-3.5 py-[11px] rounded-xl text-[15px] font-semibold text-left transition-colors text-gray-600 hover:bg-gray-50 hover:text-gray-900">
+            <Flag className="w-5 h-5" />
+            Mes objectifs
+          </button>
+        )}
+        <button onClick={() => onChange('support')}
+          className="flex items-center gap-3 px-3.5 py-[11px] rounded-xl text-[15px] font-semibold text-left transition-colors text-gray-600 hover:bg-gray-50 hover:text-gray-900">
+          <span className="relative">
+            <HelpCircle className="w-5 h-5" />
+            {unreadSupport > 0 && <span className="absolute -top-0.5 -right-1 w-2 h-2 bg-red-500 rounded-full border-[1.5px] border-white" />}
+          </span>
+          Aide et support
+        </button>
+      </div>
       {authUser && (
         <button
           onClick={() => onChange('compte')}
           aria-current={active === 'compte' ? 'page' : undefined}
-          className={`mt-auto mb-3 flex items-center gap-2.5 text-left rounded-xl border px-2.5 py-2.5 transition-colors ${
+          className={`mt-2 mb-3 flex items-center gap-2.5 text-left rounded-xl border px-2.5 py-2.5 transition-colors ${
             active === 'compte' ? 'border-indigo-600 bg-indigo-50' : 'border-transparent hover:bg-gray-50'}`}
           title="Mon compte : profil, aide et support"
         >
@@ -10257,7 +10290,7 @@ function AppContent({ authUser }) {
       )}
       <SiteHeader authUser={authUser} profile={profile} onSupport={() => handleTabChange('support')} />
       {NOUVELLE_APP
-        ? <SideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />
+        ? <SideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} onObjectif={() => setObjectifOuvert(true)} />
         : <AncienneSideNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} authUser={authUser} profile={profile} />}
       <BasculeVersion />
       <SerieFete serie={serieJours} />
@@ -10381,6 +10414,8 @@ function AppContent({ authUser }) {
                 profile={profile}
                 authUser={authUser}
                 onUpdateProfile={modifierProfil}
+                objectif={objectif}
+                onModifierObjectif={NOUVELLE_APP && authUser ? () => setObjectifOuvert(true) : null}
               />
             )}
             {activeTab === 'support' && <SupportView authUser={authUser} onUnreadChange={setUnreadSupport} preset={supportPreset} />}
