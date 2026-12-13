@@ -820,8 +820,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     $("rsubmit").hidden = !r.ouvert;
     afficherSoumission(r.archive ? null : r.soumis_at, r.nb_soumissions);
     afficherAnalyses(courant.analyses.length - 1);
-    var vz = $("verrou-valide"); if (vz) vz.remove();
-    if (r.verrouille) $("questions").insertAdjacentHTML("beforebegin", '<div class="verrou-valide" id="verrou-valide">🏆 <b>Sujet validé</b> (au moins ' + (r.note_validee || 16) + " / 20) : vos réponses sont verrouillées. Elles figureront dans votre rapport, téléchargeable quand vous aurez terminé le challenge.</div>");
+    bandeauValide();
     $("rstatut").textContent = r.verrouille ? "Sujet validé : réponses verrouillées." : r.archive ? "Vos anciennes réponses au sujet n° 1, en lecture seule : elles ne comptent plus, le challenge repart à zéro avec les sujets par niveau."
       : !r.ouvert ? "Les réponses étaient à rendre avant le 22 décembre à 23 h 59."
       : r.enregistre_at ? "Dernier enregistrement : " + dateCourte(r.enregistre_at) : "Vos réponses sont enregistrées automatiquement pendant que vous écrivez.";
@@ -1121,6 +1120,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     var meilleureAvant = meilleureNote(courant.analyses);
     enregistrer(true).then(function (r) {
       if (r.analyses) courant.analyses = r.analyses;
+      bandeauValide();
       // Première version à au moins 16 / 20 : sujet validé, on le fête et on propose la suite
       var derniere = courant.analyses[courant.analyses.length - 1];
       if (derniere && typeof derniere.note_globale === "number" && derniere.note_globale >= courant.seuil && !(meilleureAvant >= courant.seuil)) {
@@ -1136,6 +1136,16 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   function meilleureNote(analyses) {
     var n = (analyses || []).map(function (a) { return a.note_globale; }).filter(function (x) { return typeof x === "number"; });
     return n.length ? Math.max.apply(null, n) : null;
+  }
+  // Sujet validé (meilleure version ≥ seuil) : bandeau vert, la copie reste modifiable jusqu'à la dernière version
+  function bandeauValide() {
+    var vz = $("verrou-valide"); if (vz) vz.remove();
+    var best = courant && !courant.bonus ? meilleureNote(courant.analyses) : null;
+    if (best === null || best < courant.seuil) return;
+    var reste = courant.max - courant.analyses.length;
+    $("questions").insertAdjacentHTML("beforebegin", '<div class="verrou-valide" id="verrou-valide">🏆 <b>Sujet validé ✓</b> avec ' + fr(best) + " / 20. " +
+      (reste > 0 ? "Vous pouvez encore améliorer votre copie : " + reste + (reste > 1 ? " versions restantes" : " version restante") + ". Votre validation est acquise."
+        : "Vos " + courant.max + " versions sont utilisées.") + "</div>");
   }
   function feterValidation(note) {
     $("pop-valide-note").textContent = fr(note) + " / 20";
