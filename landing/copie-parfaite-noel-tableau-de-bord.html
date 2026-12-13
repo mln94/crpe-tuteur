@@ -1139,8 +1139,8 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   }
   function feterValidation(note) {
     $("pop-valide-note").textContent = fr(note) + " / 20";
-    $("pop-valide-txt").textContent = "Vous avez atteint " + courant.seuil + " / 20 : ce sujet est validé et vos réponses sont maintenant verrouillées. " +
-      "Elles figureront dans votre rapport de fin de challenge, que vous pourrez télécharger quand vous aurez terminé toutes vos copies. Passez au sujet suivant !";
+    $("pop-valide-txt").textContent = "Vous avez atteint " + courant.seuil + " / 20 : ce sujet est validé ! " +
+      "Vous pouvez passer au sujet suivant, ou continuer à améliorer cette copie avec vos versions restantes : la validation est acquise, elle ne se perd pas.";
     window.dataLayer && dataLayer.push({ event: "challenge_sujet_valide", sujet: courant.id, note: note });
     $("pop-valide").showModal();
   }

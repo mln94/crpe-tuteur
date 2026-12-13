@@ -1216,7 +1216,6 @@ app.post('/api/challenge/photo/:id', async (req, res) => {
     const q = (challengeQuestionsDe(ok.sujet) || []).find(x => x.id === req.body?.question);
     if (!q) return res.status(400).json({ error: 'Exercice introuvable.' });
     const { data: dej } = await supabaseAdmin.from('challenge_reponses').select('analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
-    if (challengeSujetValide(dej)) return res.status(423).json({ error: 'Sujet validé : vos réponses sont verrouillées.' });
     const chemin = challengeDossierPhotos(ok.user.id, ok.sujet, q.id) + `${Date.now()}-${randomBytes(4).toString('hex')}.jpg`;
     const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUploadUrl(chemin);
     if (error) throw new Error(error.message);
@@ -1233,7 +1232,8 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
     const { data, error } = await supabaseAdmin.from('challenge_reponses').select('reponses, soumis_at, nb_soumissions, updated_at, analyses')
       .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
     if (error) throw new Error(error.message);
-    const verrouille = !!ok.sujet.entrainement && challengeSujetValide(data);
+    // Sujet validé (16 / 20) : plus verrouillé, la personne peut utiliser toutes ses versions (décision du 13/12/2026)
+    const verrouille = false;
     // Liens d'affichage (1 h) des photos des réponses manuscrites
     const chemins = Object.values(data?.reponses || {}).flatMap(t => challengePhotosDe(t) || []);
     let photos = {};
@@ -1287,9 +1287,7 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
     const { data: avant } = await supabaseAdmin.from('challenge_reponses').select('nb_soumissions, soumis_at, analyses')
       .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
     const analysesAvant = Array.isArray(avant?.analyses) ? avant.analyses : [];
-    // Sujet validé (16 / 20 atteint) : copie verrouillée, elle figurera dans le rapport de fin de challenge
-    if (ok.sujet.entrainement && challengeSujetValide(avant))
-      return res.status(423).json({ error: `Sujet validé (au moins ${CHALLENGE_NOTE_VALIDEE} / 20) : vos réponses sont verrouillées. Elles figureront dans votre rapport, téléchargeable quand vous aurez terminé le challenge.` });
+    // Sujet validé (16 / 20 atteint) : la copie reste ouverte jusqu'à la 4e version (plus de verrou depuis le 13/12/2026)
     const base = { challenge: 'copie-parfaite-noel-2026', user_id: ok.user.id, email: String(ok.user.email || '').toLowerCase(), sujet: ok.sujet.cle };
     let maintenant = new Date().toISOString();
     if (!soumettre) {
@@ -1334,6 +1332,10 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
       input_tokens: totaux.i, output_tokens: totaux.o, cout_usd: Math.round(totaux.c * 1e6) / 1e6, ...(complete ? { soumis_at: maintenant } : {}) };
     const { error } = await supabaseAdmin.from('challenge_reponses').upsert(ligne, { onConflict: 'challenge,user_id,sujet' });
     if (error) throw new Error(error.message);
+    // Nouvelle version corrigée : le rapport de fin déjà généré (copies validées) est effacé pour être refait avec elle
+    { const { error: eR } = await supabaseAdmin.from('challenge_inscriptions').update({ rapport: null })
+        .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).not('rapport', 'is', null);
+      if (eR) console.error('[challenge rapport effacé]', eR.message); }
     challengeMajCoutsIa(ok.user.id).catch(e => console.error('[challenge coûts IA]', e.message));
     try { await challengeMajKlaviyoUsage(ok.user.id, ok.user.email); } catch (e) { console.error('[challenge usage Klaviyo]', e.message); }
     if (complete && !ok.sujet.entrainement && process.env.KLAVIYO_PRIVATE_API_KEY) {
