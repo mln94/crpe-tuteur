@@ -457,8 +457,11 @@ app.post('/api/challenge/dashboard-connexion', async (req, res) => {
     .select('id');
   if (error) { console.error('[Supabase dashboard connexion]', error.message); return res.status(500).json({ error: 'Erreur.' }); }
   const premiere = rows.length > 0;
-  if (premiere && process.env.KLAVIYO_PRIVATE_API_KEY) {
-    try { await klaviyoSetProperties(email, { connexion_dashboard: true, premiere_connexion_dashboard: new Date().toISOString() }); }
+  // derniere_connexion_dashboard : réécrite à chaque ouverture (segment « connecté mais absent depuis 3 jours »)
+  if (process.env.KLAVIYO_PRIVATE_API_KEY) {
+    const maintenant = new Date().toISOString();
+    try { await klaviyoSetProperties(email, { derniere_connexion_dashboard: dateKlaviyo(maintenant),
+      ...(premiere ? { connexion_dashboard: true, premiere_connexion_dashboard: maintenant } : {}) }); }
     catch (err) { console.error('[Klaviyo dashboard connexion]', err.message); }
   }
   res.json({ ok: true, premiere });
