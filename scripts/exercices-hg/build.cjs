@@ -2,6 +2,8 @@
 //   NODE_PATH=<outils>/node_modules HG_GEO=<dossier des geojson France> node scripts/exercices-hg/build.cjs [sortie.sql]
 // Chaque fichier data/exercices-hg/*.cjs décrit un thème : figures(L), sous-thèmes (synthèse, définitions, notions).
 // Une notion = un objectif, avec une question Facile et une question Intermédiaire (même objectif_id).
+// data/exercices-hg/inter/<thème>.cjs (facultatif) remplace la version Intermédiaire des notions qu'il cite, par objectif :
+// étude de document(s) avec questions numérotées « 1) 2) 3) », ou question unique. Dans e, {src} marque la place du crédit.
 const fs = require('fs');
 const path = require('path');
 const L = process.argv.includes('--sans-figures') ? null : require('./lib.cjs');
@@ -14,10 +16,19 @@ const lignes = [], rangees = [], erreurs = [], stats = {};
 let objectif = 0, ordre = 0;
 for (const n of fichiers) {
   const t = require(path.join(DOSSIER, `${n}.cjs`));
+  const fInter = path.join(DOSSIER, 'inter', `${n}.cjs`);
+  const inter = fs.existsSync(fInter) ? require(fInter) : {};
+  // data/exercices-hg/facile/<thème>.cjs (facultatif) : même principe pour la version Facile
+  const fFacile = path.join(DOSSIER, 'facile', `${n}.cjs`);
+  const facile = fs.existsSync(fFacile) ? require(fFacile) : {};
+  const objs = new Set(t.sousThemes.flatMap(st => st.notions.map(([o]) => o)));
+  for (const o of Object.keys(inter)) if (!objs.has(o)) erreurs.push(`${n} : objectif inconnu dans inter/${n}.cjs : ${o}`);
+  for (const o of Object.keys(facile)) if (!objs.has(o)) erreurs.push(`${n} : objectif inconnu dans facile/${n}.cjs : ${o}`);
   if (L) t.figures?.(L);
   const k = `${t.discipline}`; stats[k] ||= { notions: 0, facile: 0, inter: 0, figures: 0 }; stats[n] = { notions: 0, figures: 0 };
   for (const st of t.sousThemes) {
-    for (const [obj, ...versions] of st.notions) {
+    for (const [obj, ...vs] of st.notions) {
+      const versions = [facile[obj] || vs[0], inter[obj] || vs[1]];
       objectif++; stats[k].notions++; stats[n].notions++;
       if (versions.length !== 2) erreurs.push(`${n} : notion sans ses deux niveaux : ${obj}`);
       versions.forEach((v, i) => {
@@ -26,10 +37,11 @@ for (const n of fichiers) {
         if (v.fig && !fs.existsSync(path.join(PUB, v.fig))) erreurs.push(`${n} : figure absente : ${v.fig}`);
         if (v.fig) { stats[k].figures++; stats[n].figures++; }
         stats[k][i === 0 ? 'facile' : 'inter']++;
-        const enonce = [v.e, v.fig && v.src ? `(${v.src})` : null].filter(Boolean).join(' ') || null;
+        const enonce = (v.e && v.e.includes('{src}') ? v.e.replace('{src}', v.src ? `(${v.src})` : '') : [v.e, v.fig && v.src ? `(${v.src})` : null].filter(Boolean).join(' ')) || null;
         rangees.push({ id: ordre + 1, discipline: t.discipline, thematique: t.thematique, sous_categorie: st.nom, classe: t.classe, objectif_id: objectif, objectif_apprentissage: obj,
           niveau_difficulte: niveau, enonce, question: v.q, reponse_ideale: v.r, figure_path: v.fig ? `/exercices-hg/${v.fig}` : null, figure_source: v.src || null,
           synthese_cours: st.synthese, definition_mots_cles: st.definitions, ordre: ordre + 1 });
+        Object.defineProperties(rangees[rangees.length - 1], { _fichier: { value: n }, _revisee: { value: !!(i === 1 ? inter[obj] : facile[obj]) } });
         lignes.push(`(${ordre + 1},${q(t.discipline)},${q(t.thematique)},${q(st.nom)},${q(t.classe)},${objectif},${q(obj)},${q(niveau)},${q(enonce)},${q(v.q)},${q(v.r)},${q(v.fig ? `/exercices-hg/${v.fig}` : null)},${q(v.src || null)},${q(st.synthese)},${q(st.definitions)},${++ordre})`);
       });
     }
@@ -44,6 +56,17 @@ if (sortie) {
   for (let i = 0; i < lignes.length; i += 120) paquets.push(`insert into public.exercices_hg (${cols}) values\n${lignes.slice(i, i + 120).join(',\n')};`);
   fs.writeFileSync(sortie, `delete from public.exercices_hg;\n${paquets.join('\n')}\n`);
   console.log(`${lignes.length} questions → ${sortie}`);
+}
+
+// Mise à jour ciblée : --maj=h4-3,g3-1 maj.sql → UPDATE des versions Intermédiaire révisées de ces thèmes (par id)
+const optMaj = process.argv.find(a => a.startsWith('--maj='));
+if (optMaj) {
+  const themes = new Set(optMaj.slice(6).split(','));
+  const sortieMaj = process.argv.filter(a => a.endsWith('.sql')).pop();
+  const maj = rangees.filter(x => themes.has(x._fichier) && x._revisee)
+    .map(x => `update public.exercices_hg set enonce=${q(x.enonce)}, question=${q(x.question)}, reponse_ideale=${q(x.reponse_ideale)}, figure_path=${q(x.figure_path)}, figure_source=${q(x.figure_source)} where id=${x.id};`);
+  fs.writeFileSync(sortieMaj, maj.join('\n') + '\n');
+  console.log(`${maj.length} mises à jour → ${sortieMaj}`);
 }
 
 // Import direct dans Supabase (à lancer soi-même : node scripts/exercices-hg/build.cjs --sans-figures --import).
