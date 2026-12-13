@@ -3294,13 +3294,18 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   function profilVue() {
     st = null; tst = null; intro(false); marquerOnglet('profil'); pfEdit = null;
     root.innerHTML = '<div class="quiz-card"><p>Chargement de votre profil…</p></div>';
-    SB.auth.getSession().then(function (r) { var s = r.data.session; if (!s) return connexion(); pfUser = s.user; return chargerDomaines().then(afficherProfil); });
+    // Compte relu sur le serveur (la session du navigateur peut dater d'avant un changement de concours)
+    SB.auth.getSession().then(function (r) { var s = r.data.session; if (!s) return connexion(); pfUser = s.user;
+      return SB.auth.getUser().then(function (u) { if (u.data && u.data.user) pfUser = u.data.user; }, function () {})
+        .then(function () { return chargerDomaines(); }).then(afficherProfil); });
   }
   var pfUser = null;
   function lireProfil() {
     var p = null; try { p = JSON.parse(localStorage.getItem('crpe_profile')); } catch (e) {}
     var m = (pfUser && pfUser.user_metadata) || {};
-    return p || { prenom: m.prenom || '', concours: m.concours || '', academie: m.academie || '' };
+    // Le compte fait foi : la copie du navigateur ne sert que pour ce qu'il n'a pas (concours changé ailleurs, etc.)
+    p = p || {};
+    return { prenom: m.prenom || p.prenom || '', concours: m.concours || p.concours || '', academie: m.academie || p.academie || '' };
   }
   function afficherProfil() {
     var p = lireProfil(), e = pfEdit, initial = (p.prenom || '?')[0].toUpperCase();

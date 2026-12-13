@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, createContext, useContext, useMemo, useCallback } from 'react';
+import { Fragment, useState, useEffect, useRef, createContext, useContext, useMemo, useCallback } from 'react';
 import {
   GraduationCap, Calculator, BookMarked, Home, MessageCircle,
   BookOpen, Send, Loader2, RotateCcw, ChevronRight, ChevronDown,
@@ -721,6 +721,50 @@ function getMatiereFromThematique(thematique) {
   return null;
 }
 
+// Histoire-géographie (épreuve écrite d'application, Bac + 5, et secondes épreuves, Bac + 3) : les thèmes du programme
+// du cycle 4 (BOEN n° 31 du 30 juillet 2020), chacun rattaché à sa classe. Exercices dans exercices_hg, réponses dans
+// reponses_utilisateurs_hg ; même écran que les maths (correction par l'IA, figures : cartes, frises, documents).
+const HG_THEMES = [
+  ['histoire', '5e', 'Chrétientés et islam (VIe-XIIIe siècles), des mondes en contact'],
+  ['histoire', '5e', 'Société, Église et pouvoir politique dans l’Occident féodal (XIe-XVe siècles)'],
+  ['histoire', '5e', 'Transformations de l’Europe et ouverture sur le monde aux XVIe et XVIIe siècles'],
+  ['histoire', '4e', 'Le XVIIIe siècle. Expansions, Lumières et révolutions'],
+  ['histoire', '4e', 'L’Europe et le monde au XIXe siècle'],
+  ['histoire', '4e', 'Société, culture et politique dans la France du XIXe siècle'],
+  ['histoire', '3e', 'L’Europe, un théâtre majeur des guerres totales (1914-1945)'],
+  ['histoire', '3e', 'Le monde depuis 1945'],
+  ['histoire', '3e', 'Françaises et Français dans une République repensée'],
+  ['geographie', '5e', 'La question démographique et l’inégal développement'],
+  ['geographie', '5e', 'Des ressources limitées, à gérer et à renouveler'],
+  ['geographie', '5e', 'L’environnement, du local au planétaire'],
+  ['geographie', '4e', 'L’urbanisation du monde'],
+  ['geographie', '4e', 'Les mobilités humaines transnationales'],
+  ['geographie', '4e', 'Des espaces transformés par la mondialisation'],
+  ['geographie', '3e', 'Dynamiques territoriales de la France contemporaine'],
+  ['geographie', '3e', 'Pourquoi et comment aménager le territoire ?'],
+  ['geographie', '3e', 'La France et l’Union européenne'],
+].map(([discipline, classe, label]) => ({ matiere: 'hg', discipline, classe, id: label, label, thematique: label, niveauId: `${classe.slice(0, 1)}eme` }));
+const HG_DISCIPLINES = [['histoire', '📜 Histoire'], ['geographie', '🗺️ Géographie']];
+
+async function fetchExercicesHG(thematique, classe) {
+  if (!thematique || !classe || !SUPABASE_URL || !SUPABASE_KEY) return [];
+  try {
+    const params = new URLSearchParams({
+      thematique: `eq.${thematique}`,
+      classe:     `eq.${classe}`,
+      select:     'id,discipline,objectif_id,objectif_apprentissage,thematique,sous_categorie,classe,niveau_difficulte,enonce,question,reponse_ideale,figure_path,figure_svg,figure_masquee,outil_reponse,synthese_cours,definition_mots_cles',
+      order:      'id.asc',
+    });
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/exercices_hg?${params}`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+    });
+    if (!res.ok) return [];
+    return await res.json();
+  } catch {
+    return [];
+  }
+}
+
 async function fetchExercicesMaths(thematique, classe) {
   if (!thematique || !classe || !SUPABASE_URL || !SUPABASE_KEY) return [];
   try {
@@ -919,22 +963,26 @@ let notionsBanqueCache = null; // { francais: Set, maths: Set, index: Map object
 async function fetchNotionsBanque() {
   if (notionsBanqueCache) return notionsBanqueCache;
   const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
-  const [fr, ma] = await Promise.all([
+  const [fr, ma, hg] = await Promise.all([
     fetch(`${SUPABASE_URL}/rest/v1/exercices_francais_v?select=objectif,thematique,niveau,sous_categorie`, { headers }).then(r => (r.ok ? r.json() : [])),
     fetch(`${SUPABASE_URL}/rest/v1/exercices_maths?select=objectif_apprentissage,thematique,classe,sous_categorie`, { headers }).then(r => (r.ok ? r.json() : [])),
+    fetch(`${SUPABASE_URL}/rest/v1/exercices_hg?select=objectif_apprentissage,thematique,classe,sous_categorie`, { headers }).then(r => (r.ok ? r.json() : [])),
   ]);
-  const rowsFr = Array.isArray(fr) ? fr : [], rowsMa = Array.isArray(ma) ? ma : [];
+  const rowsFr = Array.isArray(fr) ? fr : [], rowsMa = Array.isArray(ma) ? ma : [], rowsHg = Array.isArray(hg) ? hg : [];
   const index = new Map();
   rowsFr.forEach(r => { if (r.objectif) index.set(`francais|${r.objectif}`, { matiere: 'francais', objectif: r.objectif, thematique: r.thematique, classe: r.niveau, sous_categorie: r.sous_categorie }); });
   rowsMa.forEach(r => { if (r.objectif_apprentissage) index.set(`maths|${r.objectif_apprentissage}`, { matiere: 'maths', objectif: r.objectif_apprentissage, thematique: r.thematique, classe: r.classe, sous_categorie: r.sous_categorie }); });
+  rowsHg.forEach(r => { if (r.objectif_apprentissage) index.set(`hg|${r.objectif_apprentissage}`, { matiere: 'hg', objectif: r.objectif_apprentissage, thematique: r.thematique, classe: r.classe, sous_categorie: r.sous_categorie }); });
   // Nombre de questions de la banque par groupe de notions (matière + thème)
   const questions = {};
   rowsFr.forEach(r => { if (r.objectif) questions[`francais|${r.thematique}`] = (questions[`francais|${r.thematique}`] || 0) + 1; });
   rowsMa.forEach(r => { if (r.objectif_apprentissage) questions[`maths|${r.thematique}`] = (questions[`maths|${r.thematique}`] || 0) + 1; });
+  rowsHg.forEach(r => { if (r.objectif_apprentissage) questions[`hg|${r.thematique}`] = (questions[`hg|${r.thematique}`] || 0) + 1; });
   const res = {
     questions,
     francais: new Set(rowsFr.map(r => r.objectif).filter(Boolean)),
     maths:    new Set(rowsMa.map(r => r.objectif_apprentissage).filter(Boolean)),
+    hg:       new Set(rowsHg.map(r => r.objectif_apprentissage).filter(Boolean)),
     index,
   };
   if (res.francais.size || res.maths.size) notionsBanqueCache = res;
@@ -946,10 +994,11 @@ async function fetchTuteurProgress(userId) {
   try {
     const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
     const params = new URLSearchParams({ user_id: `eq.${userId}`, select: 'id,id_question_completee,objectif,tentative,note_globale,note_crpe,created_at' });
-    const [banque, fr, ma] = await Promise.all([
+    const [banque, fr, ma, hg] = await Promise.all([
       fetchNotionsBanque(),
       fetch(`${SUPABASE_URL}/rest/v1/reponses_utilisateurs_francais?${params}`, { headers }).then(r => (r.ok ? r.json() : [])),
       fetch(`${SUPABASE_URL}/rest/v1/reponses_utilisateurs_math?${params}`, { headers }).then(r => (r.ok ? r.json() : [])),
+      fetch(`${SUPABASE_URL}/rest/v1/reponses_utilisateurs_hg?${params}`, { headers }).then(r => (r.ok ? r.json() : [])),
     ]);
     const note = (r) => r.note_globale ?? r.note_crpe ?? null;
     // Groupes de notions (matière + thème), et par classe : notions au total et acquises
@@ -991,9 +1040,11 @@ async function fetchTuteurProgress(userId) {
       });
       return { total: set.size, acquises, travaillees: best.size };
     };
-    const rowsFr = Array.isArray(fr) ? fr : [], rowsMa = Array.isArray(ma) ? ma : [];
+    const rowsFr = Array.isArray(fr) ? fr : [], rowsMa = Array.isArray(ma) ? ma : [], rowsHg = Array.isArray(hg) ? hg : [];
     const francais = parMatiere(rowsFr, banque.francais, 'francais');
     const maths    = parMatiere(rowsMa, banque.maths, 'maths');
+    // Histoire-géo : progression par thème et exercices du jour, mais pas dans la barre du haut (français et maths)
+    parMatiere(rowsHg, banque.hg || new Set(), 'hg');
     Object.values(groupes).forEach(g => {
       g.enCours = Math.max(0, g.travaillees.size - g.acquises);
       g.moyenne = g.nbNotes ? Math.round(g.sommeNotes / g.nbNotes * 10) / 10 : null;
@@ -1001,13 +1052,15 @@ async function fetchTuteurProgress(userId) {
       delete g.travaillees; delete g.vues;
     });
     // Questions de la banque pas encore faites (barre du haut)
-    const questionsBanque = Object.values(groupes).reduce((a, g) => a + (g.questions || 0), 0);
-    const questionsRestantes = Object.values(groupes).reduce((a, g) => a + Math.max(0, (g.questions || 0) - g.faites), 0);
-    const toutes = [...rowsFr, ...rowsMa];
+    const groupesBarre = Object.entries(groupes).filter(([k]) => !k.startsWith('hg|')).map(([, g]) => g);
+    const questionsBanque = groupesBarre.reduce((a, g) => a + (g.questions || 0), 0);
+    const questionsRestantes = groupesBarre.reduce((a, g) => a + Math.max(0, (g.questions || 0) - g.faites), 0);
+    const toutes = [...rowsFr, ...rowsMa, ...rowsHg];
     // Réponses datées (objectif du jour, rapports de séance) : at, note, tentative, matière, objectif
     const reponses = [
       ...rowsFr.map(r => ({ at: r.created_at, note: note(r), t: r.tentative ?? 1, m: 'francais', obj: r.objectif })),
       ...rowsMa.map(r => ({ at: r.created_at, note: note(r), t: r.tentative ?? 1, m: 'maths', obj: r.objectif })),
+      ...rowsHg.map(r => ({ at: r.created_at, note: note(r), t: r.tentative ?? 1, m: 'hg', obj: r.objectif })),
     ].filter(r => r.at).sort((a, b) => (a.at < b.at ? -1 : 1));
     const premieres = toutes.filter(r => (r.tentative ?? 1) === 1);
     const notes = premieres.map(note).filter(n => n != null);
@@ -1382,6 +1435,7 @@ function extractNotesFromText(text) {
     if (lbl.includes('écriture'))    notes.ecriture    = val;
     else if (lbl.includes('ortho'))  notes.orthographe = val;
     else if (lbl.includes('calcul')) notes.calcul      = val;
+    else if (lbl.includes('connaissance')) notes.connaissances = val;
     else if (lbl.includes('méthode')) notes.methode    = val;
     else if (lbl.includes('crpe'))   notes.crpe        = val;
     else if (lbl.includes('global')) notes.globale     = val;
@@ -4053,7 +4107,8 @@ function OutilsReponse({ outils, onInsert }) {
 // ---------------------------------------------------------------------------
 // MathBanqueView — math exercise bank with 5-thematic menu
 // ---------------------------------------------------------------------------
-function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initialThematique = null, initialClasseId = null, progress = null, revision = null }) {
+function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initialThematique = null, initialClasseId = null, progress = null, revision = null, matiere = 'maths' }) {
+  const hg = matiere === 'hg'; // histoire-géographie : même écran, autre banque, autre correcteur
   const preset = !!(initialThematique && initialClasseId);
   const [step, setStep]                         = useState(preset ? 'exercises' : 'thematique');
   const [selectedThematique, setSelectedThematique] = useState(preset ? initialThematique : null);
@@ -4154,11 +4209,11 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
     setInput('');
     setMessages([]);
     setOptions([]);
-    const data = await fetchExercicesMaths(thematique, classe);
+    const data = await (hg ? fetchExercicesHG : fetchExercicesMaths)(thematique, classe);
     setBanque(data);
     // Niveau choisi sans exercice pour ce thème et cette classe : niveau Facile
     if (!revision && diff === 'Intermédiaire' && !data.some(e => niveauExo(e) === diff)) { diff = 'Facile'; setDifficulte(diff); }
-    const shuffled = revision ? exercicesDejaFaits(data, revision.lignes, 'objectif_apprentissage') : await ordonnerParPriorite(shuffleArray(diff === 'Mélange' ? data : data.filter(e => niveauExo(e) === diff)), 'maths', 'objectif_apprentissage', authUser?.id || storage.get('crpe_user_id'));
+    const shuffled = revision ? exercicesDejaFaits(data, revision.lignes, 'objectif_apprentissage') : await ordonnerParPriorite(shuffleArray(diff === 'Mélange' ? data : data.filter(e => niveauExo(e) === diff)), matiere, 'objectif_apprentissage', authUser?.id || storage.get('crpe_user_id'));
     setExercises(shuffled);
     setLoadingEx(false);
     setAwaitingStart(shuffled.length > 0);
@@ -4301,12 +4356,12 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
     setStreamingText('');
     setPhase('correction');
 
-    const prompt = buildMathCorrectionPrompt(ex, content, tentative);
+    const prompt = hg ? buildHGCorrectionPrompt(ex, content, tentative) : buildMathCorrectionPrompt(ex, content, tentative);
 
     try {
       await streamClaude(
         [{ role: 'user', content: prompt }],
-        'Tu es un correcteur expert en mathématiques cycle 4 pour le CRPE. Sois précis, bienveillant et rigoureux.',
+        hg ? HG_CORRECTEUR_SYSTEM : 'Tu es un correcteur expert en mathématiques cycle 4 pour le CRPE. Sois précis, bienveillant et rigoureux.',
         (chunk) => setStreamingText(chunk),
         (final) => {
           setStreamingText('');
@@ -4325,8 +4380,27 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
             const mathNotes = extractNotesFromText(final);
             // Un seul session_id par série d'exercices, pour que l'historique
             // regroupe les tentatives 1 et 2 d'une même question.
-            if (!sessionIdRef.current) sessionIdRef.current = `math_sess_${userId}_${Date.now()}`;
-            supabaseInsert('reponses_utilisateurs_math', {
+            if (!sessionIdRef.current) sessionIdRef.current = `${hg ? 'hg' : 'math'}_sess_${userId}_${Date.now()}`;
+            if (hg) supabaseInsert('reponses_utilisateurs_hg', {
+              user_id:        userId,
+              session_id:     sessionIdRef.current,
+              discipline:     ex.discipline || null,
+              classe:         ex.classe || null,
+              thematique:     ex.thematique || null,
+              sous_categorie: ex.sous_categorie || null,
+              objectif:       ex.objectif_apprentissage || null,
+              question:       ex.question || null,
+              reponse:        content,
+              reponse_ideale: ex.reponse_ideale || null,
+              id_question_completee: ex.id,
+              tentative,
+              note_connaissances: mathNotes.connaissances ?? null,
+              note_methode: mathNotes.methode ?? null,
+              note_crpe:    mathNotes.crpe    ?? null,
+              note_globale: mathNotes.globale ?? null,
+              conseils:     extractMathConseils(final),
+            });
+            else supabaseInsert('reponses_utilisateurs_math', {
               user_id:        userId,
               session_id:     sessionIdRef.current,
               classe:         ex.classe || null,
@@ -4496,14 +4570,14 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
 
       {/* Chat area */}
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-2 min-[1100px]:px-0 min-[1100px]:pt-0">
-        <SerieEntete matiere="maths" thematique={selectedThematique} classe={NIVEAU_TO_CLASSE[selectedClasseId]} progress={progress}
+        <SerieEntete matiere={matiere} thematique={selectedThematique} classe={NIVEAU_TO_CLASSE[selectedClasseId]} progress={progress}
           difficulte={difficulte} onDifficulte={revision ? null : (d) => demarrerSerie(selectedThematique, selectedClasseId, d)} nbFacile={nbParNiveau.Facile} nbInter={nbParNiveau['Intermédiaire']} repondues={reponduesSerie} />
         <div className="bg-white border border-gray-200 rounded-[18px] px-4 py-4 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]">
         {awaitingStart ? (
           <>
             <ChatBubble msg={{
               role: 'assistant',
-              content: revision ? messageRevision(selectedThematique, getNiveauLabel(selectedClasseId), exercises.length) : `Vous travaillez sur **${selectedThematique}** — **${getNiveauLabel(selectedClasseId)}** — **Cycle 4**.\n\nLes sous-catégories et les objectifs de chaque question correspondent aux **programmes officiels du cycle 4 de l'Éducation nationale**.\n\nVoici comment fonctionne la session :\n\n1. Choisissez le **niveau** (Facile ou Intermédiaire) en haut, puis lancez une **série de ${SERIE_TAILLE} questions**. En facile, dès que votre réponse obtient au moins ${NOTION_ACQUISE}/10, la **version intermédiaire** de la même notion vous est proposée.\n2. Rédigez votre réponse dans le champ ci-dessous. **L'IA corrige et note votre production.**\n3. Vous avez **jusqu'à ${MAX_TENTATIVES} tentatives** par question pour parfaire votre réponse : c'est en la réécrivant, correction après correction, qu'on prend l'habitude de bien rédiger.\n4. Les questions que vous n'avez **jamais faites passent en premier**, puis celles à revoir : en suivant les séries, vous passez par toutes les notions.\n5. Consultez la **synthèse du cours** ou les **définitions des mots clés** via les boutons dédiés.\n\n${questionsRepondues ? `${questionsReponduesPhrase(questionsRepondues, 'maths', [selectedThematique], NIVEAU_TO_CLASSE[selectedClasseId], getNiveauLabel(selectedClasseId))}\n\n` : ''}${exercises.length} exercice${exercises.length > 1 ? 's' : ''} disponible${exercises.length > 1 ? 's' : ''} pour cette sélection.`,
+              content: revision ? messageRevision(selectedThematique, getNiveauLabel(selectedClasseId), exercises.length) : `Vous travaillez sur **${selectedThematique}** — **${getNiveauLabel(selectedClasseId)}** — **Cycle 4**.\n\nLes sous-catégories et les objectifs de chaque question correspondent aux **programmes officiels du cycle 4 de l'Éducation nationale**.\n\nVoici comment fonctionne la session :\n\n1. Choisissez le **niveau** (Facile ou Intermédiaire) en haut, puis lancez une **série de ${SERIE_TAILLE} questions**. En facile, dès que votre réponse obtient au moins ${NOTION_ACQUISE}/10, la **version intermédiaire** de la même notion vous est proposée.\n2. Rédigez votre réponse dans le champ ci-dessous. **L'IA corrige et note votre production.**\n3. Vous avez **jusqu'à ${MAX_TENTATIVES} tentatives** par question pour parfaire votre réponse : c'est en la réécrivant, correction après correction, qu'on prend l'habitude de bien rédiger.\n4. Les questions que vous n'avez **jamais faites passent en premier**, puis celles à revoir : en suivant les séries, vous passez par toutes les notions.\n5. Consultez la **synthèse du cours** ou les **définitions des mots clés** via les boutons dédiés.${hg ? `\n6. Comme le jour de l'épreuve, de nombreuses questions s'appuient sur un **document** : carte, frise, graphique, œuvre ou texte. Lisez-le avant de répondre.` : ''}\n\n${!hg && questionsRepondues ? `${questionsReponduesPhrase(questionsRepondues, 'maths', [selectedThematique], NIVEAU_TO_CLASSE[selectedClasseId], getNiveauLabel(selectedClasseId))}\n\n` : ''}${exercises.length} exercice${exercises.length > 1 ? 's' : ''} disponible${exercises.length > 1 ? 's' : ''} pour cette sélection.`,
             }} />
             <div className="pl-11 mt-1 mb-2 flex flex-col gap-2">
               <button onClick={startMathSession} disabled={!exercises.length} className={BTN_SERIE}>
@@ -4528,7 +4602,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
           <>
             <ChatBubble msg={{
               role: 'assistant',
-              content: `Vous avez utilisé toutes vos questions d'essai gratuites en **Mathématiques**.\n\nSi vous avez besoin d'un peu plus d'essai, ou simplement pour nous faire une remarque sur le produit, contactez-nous à **contact@passcrpe.fr**.\n\nSinon, vous pouvez débloquer l'accès complet dès maintenant, ou revenir à l'écran principal.`,
+              content: `Vous avez utilisé toutes vos questions d'essai gratuites en **${hg ? 'Histoire-géographie' : 'Mathématiques'}**.\n\nSi vous avez besoin d'un peu plus d'essai, ou simplement pour nous faire une remarque sur le produit, contactez-nous à **contact@passcrpe.fr**.\n\nSinon, vous pouvez débloquer l'accès complet dès maintenant, ou revenir à l'écran principal.`,
             }} />
             <div className="pl-11 mt-1 mb-2 flex flex-wrap gap-2">
               <button
@@ -4565,7 +4639,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
       {/* Input : caché tant que la série n'est pas lancée (le texte d'introduction s'affiche en entier) */}
       {awaitingStart ? <div className="flex-shrink-0" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }} /> : (
       <div className="px-4 pt-3 min-[1100px]:px-0 flex-shrink-0" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }}>
-        {!inputDisabled && ex?.id === 11 && (
+        {!inputDisabled && !hg && ex?.id === 11 && (
           <NumberLineAnswer onInsert={(text) => setInput(prev => (prev ? `${prev}\n\n${text}` : text))} />
         )}
         {!inputDisabled && Array.isArray(ex?.outil_reponse) && ex.outil_reponse.length > 0 && (
@@ -4575,7 +4649,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
             onInsert={(text) => setInput(prev => (prev ? `${prev}\n\n${text}` : text))}
           />
         )}
-        {!inputDisabled && EXERCISE_ANSWER_TABLES[ex?.id] && (
+        {!inputDisabled && !hg && EXERCISE_ANSWER_TABLES[ex?.id] && (
           <AnswerTable
             rows={EXERCISE_ANSWER_TABLES[ex.id]}
             onInsert={(text) => setInput(prev => (prev ? `${prev}\n\n${text}` : text))}
@@ -7378,11 +7452,13 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   const groupes = [
     { titre: bac5 ? 'Épreuves écrites disciplinaires' : 'Premières épreuves d’admissibilité',
       items: [{ id: 'francais', label: 'Français', emoji: '✍️' }, { id: 'maths', label: 'Mathématiques', emoji: '🔢' }] },
-    { titre: bac5 ? 'Épreuve écrite d’application' : 'Secondes épreuves d’admissibilité', bientot: true,
-      items: (bac5 ? EXO_MATIERES_AVENIR : secondesEpreuvesBac3(authUser)).map(([id, label, emoji]) => ({ id, label, emoji })) },
+    // Histoire-géographie ouverte ; les autres matières de l'épreuve sont à venir
+    { titre: bac5 ? 'Épreuve écrite d’application' : 'Secondes épreuves d’admissibilité',
+      items: (bac5 ? EXO_MATIERES_AVENIR : secondesEpreuvesBac3(authUser)).map(([id, label, emoji]) => ({ id: ['hg', 'histoire_geographie'].includes(id) ? 'hg' : id, label, emoji, bientot: !['hg', 'histoire_geographie'].includes(id) })) },
   ];
   const themesDe = (m) => (m === 'francais'
     ? FRANCAIS_TOPICS.map(t => ({ matiere: 'francais', id: t.id, label: t.label, thematique: TOPIC_TO_THEMATIQUE[t.id] }))
+    : m === 'hg' ? HG_THEMES
     : GROUPES_PARCOURS.filter(x => x.matiere === 'maths'));
   const prog = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
   const totalMatiere = (m) => themesDe(m).reduce((a, x) => { const p = prog(x); return { t: a.t + (p?.total || 0), a: a.a + (p?.acquises || 0) }; }, { t: 0, a: 0 });
@@ -7449,17 +7525,17 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
             </div>
             {groupes.map(g => (
               <section key={g.titre} className="mt-6">
-                <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-gray-500">{g.titre}{g.bientot && badgeAvenir}</h2>
+                <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-gray-500">{g.titre}</h2>
                 <div className="mt-2.5 grid min-[600px]:grid-cols-2 gap-3">
                   {g.items.map(c => {
-                    const t = !g.bientot && totalMatiere(c.id);
+                    const t = !c.bientot && totalMatiere(c.id);
                     return (
-                      <button key={c.id} disabled={g.bientot} onClick={() => { setMatiere(c.id); setEtape('themes'); }}
-                        className={`flex items-center gap-3.5 text-left bg-white border border-gray-200 rounded-[18px] p-4 transition ${g.bientot ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-300 hover:shadow-sm'}`}>
+                      <button key={c.id} disabled={c.bientot} onClick={() => { setMatiere(c.id); setEtape('themes'); }}
+                        className={`flex items-center gap-3.5 text-left bg-white border border-gray-200 rounded-[18px] p-4 transition ${c.bientot ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-300 hover:shadow-sm'}`}>
                         <span className="text-2xl w-11 h-11 grid place-items-center rounded-xl bg-gray-50">{c.emoji}</span>
                         <span className="min-w-0">
                           <b className="block text-[15px] text-gray-900">{c.label}</b>
-                          <small className="block text-[13px] text-gray-500">{g.bientot ? 'À venir' : t.t ? `${nfr(t.a)} / ${nfr(t.t)} notions acquises` : ' '}</small>
+                          <small className="block text-[13px] text-gray-500">{c.bientot ? 'À venir' : t.t ? `${nfr(t.a)} / ${nfr(t.t)} notions acquises` : c.id === 'hg' ? '18 thèmes du programme · cartes et documents' : ' '}</small>
                         </span>
                       </button>
                     );
@@ -7473,15 +7549,18 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
         {etape === 'themes' && matiere && (
           <>
             {retour('choix', 'Matières')}
-            <h1 className="text-2xl font-bold text-gray-900">{matiere === 'francais' ? '✍️ Français' : '🔢 Mathématiques'} : choisissez un thème</h1>
-            <p className="mt-1 text-gray-500">{niveau === 'Mélange' ? 'Niveaux mélangés' : `Niveau ${niveau.toLowerCase()}`} · {classeChoix === 'auto' ? 'la série démarre à la classe qui a encore des notions à acquérir (5e, puis 4e, puis 3e)' : `exercices de ${PARCOURS_CLASSES.find(([id]) => id === classeChoix)[1]}`}.</p>
+            <h1 className="text-2xl font-bold text-gray-900">{matiere === 'francais' ? '✍️ Français' : matiere === 'hg' ? '🌍 Histoire-géographie' : '🔢 Mathématiques'} : choisissez un thème</h1>
+            <p className="mt-1 text-gray-500">{niveau === 'Mélange' ? 'Niveaux mélangés' : `Niveau ${niveau.toLowerCase()}`} · {matiere === 'hg' ? 'les thèmes du programme du cycle 4, chacun dans sa classe (5e, 4e, 3e)' : classeChoix === 'auto' ? 'la série démarre à la classe qui a encore des notions à acquérir (5e, puis 4e, puis 3e)' : `exercices de ${PARCOURS_CLASSES.find(([id]) => id === classeChoix)[1]}`}.</p>
             {choixNiveau}
             <div className="mt-5 flex flex-col gap-3">
-              {themesDe(matiere).map(x => {
+              {themesDe(matiere).map((x, k, liste) => {
                 const p = prog(x), pc = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
-                const [, classe] = PARCOURS_CLASSES.find(([id]) => id === classeChoix) || classeConseilleeDe(progress, x);
+                const [, classe] = x.matiere === 'hg' ? [null, x.classe] : PARCOURS_CLASSES.find(([id]) => id === classeChoix) || classeConseilleeDe(progress, x);
+                const titreDiscipline = x.matiere === 'hg' && liste[k - 1]?.discipline !== x.discipline ? HG_DISCIPLINES.find(([d]) => d === x.discipline)?.[1] : null;
                 return (
-                  <button key={x.id} onClick={() => onLancer(x, classeChoix)} className="text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
+                  <Fragment key={x.id}>
+                  {titreDiscipline && <h2 className={`text-[13px] font-extrabold uppercase tracking-wide text-gray-500 ${k ? 'mt-3' : ''}`}>{titreDiscipline}</h2>}
+                  <button onClick={() => onLancer(x, classeChoix)} className="text-left bg-white border border-gray-200 rounded-[18px] p-4 hover:border-indigo-300 hover:shadow-sm transition">
                     <div className="flex items-baseline justify-between gap-3">
                       <b className="text-[15px] text-gray-900">{x.label}</b>
                       <span className="shrink-0 text-[12px] font-bold rounded-full px-2 py-0.5 bg-indigo-50 text-indigo-700">📘 {classe}</span>
@@ -7489,6 +7568,7 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
                     <div className="mt-2 h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className="block h-full bg-indigo-600" style={{ width: `${pc}%` }} /></div>
                     <small className="block mt-1.5 text-[13px] text-gray-500">{p?.total ? `${nfr(p.acquises)} / ${nfr(p.total)} notions acquises` : ' '}</small>
                   </button>
+                  </Fragment>
                 );
               })}
             </div>
@@ -8551,7 +8631,7 @@ function epreuvesEcrit(concours) {
 // au milieu l'en-tête du thème puis le bloc où l'on répond.
 function AvecSommaire({ matiere, actif, progress, onChoisir, onBack, niveau, onNiveau, children }) {
   // Bloc de gauche : le thème en cours et le choix de la classe (5e, 4e, 3e), pas la liste des thèmes
-  const groupes = matiere === 'francais' ? GROUPES_FRANCAIS : GROUPES_MATHS;
+  const groupes = matiere === 'francais' ? GROUPES_FRANCAIS : matiere === 'hg' ? HG_THEMES : GROUPES_MATHS;
   const x = groupes.find(y => y.id === actif || y.thematique === actif) || null;
   const p = x ? progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null : null;
   const pct = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
@@ -8560,8 +8640,8 @@ function AvecSommaire({ matiere, actif, progress, onChoisir, onBack, niveau, onN
     <div className="flex-1 min-h-0 flex flex-col min-[1100px]:flex-row min-[1100px]:gap-5">
       <aside className="flex-shrink-0 px-4 pt-3 min-[1100px]:px-0 min-[1100px]:pt-0 min-[1100px]:w-[270px] min-[1100px]:overflow-y-auto min-[1100px]:pb-6">
         <div className="bg-white border border-gray-200 rounded-[18px] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]">
-          <button onClick={onBack} className="text-[13px] font-bold text-indigo-700 hover:text-indigo-900">← Mon parcours</button>
-          <span className="block text-xs font-extrabold text-rose-600 mt-2">Étape 1 · Admissibilité · {fr ? '✍️ Français' : '🔢 Maths'}</span>
+          <button onClick={onBack} className="text-[13px] font-bold text-indigo-700 hover:text-indigo-900">← {matiere === 'hg' ? 'Retour' : 'Mon parcours'}</button>
+          <span className="block text-xs font-extrabold text-rose-600 mt-2">{matiere === 'hg' ? `Admissibilité · 🌍 ${x?.discipline === 'geographie' ? 'Géographie' : 'Histoire'} · ${x?.classe || ''}` : `Étape 1 · Admissibilité · ${fr ? '✍️ Français' : '🔢 Maths'}`}</span>
           <span className="block text-base font-bold text-gray-900 mt-0.5 leading-snug">{x?.label || actif || 'Thème'}</span>
           {p && <span className="block text-[13px] text-gray-600 mt-0.5"><b className="text-gray-800">{nfr(p.acquises)} / {nfr(p.total)}</b> notions acquises</span>}
           {p && <span className="block h-1.5 rounded-full bg-gray-100 overflow-hidden mt-2"><i className="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${pct}%` }} /></span>}
@@ -9871,8 +9951,12 @@ function AppContent({ authUser }) {
   };
 
   useEffect(() => {
-    const saved = storage.get('crpe_profile');
+    // Profil gardé dans le navigateur : le compte fait foi (concours, prénom, académie changés ailleurs : Quiz, challenge, admin)
+    const m = authUser?.user_metadata || {};
+    const saved0 = storage.get('crpe_profile');
+    const saved = saved0 && { ...saved0, ...Object.fromEntries(['prenom', 'concours', 'academie'].filter(k => !champVide(m[k])).map(k => [k, m[k]])) };
     if (saved) {
+      storage.set('crpe_profile', saved);
       setProfile(saved);
     } else if (authUser?.user_metadata) {
       const { prenom, concours, academie } = authUser.user_metadata;
@@ -9987,9 +10071,9 @@ function AppContent({ authUser }) {
     setAutoResumeBanque(false);
     setShowBanqueView(true);
   };
-  const lancerMathsParcours = (thematique, classeId) => {
+  const lancerMathsParcours = (thematique, classeId, matiere = 'maths') => {
     setRevision(null);
-    setMathPreset({ thematique, classeId });
+    setMathPreset({ thematique, classeId, matiere });
     setShowMathBanqueView(true);
   };
 
@@ -10015,6 +10099,7 @@ function AppContent({ authUser }) {
     setShowTopicPicker(false);
     setShowClassPicker(false);
     if (x.matiere === 'francais') { setShowMathBanqueView(false); setMathPreset(null); lancerFrancaisParcours(x.id, niveauId); }
+    else if (x.matiere === 'hg') { setShowBanqueView(false); setAutoResumeBanque(false); lancerMathsParcours(x.thematique, x.niveauId, 'hg'); } // classe du thème
     else { setShowBanqueView(false); setAutoResumeBanque(false); lancerMathsParcours(x.thematique, niveauId); }
   };
   // Départ du calendrier par quinzaines : la date d'inscription, ou le jour où le parcours a été recommencé
@@ -10183,10 +10268,11 @@ function AppContent({ authUser }) {
         <SeanceBarre progress={tuteurProgress} />
         <SeancePause />
         {showMathBanqueView ? (
-          <AvecSommaire matiere="maths" actif={mathPreset?.thematique} progress={tuteurProgress} onChoisir={lancerGroupe} onBack={fermerMaths}
-            niveau={mathPreset?.classeId} onNiveau={revision ? null : (id) => setMathPreset(p => ({ ...p, classeId: id }))}>
+          <AvecSommaire matiere={mathPreset?.matiere === 'hg' ? 'hg' : 'maths'} actif={mathPreset?.thematique} progress={tuteurProgress} onChoisir={lancerGroupe} onBack={fermerMaths}
+            niveau={mathPreset?.classeId} onNiveau={revision || mathPreset?.matiere === 'hg' ? null : (id) => setMathPreset(p => ({ ...p, classeId: id }))}>
           <MathBanqueView
-            key={`${mathPreset ? `${mathPreset.thematique}-${mathPreset.classeId}` : 'libre'}${revision ? '-revision' : ''}`}
+            key={`${mathPreset ? `${mathPreset.matiere || 'maths'}-${mathPreset.thematique}-${mathPreset.classeId}` : 'libre'}${revision ? '-revision' : ''}`}
+            matiere={mathPreset?.matiere || 'maths'}
             revision={revision}
             initialThematique={mathPreset?.thematique}
             initialClasseId={mathPreset?.classeId}
@@ -10455,6 +10541,51 @@ ${tentative < MAX_TENTATIVES
 }`;
 }
 const MATH_CORRECTEUR_SYSTEM = 'Tu es un correcteur expert en mathématiques cycle 4 pour le CRPE. Sois précis, bienveillant et rigoureux.';
+// Histoire-géographie : réponse courte de candidat, notée sur les connaissances (exactitude, repères, vocabulaire) et la méthode
+// (lecture du document, justification, rédaction)
+const HG_CORRECTEUR_SYSTEM = 'Tu es un correcteur expert en histoire-géographie (programme du cycle 4) pour le CRPE. Sois précis, bienveillant et rigoureux sur l\'exactitude des faits, des dates et des localisations.';
+function buildHGCorrectionPrompt(ex, content, tentative) {
+  return `Tu corriges la réponse d'un candidat au CRPE à une question d'${ex.discipline === 'geographie' ? 'géographie' : 'histoire'} (programme du cycle 4).
+
+Thème : ${ex.thematique}
+Sous-thème : ${ex.sous_categorie}
+Objectif : ${ex.objectif_apprentissage}
+Niveau : ${ex.classe} — ${niveauExo(ex)}
+
+Énoncé et document (le candidat voit aussi la figure : carte, frise, graphique, œuvre ; sa description utile figure dans l'énoncé) :
+${ex.enonce || '(pas de document)'}
+
+Question :
+${ex.question}
+
+Réponse attendue (ne pas divulguer directement, sert uniquement à évaluer ; une réponse juste formulée autrement, ou plus complète, est acceptée) :
+${ex.reponse_ideale}
+
+Réponse du candidat (tentative ${tentative}) :
+${content}
+
+---
+
+Fournis une correction COURTE, bienveillante et directe, lisible en quelques secondes. Vouvoie le candidat. Pas d'astérisques, pas de tirets en début de ligne, pas de phrase d'introduction ni de conclusion. N'invente aucun fait : si tu signales une erreur, appuie-toi sur la réponse attendue. Commence par ces 3 lignes, en respectant leurs limites, puis donne les notes exactement au format demandé :
+
+Sur le fond : [1 ou 2 phrases courtes, 35 mots au total maximum : exactitude des faits, dates, lieux, notions ; ce qui manque]
+Sur la forme : [1 phrase, 20 mots maximum : précision du vocabulaire historique ou géographique, appui sur le document, rédaction]
+Conseil : [1 phrase, 20 mots maximum : l'action la plus utile pour la prochaine tentative]
+
+Note connaissances : X/10
+Note méthode : X/10
+Note CRPE : X/10
+Note globale : X/10
+
+${tentative < MAX_TENTATIVES
+  ? `Tentative ${tentative} sur ${MAX_TENTATIVES}${tentative === 1 ? ` : vous pouvez réécrire votre réponse jusqu'à ${MAX_TENTATIVES} fois pour la parfaire.` : '.'}
+
+**[N]** **[R]** **[S]** **[D]** **[O]**`
+  : `Vous avez utilisé vos ${MAX_TENTATIVES} tentatives.
+
+**[R]** **[S]** **[D]** **[O]**`
+}`;
+}
 const FR_CORRECTEUR_SYSTEM = 'Tu es un correcteur expert pour le CRPE. Réponds en français, de manière concise et structurée.';
 
 function AdminQuestionBrowser({ onLogout }) {

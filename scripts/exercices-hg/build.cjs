@@ -1,0 +1,62 @@
+// Construit la banque d'histoire-géographie : figures (public/exercices-hg) et SQL d'import (exercices_hg).
+//   NODE_PATH=<outils>/node_modules HG_GEO=<dossier des geojson France> node scripts/exercices-hg/build.cjs [sortie.sql]
+// Chaque fichier data/exercices-hg/*.cjs décrit un thème : figures(L), sous-thèmes (synthèse, définitions, notions).
+// Une notion = un objectif, avec une question Facile et une question Intermédiaire (même objectif_id).
+const fs = require('fs');
+const path = require('path');
+const L = process.argv.includes('--sans-figures') ? null : require('./lib.cjs');
+const DOSSIER = path.join(__dirname, '../../data/exercices-hg');
+const PUB = path.join(__dirname, '../../public/exercices-hg');
+const ORDRE = ['h5-1', 'h5-2', 'h5-3', 'h4-1', 'h4-2', 'h4-3', 'h3-1', 'h3-2', 'h3-3', 'g5-1', 'g5-2', 'g5-3', 'g4-1', 'g4-2', 'g4-3', 'g3-1', 'g3-2', 'g3-3'];
+const q = (v) => (v == null ? 'null' : `'${String(v).replace(/'/g, "''")}'`);
+const fichiers = ORDRE.filter(n => fs.existsSync(path.join(DOSSIER, `${n}.cjs`)));
+const lignes = [], rangees = [], erreurs = [], stats = {};
+let objectif = 0, ordre = 0;
+for (const n of fichiers) {
+  const t = require(path.join(DOSSIER, `${n}.cjs`));
+  if (L) t.figures?.(L);
+  const k = `${t.discipline}`; stats[k] ||= { notions: 0, facile: 0, inter: 0, figures: 0 }; stats[n] = { notions: 0, figures: 0 };
+  for (const st of t.sousThemes) {
+    for (const [obj, ...versions] of st.notions) {
+      objectif++; stats[k].notions++; stats[n].notions++;
+      if (versions.length !== 2) erreurs.push(`${n} : notion sans ses deux niveaux : ${obj}`);
+      versions.forEach((v, i) => {
+        const niveau = i === 0 ? 'Facile' : 'Intermédiaire';
+        if (!v?.q || !v?.r) { erreurs.push(`${n} : question ou réponse manquante : ${obj} (${niveau})`); return; }
+        if (v.fig && !fs.existsSync(path.join(PUB, v.fig))) erreurs.push(`${n} : figure absente : ${v.fig}`);
+        if (v.fig) { stats[k].figures++; stats[n].figures++; }
+        stats[k][i === 0 ? 'facile' : 'inter']++;
+        const enonce = [v.e, v.fig && v.src ? `(${v.src})` : null].filter(Boolean).join(' ') || null;
+        rangees.push({ discipline: t.discipline, thematique: t.thematique, sous_categorie: st.nom, classe: t.classe, objectif_id: objectif, objectif_apprentissage: obj,
+          niveau_difficulte: niveau, enonce, question: v.q, reponse_ideale: v.r, figure_path: v.fig ? `/exercices-hg/${v.fig}` : null, figure_source: v.src || null,
+          synthese_cours: st.synthese, definition_mots_cles: st.definitions, ordre: ordre + 1 });
+        lignes.push(`(${q(t.discipline)},${q(t.thematique)},${q(st.nom)},${q(t.classe)},${objectif},${q(obj)},${q(niveau)},${q(enonce)},${q(v.q)},${q(v.r)},${q(v.fig ? `/exercices-hg/${v.fig}` : null)},${q(v.src || null)},${q(st.synthese)},${q(st.definitions)},${++ordre})`);
+      });
+    }
+  }
+}
+console.log(JSON.stringify(stats, null, 1));
+if (erreurs.length) { console.error(erreurs.join('\n')); process.exit(1); }
+const sortie = process.argv.find(a => a.endsWith('.sql'));
+if (sortie) {
+  const cols = 'discipline,thematique,sous_categorie,classe,objectif_id,objectif_apprentissage,niveau_difficulte,enonce,question,reponse_ideale,figure_path,figure_source,synthese_cours,definition_mots_cles,ordre';
+  const paquets = [];
+  for (let i = 0; i < lignes.length; i += 120) paquets.push(`insert into public.exercices_hg (${cols}) values\n${lignes.slice(i, i + 120).join(',\n')};`);
+  fs.writeFileSync(sortie, `delete from public.exercices_hg;\n${paquets.join('\n')}\n`);
+  console.log(`${lignes.length} questions → ${sortie}`);
+}
+
+// Import direct dans Supabase (à lancer soi-même : node scripts/exercices-hg/build.cjs --sans-figures --import).
+// La clé service est lue dans .env et jamais affichée ; remplace tout le contenu de exercices_hg.
+if (process.argv.includes('--import')) (async () => {
+  const env = Object.fromEntries(fs.readFileSync(path.join(__dirname, '../../.env'), 'utf8').split('\n').filter(l => l.includes('=') && !l.startsWith('#')).map(l => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim().replace(/^["']|["']$/g, '')]));
+  const url = (env.VITE_SUPABASE_URL || env.SUPABASE_URL) + '/rest/v1/exercices_hg', cle = env.SUPABASE_SERVICE_ROLE_KEY;
+  const h = { apikey: cle, Authorization: `Bearer ${cle}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
+  let r = await fetch(`${url}?id=gte.0`, { method: 'DELETE', headers: h });
+  if (!r.ok) throw new Error(`suppression : ${r.status} ${await r.text()}`);
+  for (let i = 0; i < rangees.length; i += 100) {
+    r = await fetch(url, { method: 'POST', headers: h, body: JSON.stringify(rangees.slice(i, i + 100)) });
+    if (!r.ok) throw new Error(`insertion ${i} : ${r.status} ${await r.text()}`);
+  }
+  console.log(`${rangees.length} questions importées dans exercices_hg`);
+})().catch(e => { console.error(e.message); process.exit(1); });
