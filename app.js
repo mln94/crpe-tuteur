@@ -549,6 +549,8 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     ...(compteExistant ? {} : { parcours_signup: 'challengecopieparfaitenoel26', formule: FORMULE_INSCRIPTION }),
     tentatives_crpe: tentatives,
     challenge_sujet_optionnel: sujetOptionnel,
+    // Usage de l'outil (0 correction à l'inscription ; recalculé si la personne se réinscrit après avoir déjà fait corriger)
+    ...challengeUsage((await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('email', email)).data),
     ...(profil.concours ? { concours: profil.concours } : {}),
     ...(profil.academie ? { academie: profil.academie } : {}),
     ...(profil.annee_examen ? { annee_examen: profil.annee_examen } : {}),
@@ -853,6 +855,20 @@ async function challengeMajCoutsIa(userId) {
   await supabaseAdmin.from('challenge_inscriptions').update({ ia_input_tokens: t.i, ia_output_tokens: t.o, ia_cout_usd: Math.round(t.c * 1e4) / 1e4 })
     .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', userId);
 }
+// Usage de l'outil de correction, recopié dans Klaviyo pour cibler les campagnes (ex. inscrits qui n'ont encore rien fait corriger) :
+// challenge_nb_corrections (nombre de corrections IA), challenge_derniere_correction_le (date), challenge_sujets_valides (≥ 16 / 20).
+function challengeUsage(lignes) {
+  const avec = (lignes || []).filter(r => Array.isArray(r.analyses) && r.analyses.length);
+  const dates = avec.flatMap(r => r.analyses.map(a => a.at).filter(Boolean)).sort();
+  return { challenge_nb_corrections: avec.reduce((n, r) => n + r.analyses.length, 0),
+    challenge_derniere_correction_le: dates.length ? dateKlaviyo(dates[dates.length - 1]) : null,
+    challenge_sujets_valides: avec.filter(r => challengeSujetValide(r)).length };
+}
+async function challengeMajKlaviyoUsage(userId, email) {
+  if (!process.env.KLAVIYO_PRIVATE_API_KEY || !email) return;
+  const { data } = await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', userId);
+  await klaviyoSetProperties(email, challengeUsage(data));
+}
 const challengeQuestionsDe = sujet => sujet.questions || CHALLENGE_QUESTIONS[sujet.cle] || (sujet.bonus ? [] : CHALLENGE_COPIE_LIBRE);
 
 app.get('/api/challenge/tableau-de-bord', async (req, res) => {
@@ -1107,7 +1123,8 @@ ${copie}
 </copie>
 
 ${Object.keys(photos).length ? "Certaines réponses sont manuscrites, en photo : lis-les attentivement et corrige-les comme une copie rédigée (orthographe comprise). Si un passage est illisible, signale-le en quelques mots sans inventer son contenu.\n\n" : ''}Analyse ces exercices en respectant strictement le format et les longueurs demandés.`;
-  // Pas de cache : peu de copies par sujet, le cache (écriture 25 % plus chère, durée 5 minutes) n'était presque jamais relu
+  // Pas de cache : vérifié le 12/12/2026 sur 41 corrections, la moitié seulement suivait une correction du même sujet dans l'heure ;
+  // à ce rythme, l'écriture du cache (1,25× ou 2× le prix) coûte autant que les relectures font gagner. À revoir si le volume augmente.
   const contenu = [];
   if (enonce) contenu.push({ type: 'text', text: `<sujet titre="${challengeTitre(sujet)}">\n${enonce}\n</sujet>` });
   else if (!sujet.bonus) {
@@ -1315,6 +1332,7 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
     const { error } = await supabaseAdmin.from('challenge_reponses').upsert(ligne, { onConflict: 'challenge,user_id,sujet' });
     if (error) throw new Error(error.message);
     challengeMajCoutsIa(ok.user.id).catch(e => console.error('[challenge coûts IA]', e.message));
+    try { await challengeMajKlaviyoUsage(ok.user.id, ok.user.email); } catch (e) { console.error('[challenge usage Klaviyo]', e.message); }
     if (complete && !ok.sujet.entrainement && process.env.KLAVIYO_PRIVATE_API_KEY) {
       try { await klaviyoSetProperties(ok.user.email, { [`challenge_${ok.sujet.id}_soumis`]: true, [`challenge_${ok.sujet.id}_soumis_at`]: maintenant }); }
       catch (e) { console.error('[challenge réponses Klaviyo]', e.message); }
@@ -2716,7 +2734,8 @@ registerEntraineurRoutes(app, { supabaseAdmin, anthropic: entraineurClient, mode
    Lancée par Vercel Cron à 17 h et 18 h UTC (19 h à Paris en été et en hiver ; la route ne fait rien à une autre heure).
    À partir de serie_jours (même règle que l'app : jours de repos selon le rythme choisi, 1 joker par semaine), elle envoie
    à Klaviyo deux événements, une seule fois par personne et par jour (table serie_alertes) :
-   - « Série en danger » : série d'au moins SERIE_ALERTE_MIN jours, objectif du jour pas atteint, et manquer aujourd'hui
+   Un jour compte dès qu'on a travaillé (au moins un exercice ou une question), objectif du jour atteint ou non.
+   - « Série en danger » : série d'au moins SERIE_ALERTE_MIN jours, rien fait aujourd'hui, et manquer aujourd'hui
      casserait la série (jours de repos de la semaine et joker déjà utilisés) ;
    - « Inactivité 3 jours » : dernière activité il y a exactement 3 jours (un seul envoi par période d'inactivité).
    Les propriétés du profil serie_jours, serie_record, objectif_atteint_le et derniere_activite_le sont mises à jour pour
@@ -2766,13 +2785,14 @@ app.get('/api/cron/serie', async (req, res) => {
         const { data: u } = await supabaseAdmin.auth.admin.getUserById(uid);
         const email = u?.user?.email; if (!email) continue;
         const joursSemaine = Number(u.user.user_metadata?.objectif_jours_semaine) || 5;
-        const atteints = new Set(ls.filter(l => l.atteint).map(l => l.jour));
-        const actifs = ls.filter(l => (l.exercices || 0) + (l.questions || 0) > 0).map(l => l.jour).sort();
+        const actifs = ls.filter(l => l.atteint || (l.exercices || 0) + (l.questions || 0) > 0).map(l => l.jour).sort();
+        const atteints = new Set(actifs); // jours qui comptent pour la série : travail fait
         const derniere = actifs[actifs.length - 1] || null;
+        const objectifsAtteints = ls.filter(l => l.atteint).map(l => l.jour).sort();
         const serie = serieJusquA(atteints, auj, joursSemaine, auj);
         let record = serie.n;
         for (const j of atteints) if (!atteints.has(jourDecale(j, 1))) record = Math.max(record, serieJusquA(atteints, j, joursSemaine, null).n);
-        const atteintLe = [...atteints].sort().pop() || null;
+        const atteintLe = objectifsAtteints[objectifsAtteints.length - 1] || null;
         const profil = { serie_jours: serie.n, serie_record: record, objectif_atteint_le: atteintLe, derniere_activite_le: derniere };
         const ligneAuj = ls.find(l => l.jour === auj), recente = [...ls].sort((a, b) => (a.jour < b.jour ? 1 : -1))[0];
         let envoi = null;

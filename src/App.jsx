@@ -6916,8 +6916,9 @@ function BottomNav({ active, onChange, unreadSupport = 0 }) {
 
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-// Série de jours : un jour compte quand l'objectif du jour est atteint (exercices du tuteur et questions du quiz).
-// Enregistrée dans serie_jours (une ligne par jour, heure de Paris), avec l'objectif du jour figé à la première activité.
+// Série de jours : un jour compte dès qu'on a travaillé (au moins un exercice du tuteur ou une question du quiz) ;
+// atteindre l'objectif du jour est mis en avant (🔥) sans être obligatoire. Une simple connexion est affichée mais ne compte pas.
+// Enregistrée dans serie_jours (une ligne par jour, heure de Paris, créée dès la connexion), objectif du jour figé à la connexion.
 // La série suit les jours de travail choisis (objectif.jours par semaine) : les autres jours de la semaine sont des jours
 // de repos qui ne la cassent pas ; en plus, un joker par semaine sauve un jour manqué. Le jour en cours ne la casse jamais.
 // ---------------------------------------------------------------------------
@@ -6943,19 +6944,23 @@ function serieJusquA(atteints, fin, joursSemaine, aujourdhui) {
   }
   return { n, etats, jokers };
 }
+const jourTravaille = l => !!l.atteint || (l.exercices || 0) + (l.questions || 0) > 0;
 function calculerSerie(lignes, joursSemaine) {
   const auj = jourParis();
-  const atteints = new Set(lignes.filter(l => l.atteint).map(l => l.jour));
+  const atteints = new Set(lignes.filter(jourTravaille).map(l => l.jour)); // jours qui comptent : travail fait
+  const objectifs = new Set(lignes.filter(l => l.atteint).map(l => l.jour));
+  const connectes = new Set(lignes.map(l => l.jour));
   const cur = serieJusquA(atteints, auj, joursSemaine, auj);
   let record = cur.n;
   for (const j of atteints) { if (j < auj && !atteints.has(jourDecale(j, 1))) record = Math.max(record, serieJusquA(atteints, j, joursSemaine, auj).n); }
   const lundi = lundiDe(auj);
   const semaine = Array.from({ length: 7 }, (_, i) => {
     const j = jourDecale(lundi, i);
-    return { jour: j, etat: atteints.has(j) ? 'atteint' : j === auj ? 'aujourdhui' : j > auj ? 'avenir' : cur.etats[j] || 'manque' };
+    const etat = objectifs.has(j) ? 'atteint' : atteints.has(j) ? 'travaille' : j === auj ? 'aujourdhui' : j > auj ? 'avenir' : cur.etats[j] || 'manque';
+    return { jour: j, etat, connecte: connectes.has(j) };
   });
   const jokerUtilise = semaine.some(x => x.etat === 'joker');
-  return { serie: cur.n, record, semaine, jokerDispo: !jokerUtilise, atteintAuj: atteints.has(auj) };
+  return { serie: cur.n, record, semaine, jokerDispo: !jokerUtilise, atteintAuj: objectifs.has(auj), travailleAuj: atteints.has(auj), connecteAuj: connectes.has(auj) };
 }
 const SERIE_EVT = 'passcrpe-serie-maj'; // envoyé après chaque quiz terminé
 function useSerieJours({ userId, progress, objectif, quizNotions }) {
@@ -6978,7 +6983,7 @@ function useSerieJours({ userId, progress, objectif, quizNotions }) {
     if (!userId || !lignes || !progress || quizAuj == null) return;
     const auj = jourParis(), ligne = lignes.find(l => l.jour === auj);
     const O = objectifJour(progress), exercices = O.faitesAuj, questions = quizAuj;
-    if (!exercices && !questions) return;
+    if (!exercices && !questions && ligne) return; // connexion du jour déjà enregistrée
     const R = objectif ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress, quizNotions }) : null;
     const cibleEx = ligne?.cible_exercices ?? (R ? R.tuteurJour : O.parJour);
     const cibleQ = ligne ? ligne.cible_questions : (R ? R.quizJour : null);
@@ -7002,29 +7007,33 @@ const SERIE_JOURS_COURTS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 function SerieSemaine({ serie }) {
   const style = {
     atteint: 'bg-orange-500 text-white border-orange-500',
+    travaille: 'bg-orange-100 text-orange-600 border-orange-300',
     aujourdhui: 'bg-white text-orange-600 border-orange-400 border-dashed',
     repos: 'bg-gray-50 text-gray-400 border-gray-200',
     joker: 'bg-sky-50 text-sky-600 border-sky-300',
     manque: 'bg-white text-gray-300 border-gray-200',
     avenir: 'bg-white text-gray-300 border-gray-100',
   };
-  const icone = { atteint: '🔥', aujourdhui: '…', repos: '💤', joker: '🧊', manque: '·', avenir: '' };
-  const titre = { atteint: 'Objectif atteint', aujourdhui: "Aujourd'hui : atteignez l'objectif pour allonger la série", repos: 'Jour de repos', joker: 'Joker utilisé : la série est sauvée', manque: 'Jour manqué', avenir: 'À venir' };
+  const icone = { atteint: '🔥', travaille: '✓', aujourdhui: '…', repos: '💤', joker: '🧊', manque: '·', avenir: '' };
+  const titre = { atteint: 'Travail fait et objectif du jour atteint', travaille: "Travail fait (objectif du jour pas atteint) : le jour compte", aujourdhui: "Aujourd'hui : faites au moins un exercice ou une question pour allonger la série", repos: 'Jour de repos', joker: 'Joker utilisé : la série est sauvée', manque: 'Jour manqué', avenir: 'À venir' };
+  // Connecté sans travailler : 👋 à la place du point (le jour ne compte pas)
+  const ic = x => x.connecte && ['aujourdhui', 'manque', 'repos', 'joker'].includes(x.etat) ? '👋' : icone[x.etat];
+  const ti = x => titre[x.etat] + (x.connecte && ['aujourdhui', 'manque', 'repos', 'joker'].includes(x.etat) ? ' · connecté·e, sans exercice ni question' : '');
   return (
     <div className="mt-4 rounded-2xl border border-orange-100 bg-orange-50/50 p-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <b className="text-sm text-gray-900">🔥 Série : {serie.serie} jour{serie.serie > 1 ? 's' : ''}</b>
-        <span className="text-xs text-gray-500">{serie.atteintAuj ? '✅ Objectif du jour atteint' : 'Atteignez l’objectif du jour pour l’allonger'} · {serie.jokerDispo ? '🧊 1 joker cette semaine' : 'Joker utilisé cette semaine'}</span>
+        <span className="text-xs text-gray-500">{serie.atteintAuj ? '✅ Travail fait et objectif du jour atteint' : serie.travailleAuj ? '✓ Vous avez travaillé aujourd’hui : la journée compte' : 'Faites au moins un exercice ou une question aujourd’hui pour l’allonger'} · {serie.jokerDispo ? '🧊 1 joker cette semaine' : 'Joker utilisé cette semaine'}</span>
       </div>
       <div className="mt-2.5 grid grid-cols-7 gap-1.5">
         {serie.semaine.map((x, i) => (
-          <div key={x.jour} title={titre[x.etat]} className="flex flex-col items-center gap-1">
+          <div key={x.jour} title={ti(x)} className="flex flex-col items-center gap-1">
             <span className="text-[11px] font-bold text-gray-500">{SERIE_JOURS_COURTS[i]}</span>
-            <span className={`w-9 h-9 rounded-full border-2 grid place-items-center text-sm font-bold ${style[x.etat]}`}>{icone[x.etat]}</span>
+            <span className={`w-9 h-9 rounded-full border-2 grid place-items-center text-sm font-bold ${style[x.etat]}`}>{ic(x)}</span>
           </div>
         ))}
       </div>
-      <p className="mt-2 text-[11px] text-gray-400">Record : {serie.record} jour{serie.record > 1 ? 's' : ''} · Les jours de repos de votre rythme et le joker ne cassent pas la série.</p>
+      <p className="mt-2 text-[11px] text-gray-400">Record : {serie.record} jour{serie.record > 1 ? 's' : ''} · 🔥 objectif atteint · ✓ travail fait · 👋 connecté·e · Un jour compte dès un exercice ou une question ; les jours de repos et le joker ne cassent pas la série.</p>
     </div>
   );
 }
@@ -7122,7 +7131,7 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
             <div className="text-indigo-300 font-extrabold text-sm">⏳ {jEcrits > 0 ? `J-${jEcrits} avant les écrits` : 'Les écrits sont passés : place aux oraux'}</div>
             {serie && (
               <div className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-extrabold ${serie.serie ? 'bg-orange-400/20 text-orange-200 border border-orange-400/40' : 'bg-white/10 text-gray-300 border border-white/15'}`}
-                title="Jours d'affilée avec l'objectif du jour atteint (vos jours de repos ne cassent pas la série)">
+                title="Jours d'affilée avec au moins un exercice ou une question (vos jours de repos ne cassent pas la série)">
                 🔥 {serie.serie} jour{serie.serie > 1 ? 's' : ''} d’affilée
               </div>
             )}
@@ -9439,7 +9448,7 @@ function TopBar({ progress, cibleJour = null, serie = null }) {
         >
           📊 Moyenne {p?.moyenne != null ? nfr(p.moyenne) : '–'} / 10
         </span>
-        <span className={pill} title={serie ? `${serie.serie} jour${serie.serie > 1 ? 's' : ''} d’affilée avec l’objectif du jour atteint (record : ${serie.record})` : `${p?.serie || 0} jour${(p?.serie || 0) > 1 ? 's' : ''} d’affilée avec au moins une réponse`}>
+        <span className={pill} title={serie ? `${serie.serie} jour${serie.serie > 1 ? 's' : ''} d’affilée avec au moins un exercice ou une question (record : ${serie.record})` : `${p?.serie || 0} jour${(p?.serie || 0) > 1 ? 's' : ''} d’affilée avec au moins une réponse`}>
           🔥 {serie ? serie.serie : p?.serie || 0} j
         </span>
         <span className={pill} title={`${nfr(p?.questions || 0)} question${(p?.questions || 0) > 1 ? 's' : ''} répondue${(p?.questions || 0) > 1 ? 's' : ''} avec le tuteur`}>
