@@ -27,10 +27,10 @@ for (const n of fichiers) {
         if (v.fig) { stats[k].figures++; stats[n].figures++; }
         stats[k][i === 0 ? 'facile' : 'inter']++;
         const enonce = [v.e, v.fig && v.src ? `(${v.src})` : null].filter(Boolean).join(' ') || null;
-        rangees.push({ discipline: t.discipline, thematique: t.thematique, sous_categorie: st.nom, classe: t.classe, objectif_id: objectif, objectif_apprentissage: obj,
+        rangees.push({ id: ordre + 1, discipline: t.discipline, thematique: t.thematique, sous_categorie: st.nom, classe: t.classe, objectif_id: objectif, objectif_apprentissage: obj,
           niveau_difficulte: niveau, enonce, question: v.q, reponse_ideale: v.r, figure_path: v.fig ? `/exercices-hg/${v.fig}` : null, figure_source: v.src || null,
           synthese_cours: st.synthese, definition_mots_cles: st.definitions, ordre: ordre + 1 });
-        lignes.push(`(${q(t.discipline)},${q(t.thematique)},${q(st.nom)},${q(t.classe)},${objectif},${q(obj)},${q(niveau)},${q(enonce)},${q(v.q)},${q(v.r)},${q(v.fig ? `/exercices-hg/${v.fig}` : null)},${q(v.src || null)},${q(st.synthese)},${q(st.definitions)},${++ordre})`);
+        lignes.push(`(${ordre + 1},${q(t.discipline)},${q(t.thematique)},${q(st.nom)},${q(t.classe)},${objectif},${q(obj)},${q(niveau)},${q(enonce)},${q(v.q)},${q(v.r)},${q(v.fig ? `/exercices-hg/${v.fig}` : null)},${q(v.src || null)},${q(st.synthese)},${q(st.definitions)},${++ordre})`);
       });
     }
   }
@@ -39,7 +39,7 @@ console.log(JSON.stringify(stats, null, 1));
 if (erreurs.length) { console.error(erreurs.join('\n')); process.exit(1); }
 const sortie = process.argv.find(a => a.endsWith('.sql'));
 if (sortie) {
-  const cols = 'discipline,thematique,sous_categorie,classe,objectif_id,objectif_apprentissage,niveau_difficulte,enonce,question,reponse_ideale,figure_path,figure_source,synthese_cours,definition_mots_cles,ordre';
+  const cols = 'id,discipline,thematique,sous_categorie,classe,objectif_id,objectif_apprentissage,niveau_difficulte,enonce,question,reponse_ideale,figure_path,figure_source,synthese_cours,definition_mots_cles,ordre';
   const paquets = [];
   for (let i = 0; i < lignes.length; i += 120) paquets.push(`insert into public.exercices_hg (${cols}) values\n${lignes.slice(i, i + 120).join(',\n')};`);
   fs.writeFileSync(sortie, `delete from public.exercices_hg;\n${paquets.join('\n')}\n`);
