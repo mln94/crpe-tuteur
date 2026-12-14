@@ -7,7 +7,8 @@ import { createClient } from '@supabase/supabase-js';
 
 const APPLY = process.argv.includes('--apply');
 const PROPS = { challenge_slug: 'copie-parfaite-noel-2026', challenge_nom: 'La Copie Parfaite avant Noël',
-  challenge_url: 'https://www.passcrpe.fr/copie-parfaite-noel/tableau-de-bord', challenge_date_fin: '2026-12-22T22:59:59Z' };
+  challenge_url: 'https://www.passcrpe.fr/copie-parfaite-noel/tableau-de-bord', challenge_date_fin: '2026-12-22T22:59:59Z',
+  challenge_type: 'copie-parfaite', challenge_date_fin_copie_parfaite: '2026-12-22T22:59:59Z' };
 const headers = { Authorization: `Klaviyo-API-Key ${process.env.KLAVIYO_PRIVATE_API_KEY}`, revision: '2026-04-15', 'Content-Type': 'application/json', accept: 'application/json' };
 const sb = createClient(process.env.VITE_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const { data: rows, error } = await sb.from('challenge_inscriptions').select('email').eq('challenge', PROPS.challenge_slug);

@@ -650,7 +650,10 @@ const CHALLENGE_REPONSES_FIN = new Date('2026-12-22T23:59:59+01:00');
 // Challenge en cours, recopié sur le profil Klaviyo à l'inscription : le flow « Fin de challenge » (déclenché par
 // challenge_date_fin) et ses e-mails s'en servent, et resservent tels quels pour les challenges suivants
 const CHALLENGE_KLAVIYO = { challenge_slug: 'copie-parfaite-noel-2026', challenge_nom: 'La Copie Parfaite avant Noël',
-  challenge_url: 'https://www.passcrpe.fr/copie-parfaite-noel/tableau-de-bord', challenge_date_fin: '2026-12-22T22:59:59Z' };
+  challenge_url: 'https://www.passcrpe.fr/copie-parfaite-noel/tableau-de-bord', challenge_date_fin: '2026-12-22T22:59:59Z',
+  // Une date de fin par type de challenge : chaque flow « Fin de challenge – <type> » se déclenche sur la sienne
+  // (ex. challenge_date_fin_apres_fetes pour un challenge « Après les fêtes »)
+  challenge_type: 'copie-parfaite', challenge_date_fin_copie_parfaite: '2026-12-22T22:59:59Z' };
 // Copie sur l'ancien sujet n° 1 (avant les niveaux facile / intermédiaire) : en lecture seule, ne compte plus dans le challenge
 const challengeArchive = sujet => !sujet.entrainement && !sujet.bonus;
 const CHALLENGE_BONUS_SOUMISSION = new Date('2026-12-11T08:00:00+01:00');
