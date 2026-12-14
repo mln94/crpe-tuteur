@@ -322,6 +322,9 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
     let slideEl = null;
 
     /* ── Définition des questions ── */
+    // Parcours selon la 1re question : a fait corriger au moins une copie, ou non
+    const participant = () => answers['participation'] === 'copies_corrigees';
+    const texteDe = v => (typeof v === 'function' ? v() : v);
     const QUESTIONS = [
       {
         id: 'email', type: 'text', inputType: 'email', required: true, intro: true,
@@ -330,14 +333,16 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         conditional: () => !emailUrl,
       },
       {
-        id: 'note_concept', type: 'rating', required: true,
-        label: `Sur une note de 0 à 10, que pensez-vous de l'idée du challenge : s'entraîner sur des sujets type CRPE et faire corriger ses copies par l'IA ?`,
+        id: 'participation', type: 'radio', required: true,
+        label: `Avez-vous participé au challenge${NOMS_CHALLENGES[challenge] ? ' ' + NOMS_CHALLENGES[challenge] : ''} ?`,
+        options: ['Oui, j\'ai fait corriger une ou plusieurs copies par l\'IA', 'J\'ai commencé à rédiger, sans faire corriger de copie', 'Non, je n\'ai pas eu le temps de commencer'],
+        values: ['copies_corrigees', 'redige_sans_soumettre', 'pas_commence'],
       },
       {
-        id: 'participation', type: 'radio', required: true,
-        label: 'Jusqu\'où êtes-vous allé(e) dans le challenge ?',
-        options: ['J\'ai fait corriger une ou plusieurs copies', 'J\'ai rédigé une ou des copies sans les soumettre', 'Je n\'ai pas eu le temps de commencer'],
-        values: ['copies_corrigees', 'redige_sans_soumettre', 'pas_commence'],
+        id: 'note_concept', type: 'rating', required: true,
+        label: () => participant()
+          ? 'Sur une note de 0 à 10, que pensez-vous du principe du challenge : s\'entraîner sur des sujets blancs et faire corriger ses copies par l\'IA ?'
+          : 'Même sans y avoir (vraiment) participé : sur une note de 0 à 10, que pensez-vous de l\'idée du challenge, s\'entraîner sur des sujets blancs et faire corriger ses copies par l\'IA ?',
       },
       {
         id: 'frein', type: 'radio',
@@ -345,12 +350,12 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         options: ['Le manque de temps', 'Les sujets étaient trop difficiles', 'Je n\'ai pas compris comment faire', 'Un problème de connexion', 'Autre'],
         values: ['Le manque de temps', 'Les sujets étaient trop difficiles', 'Je n\'ai pas compris comment faire', 'Un problème de connexion', '__autre__'],
         hasOther: true,
-        conditional: () => ['redige_sans_soumettre', 'pas_commence'].includes(answers['participation']),
+        conditional: () => !participant(),
       },
       {
         id: 'note', type: 'rating',
         label: `Sur une note de 0 à 10, recommanderiez-vous ${nomChallenge} à quelqu'un qui prépare le CRPE ?`,
-        conditional: () => answers['participation'] === 'copies_corrigees',
+        conditional: () => participant(),
       },
       {
         id: 'plus_utile', type: 'radio',
@@ -358,19 +363,21 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         options: ['La correction détaillée de l\'IA', 'La note par exercice', 'Les 4 versions pour s\'améliorer', 'La réponse en photo', 'Le groupe Facebook', 'Autre'],
         values: ['La correction détaillée de l\'IA', 'La note par exercice', 'Les 4 versions pour s\'améliorer', 'La réponse en photo', 'Le groupe Facebook', '__autre__'],
         hasOther: true,
-        conditional: () => answers['participation'] === 'copies_corrigees',
+        conditional: () => participant(),
       },
       {
         id: 'progres', type: 'radio',
         label: 'Vous sentez-vous mieux préparé(e) pour l\'écrit du CRPE ?',
         options: ['Oui, nettement', 'Un peu', 'Pas vraiment'],
         values: ['oui_nettement', 'un_peu', 'pas_vraiment'],
-        conditional: () => answers['participation'] === 'copies_corrigees',
+        conditional: () => participant(),
       },
       {
         id: 'ameliorer', type: 'textarea',
-        label: 'Qu\'est-ce qu\'on pourrait améliorer pour le prochain challenge ?',
-        placeholder: 'Les sujets, la correction, l\'organisation…',
+        label: () => participant()
+          ? 'Qu\'est-ce qu\'on pourrait améliorer pour le prochain challenge ?'
+          : 'Qu\'est-ce qui vous aiderait à participer au prochain challenge ?',
+        placeholder: () => participant() ? 'Les sujets, la correction, l\'organisation…' : 'Plus de temps, des sujets plus courts, un rappel…',
       },
       {
         id: 'prochain', type: 'radio',
@@ -387,13 +394,14 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         id: 'temoignage', type: 'textarea',
         label: 'En quelques mots, que diriez-vous du challenge à un(e) futur(e) candidat(e) ?',
         placeholder: 'Votre témoignage…',
+        conditional: () => participant(),
       },
       {
         id: 'temoignage_publication', type: 'radio',
         label: 'Acceptez-vous qu\'on publie votre témoignage, avec votre prénom et votre académie ?',
         options: ['Oui', 'Oui, mais sans mon prénom', 'Non'],
         values: ['oui', 'oui_sans_prenom', 'non'],
-        conditional: () => !!(answers['temoignage'] || '').trim(),
+        conditional: () => participant() && !!(answers['temoignage'] || '').trim(),
       },
       {
         id: 'appel', type: 'radio',
@@ -414,7 +422,6 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       return QUESTIONS.filter(q => !q.conditional || q.conditional());
     }
 
-    /* ── Numérotation : seules les questions principales comptent ; une question de précision garde le numéro de la précédente ── */
     // Numérotation selon le parcours : les questions affichées pour cette personne, dans l'ordre (l'e-mail n'est pas compté)
     const numerotees = () => activeQuestions().filter(x => !x.intro);
     function numero(q) { return numerotees().indexOf(q) + 1; }
@@ -432,7 +439,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       let inner = `
         <div>
           <div class="q-num">${q.intro ? 'Pour commencer' : numero(q) + ' sur ' + nbQuestions()}</div>
-          <div class="q-label">${q.label}</div>
+          <div class="q-label">${texteDe(q.label)}</div>
         </div>
       `;
 
@@ -471,7 +478,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       } else if (q.type === 'text') {
         const val = answers[q.id] || '';
         inner += `<div>
-          <input class="q-textarea" id="ta-input" type="${q.inputType || 'text'}" placeholder="${q.placeholder || ''}" value="${String(val).replace(/"/g, '&quot;')}" style="min-height:0" />
+          <input class="q-textarea" id="ta-input" type="${q.inputType || 'text'}" placeholder="${texteDe(q.placeholder) || ''}" value="${String(val).replace(/"/g, '&quot;')}" style="min-height:0" />
           <div id="ta-err" style="color:#dc2626;font-size:13px;margin-top:8px"></div>
         </div>
         <div class="q-actions">
@@ -485,7 +492,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       } else if (q.type === 'textarea') {
         const val = answers[q.id] || '';
         inner += `<div>
-          <textarea class="q-textarea" id="ta-input" placeholder="${q.placeholder || ''}" rows="3">${val}</textarea>
+          <textarea class="q-textarea" id="ta-input" placeholder="${texteDe(q.placeholder) || ''}" rows="3">${val}</textarea>
         </div>
         <div class="q-actions">
           <button class="btn-continue" id="btn-cont">
