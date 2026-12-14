@@ -457,13 +457,9 @@ app.post('/api/challenge/dashboard-connexion', async (req, res) => {
     .select('id');
   if (error) { console.error('[Supabase dashboard connexion]', error.message); return res.status(500).json({ error: 'Erreur.' }); }
   const premiere = rows.length > 0;
-  const maintenant = new Date().toISOString();
-  // Dernière connexion (Supabase) : base de l'événement « Challenge – Inactivité 3 jours » (tâche du soir)
-  { const { error: e } = await supabaseAdmin.from('challenge_inscriptions').update({ derniere_connexion_dashboard_at: maintenant })
-      .eq('challenge', 'copie-parfaite-noel-2026').eq('email', email);
-    if (e) console.error('[Supabase dernière connexion]', e.message); }
   // derniere_connexion_dashboard : réécrite à chaque ouverture (segment « connecté mais absent depuis 3 jours »)
   if (process.env.KLAVIYO_PRIVATE_API_KEY) {
+    const maintenant = new Date().toISOString();
     try { await klaviyoSetProperties(email, { derniere_connexion_dashboard: dateKlaviyo(maintenant),
       ...(premiere ? { connexion_dashboard: true, premiere_connexion_dashboard: maintenant } : {}) }); }
     catch (err) { console.error('[Klaviyo dashboard connexion]', err.message); }
@@ -2774,62 +2770,11 @@ async function klaviyoEvenement(email, metrique, proprietes, profil) {
     profile: { data: { type: 'profile', attributes: { email, properties: profil } } } } } }) });
   if (!r.ok) throw new Error(`Klaviyo événement ${r.status} ${(await r.text()).slice(0, 200)}`);
 }
-/* ── Challenge : relance d'inactivité (tâche du soir, lancée avec la série de jours) ──
-   Événement Klaviyo « Challenge – Inactivité 3 jours » pour les inscrits déjà connectés au tableau de bord dont la
-   dernière connexion date d'au moins CHALLENGE_INACTIVITE_JOURS jours. Un seul envoi par période d'inactivité :
-   renvoyé seulement si la personne s'est reconnectée depuis la dernière relance. Rien après la fin des réponses. */
-const CHALLENGE_INACTIVITE_JOURS = 3, CHALLENGE_METRIQUE_INACTIVITE = 'Challenge – Inactivité 3 jours';
-// Flow Klaviyo déclenché par l'événement : tant qu'il n'est pas actif (live), rien n'est envoyé ni marqué
-// (sinon les personnes seraient comptées comme relancées sans avoir reçu l'email)
-const CHALLENGE_FLOW_INACTIVITE = 'V7FT9j';
-async function challengeRelanceInactivite(essai) {
-  const maintenant = new Date();
-  if (maintenant > CHALLENGE_REPONSES_FIN) return { envoyes: 0, fin: true };
-  if (!essai) {
-    const f = await fetch(`${KLAVIYO_API_BASE}/flows/${CHALLENGE_FLOW_INACTIVITE}/`, { headers: klaviyoHeaders() });
-    const statut = f.ok ? (await f.json()).data?.attributes?.status : null;
-    if (statut !== 'live') return { envoyes: 0, flow_inactif: statut || `erreur ${f.status}` };
-  }
-  const limite = new Date(maintenant.getTime() - CHALLENGE_INACTIVITE_JOURS * 864e5).toISOString();
-  const { data: lignes, error } = await supabaseAdmin.from('challenge_inscriptions')
-    .select('id, email, user_id, prenom, derniere_connexion_dashboard_at, relance_inactivite_at')
-    .eq('challenge', 'copie-parfaite-noel-2026').not('derniere_connexion_dashboard_at', 'is', null).lte('derniere_connexion_dashboard_at', limite);
-  if (error) throw new Error(error.message);
-  const aRelancer = (lignes || []).filter(l => !l.relance_inactivite_at || new Date(l.relance_inactivite_at) < new Date(l.derniere_connexion_dashboard_at));
-  const bilan = { envoyes: 0, erreurs: 0, personnes: [] };
-  const joursRestants = Math.max(0, Math.ceil((CHALLENGE_REPONSES_FIN - maintenant) / 864e5));
-  for (const l of aRelancer) {
-    try {
-      const { data: rep } = await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('email', l.email);
-      const usage = challengeUsage(rep);
-      const proprietes = { jours_inactif: Math.floor((maintenant - new Date(l.derniere_connexion_dashboard_at)) / 864e5),
-        derniere_connexion_dashboard: dateKlaviyo(l.derniere_connexion_dashboard_at), jours_restants: joursRestants,
-        nb_corrections: usage.challenge_nb_corrections, sujets_valides: usage.challenge_sujets_valides };
-      if (essai) { bilan.personnes.push({ email: l.email, ...proprietes }); continue; }
-      // Marqué avant l'envoi, et seulement s'il n'a pas changé entre-temps (deux tâches en même temps n'envoient qu'une fois)
-      let maj = supabaseAdmin.from('challenge_inscriptions').update({ relance_inactivite_at: maintenant.toISOString() }).eq('id', l.id);
-      maj = l.relance_inactivite_at ? maj.eq('relance_inactivite_at', l.relance_inactivite_at) : maj.is('relance_inactivite_at', null);
-      const { data: ok } = await maj.select('id');
-      if (!ok?.length) continue;
-      await klaviyoEvenement(l.email, CHALLENGE_METRIQUE_INACTIVITE, proprietes, {});
-      bilan.envoyes++;
-    } catch (e) { bilan.erreurs++; console.error('[challenge inactivité]', l.email, e.message); }
-  }
-  if (!essai) delete bilan.personnes;
-  return bilan;
-}
-app.get('/api/cron/challenge-inactivite', async (req, res) => {
-  if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Non autorisé.' });
-  try { res.json({ ok: true, essai: req.query.test === '1', ...(await challengeRelanceInactivite(req.query.test === '1')) }); }
-  catch (err) { console.error('[challenge inactivité]', err.message); res.status(500).json({ error: err.message }); }
-});
 app.get('/api/cron/serie', async (req, res) => {
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Non autorisé.' });
   const heure = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).find(p => p.type === 'hour').value);
   if (heure !== 19 && req.query.test !== '1') return res.json({ ok: true, ignore: `il est ${heure} h à Paris` });
   const essai = req.query.test === '1'; // test : calcule sans rien envoyer ni enregistrer
-  let challengeInactivite = null;
-  try { challengeInactivite = await challengeRelanceInactivite(essai); } catch (e) { challengeInactivite = { erreur: e.message }; console.error('[challenge inactivité]', e.message); }
   try {
     const auj = jourParis(), depuis = jourDecale(auj, -60);
     const { data: lignes, error } = await supabaseAdmin.from('serie_jours').select('user_id, jour, exercices, questions, cible_exercices, cible_questions, atteint')
@@ -2880,7 +2825,7 @@ app.get('/api/cron/serie', async (req, res) => {
         bilan.profils++;
       } catch (e) { bilan.erreurs++; console.error('[cron série]', uid, e.message); }
     }
-    res.json({ ok: true, jour: auj, essai, challenge_inactivite: challengeInactivite, ...bilan, danger: essai ? bilan.danger : bilan.danger.length, inactivite: essai ? bilan.inactivite : bilan.inactivite.length });
+    res.json({ ok: true, jour: auj, essai, ...bilan, danger: essai ? bilan.danger : bilan.danger.length, inactivite: essai ? bilan.inactivite : bilan.inactivite.length });
   } catch (err) {
     console.error('[cron série]', err.message);
     res.status(500).json({ error: err.message });
