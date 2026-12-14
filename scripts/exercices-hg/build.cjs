@@ -47,6 +47,35 @@ for (const n of fichiers) {
     }
   }
 }
+// Notions ajoutées (data/exercices-hg/ajouts/<thème>.cjs) : placées après toutes les autres, pour ne pas décaler les id existants.
+// Chaque entrée : { st: indice du sous-thème, obj, versions: [Facile, Intermédiaire ou null] } ; une version = { e, q, r, fig?, src? }.
+for (const n of ORDRE) {
+  const fA = path.join(DOSSIER, 'ajouts', `${n}.cjs`);
+  if (!fs.existsSync(fA) || !fs.existsSync(path.join(DOSSIER, `${n}.cjs`))) continue;
+  const t = require(path.join(DOSSIER, `${n}.cjs`)), k = `${t.discipline}`;
+  for (const a of require(fA)) {
+    const st = t.sousThemes[a.st];
+    if (!st) { erreurs.push(`${n} : sous-thème inconnu dans ajouts/${n}.cjs : ${a.st}`); continue; }
+    objectif++; stats[k].notions++;
+    a.versions.forEach((v, i) => {
+      if (!v) return;
+      const niveau = i === 0 ? 'Facile' : 'Intermédiaire';
+      if (!v.q || !v.r) { erreurs.push(`${n} : question ou réponse manquante (ajout) : ${a.obj} (${niveau})`); return; }
+      if (v.fig && !fs.existsSync(path.join(PUB, v.fig))) erreurs.push(`${n} : figure absente : ${v.fig}`);
+      if (v.fig) stats[k].figures++;
+      stats[k][i === 0 ? 'facile' : 'inter']++;
+      const enonce = (v.e && v.e.includes('{src}') ? v.e.replace('{src}', v.src ? `(${v.src})` : '') : [v.e, v.fig && v.src ? `(${v.src})` : null].filter(Boolean).join(' ')) || null;
+      rangees.push({ id: ordre + 1, discipline: t.discipline, thematique: t.thematique, sous_categorie: st.nom, classe: t.classe, objectif_id: objectif, objectif_apprentissage: a.obj,
+        niveau_difficulte: niveau, enonce, question: v.q, reponse_ideale: v.r, figure_path: v.fig ? `/exercices-hg/${v.fig}` : null, figure_source: v.src || null,
+        synthese_cours: st.synthese, definition_mots_cles: st.definitions, ordre: ordre + 1 });
+      Object.defineProperties(rangees[rangees.length - 1], { _fichier: { value: n }, _revisee: { value: false }, _ajout: { value: true } });
+      lignes.push(`(${ordre + 1},${q(t.discipline)},${q(t.thematique)},${q(st.nom)},${q(t.classe)},${objectif},${q(a.obj)},${q(niveau)},${q(enonce)},${q(v.q)},${q(v.r)},${q(v.fig ? `/exercices-hg/${v.fig}` : null)},${q(v.src || null)},${q(st.synthese)},${q(st.definitions)},${++ordre})`);
+    });
+  }
+}
+// --ajouts=fichier.json : écrit les lignes ajoutées (JSON) pour les insérer sans toucher aux autres
+const optAj = process.argv.find(a => a.startsWith('--ajouts='));
+if (optAj) { const aj = rangees.filter(x => x._ajout); fs.writeFileSync(optAj.slice(9), JSON.stringify(aj)); console.log(`${aj.length} lignes ajoutées → ${optAj.slice(9)}`); }
 console.log(JSON.stringify(stats, null, 1));
 if (erreurs.length) { console.error(erreurs.join('\n')); process.exit(1); }
 const sortie = process.argv.find(a => a.endsWith('.sql'));
