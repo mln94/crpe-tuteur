@@ -1847,7 +1847,7 @@ app.post('/api/challenge/avis', async (req, res) => {
     const telephone = accepteAppel ? (telephoneE164(b.telephone) || texte(b.telephone, 30) || ins?.telephone || null) : null;
     const ligne = { challenge, email: emailOk ? email : null, inscrit: !!ins, note_concept: noteConcept, note, participation: choix('participation'),
       frein: texte(b.frein, 500), plus_utile: texte(b.plus_utile, 500), progres: choix('progres'), ameliorer: texte(b.ameliorer),
-      prochain: choix('prochain'), temoignage: texte(b.temoignage), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
+      prochain: choix('prochain'), idees: texte(b.idees), temoignage: texte(b.temoignage), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
       accepte_appel: accepteAppel, telephone };
     const { error } = await supabaseAdmin.from('challenge_avis').insert(ligne);
     if (error) throw new Error(error.message);
