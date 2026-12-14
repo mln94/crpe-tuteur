@@ -15,6 +15,7 @@
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/index" },
     { "source": "/enonces-svg/:path*", "destination": "/app/enonces-svg/:path*" },
+    { "source": "/exercices-hg/:path*", "destination": "/app/exercices-hg/:path*" },
     { "source": "/avis-essai", "destination": "/avis-essai.html" },
     { "source": "/avis-essai-quizcrpe", "destination": "/avis-essai-quizcrpe.html" },
     { "source": "/blog", "destination": "/blog.html" },
