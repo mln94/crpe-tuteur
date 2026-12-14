@@ -457,11 +457,11 @@ app.post('/api/challenge/dashboard-connexion', async (req, res) => {
     .select('id');
   if (error) { console.error('[Supabase dashboard connexion]', error.message); return res.status(500).json({ error: 'Erreur.' }); }
   const premiere = rows.length > 0;
-  // derniere_connexion_dashboard : réécrite à chaque ouverture (segment « connecté mais absent depuis 3 jours »)
+  // <challenge>_derniere_connexion : réécrite à chaque ouverture (segment « connecté mais absent depuis 3 jours »)
   if (process.env.KLAVIYO_PRIVATE_API_KEY) {
     const maintenant = new Date().toISOString();
-    try { await klaviyoSetProperties(email, { derniere_connexion_dashboard: dateKlaviyo(maintenant),
-      ...(premiere ? { connexion_dashboard: true, premiere_connexion_dashboard: maintenant } : {}) }); }
+    try { await klaviyoSetProperties(email, { [cp('derniere_connexion')]: dateKlaviyo(maintenant),
+      ...(premiere ? { [cp('connexion_dashboard')]: true, [cp('premiere_connexion')]: dateKlaviyo(maintenant) } : {}) }); }
     catch (err) { console.error('[Klaviyo dashboard connexion]', err.message); }
   }
   res.json({ ok: true, premiere });
@@ -543,7 +543,7 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
   else challengeCountCache.at = 0; // nouvelle inscription : le compteur est relu à la prochaine demande
   await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_CHALLENGE_NOEL_2026,
     { ...(compteExistant ? {} : { parcours_signup: 'challengecopieparfaitenoel26', formule: FORMULE_INSCRIPTION }),
-      tentatives_crpe: tentatives, challenge_sujet_optionnel: sujetOptionnel, consent_partenaires: partenaires, consent_conseils: newsletter }, phoneAttrs, false);
+      tentatives_crpe: tentatives, [cp('sujet_optionnel')]: sujetOptionnel, consent_partenaires: partenaires, consent_conseils: newsletter }, phoneAttrs, false);
   // Profil déjà existant : la pipeline ne réécrit pas ses propriétés ni son téléphone, on les met à jour ici
   // (un consentement déjà donné n'est jamais repassé à false)
   await klaviyoSetProperties(email, {
@@ -551,20 +551,24 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     // (un compte PassCRPE déjà existant garde son parcours d'origine)
     ...(compteExistant ? {} : { parcours_signup: 'challengecopieparfaitenoel26', formule: FORMULE_INSCRIPTION }),
     tentatives_crpe: tentatives,
-    challenge_sujet_optionnel: sujetOptionnel,
+    [cp('sujet_optionnel')]: sujetOptionnel,
     // Usage de l'outil (0 correction à l'inscription ; recalculé si la personne se réinscrit après avoir déjà fait corriger)
     ...challengeUsage((await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('email', email)).data),
     ...(profil.concours ? { concours: profil.concours } : {}),
     ...(profil.academie ? { academie: profil.academie } : {}),
     ...(profil.annee_examen ? { annee_examen: profil.annee_examen } : {}),
-    // Tous les inscrits au challenge, comptes PassCRPE existants compris
-    participe_challenge: true,
-    ...CHALLENGE_KLAVIYO,
+    // Générales (tous challenges) : participe_challenge, nb_challenges_inscrits, dernier_challenge, dernier_challenge_date
+    ...(await challengeProprietesGenerales(email)),
+    // Propres à ce challenge
+    [cp('inscrit')]: true,
+    ...(await (async () => { const { data } = await supabaseAdmin.from('challenge_inscriptions').select('created_at')
+      .eq('challenge', CHALLENGE_SLUG).eq('email', email).maybeSingle(); return data?.created_at ? { [cp('inscrit_le')]: dateKlaviyo(data.created_at) } : {}; })()),
+    [cp('date_fin')]: CHALLENGE_DATE_FIN_KLAVIYO,
     // Première connexion au tableau de bord du challenge : false à l'inscription, true à la première connexion
-    connexion_dashboard: dejaConnecte,
-    ...(sourceAEcrire.utm_source ? { challenge_utm_source: sourceAEcrire.utm_source } : {}),
-    ...(sourceAEcrire.utm_medium ? { challenge_utm_medium: sourceAEcrire.utm_medium } : {}),
-    ...(sourceAEcrire.utm_campaign ? { challenge_utm_campaign: sourceAEcrire.utm_campaign } : {}),
+    [cp('connexion_dashboard')]: dejaConnecte,
+    ...(sourceAEcrire.utm_source ? { [cp('utm_source')]: sourceAEcrire.utm_source } : {}),
+    ...(sourceAEcrire.utm_medium ? { [cp('utm_medium')]: sourceAEcrire.utm_medium } : {}),
+    ...(sourceAEcrire.utm_campaign ? { [cp('utm_campaign')]: sourceAEcrire.utm_campaign } : {}),
     ...(partenaires ? { consent_partenaires: true } : {}),
     ...(newsletter ? { consent_conseils: true } : {}),
   }, phoneAttrs);
@@ -647,13 +651,23 @@ const CHALLENGE_BUCKET = 'challenge-noel-2026';
 const CHALLENGE_SUJETS_DEBUT = new Date('2026-12-10T00:00:00+01:00');
 // Prolongé d'une journée le 11 décembre (remise à zéro du challenge) : rendu le 22, fin et rapports le 23
 const CHALLENGE_REPONSES_FIN = new Date('2026-12-22T23:59:59+01:00');
-// Challenge en cours, recopié sur le profil Klaviyo à l'inscription : le flow « Fin de challenge » (déclenché par
-// challenge_date_fin) et ses e-mails s'en servent, et resservent tels quels pour les challenges suivants
-const CHALLENGE_KLAVIYO = { challenge_slug: 'copie-parfaite-noel-2026', challenge_nom: 'La Copie Parfaite avant Noël',
-  challenge_url: 'https://www.passcrpe.fr/copie-parfaite-noel/tableau-de-bord', challenge_date_fin: '2026-12-22T22:59:59Z',
-  // Une date de fin par type de challenge : chaque flow « Fin de challenge – <type> » se déclenche sur la sienne
-  // (ex. challenge_date_fin_apres_fetes pour un challenge « Après les fêtes »)
-  challenge_type: 'copie-parfaite', challenge_date_fin_copie_parfaite: '2026-12-22T22:59:59Z' };
+// Propriétés Klaviyo du challenge : un préfixe par édition (copie_parfaite_12_2026_nb_corrections…), pour qu'une personne
+// inscrite à plusieurs challenges garde les données de chacun. Seules propriétés générales : participe_challenge,
+// nb_challenges_inscrits, dernier_challenge, dernier_challenge_date.
+const CHALLENGE_SLUG = 'copie-parfaite-noel-2026';
+const CHALLENGE_PREFIXES = { 'copie-parfaite-noel-2026': 'copie_parfaite_12_2026' };
+const challengePrefixe = slug => CHALLENGE_PREFIXES[slug] || String(slug).replace(/-/g, '_');
+const cp = k => `${challengePrefixe(CHALLENGE_SLUG)}_${k}`;
+const CHALLENGE_DATE_FIN_KLAVIYO = '2026-12-22T22:59:59Z';
+// Propriétés générales, recalculées depuis toutes les inscriptions de la personne (tous challenges confondus)
+async function challengeProprietesGenerales(email) {
+  const { data } = await supabaseAdmin.from('challenge_inscriptions').select('challenge, created_at').eq('email', email);
+  const lignes = (data || []).filter(r => r.created_at).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  if (!lignes.length) return { participe_challenge: true };
+  const dernier = lignes[lignes.length - 1];
+  return { participe_challenge: true, nb_challenges_inscrits: lignes.length, dernier_challenge: dernier.challenge,
+    dernier_challenge_date: dateKlaviyo(dernier.created_at) };
+}
 // Copie sur l'ancien sujet n° 1 (avant les niveaux facile / intermédiaire) : en lecture seule, ne compte plus dans le challenge
 const challengeArchive = sujet => !sujet.entrainement && !sujet.bonus;
 const CHALLENGE_BONUS_SOUMISSION = new Date('2026-12-11T08:00:00+01:00');
@@ -867,13 +881,13 @@ async function challengeMajCoutsIa(userId) {
     .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', userId);
 }
 // Usage de l'outil de correction, recopié dans Klaviyo pour cibler les campagnes (ex. inscrits qui n'ont encore rien fait corriger) :
-// challenge_nb_corrections (nombre de corrections IA), challenge_derniere_correction_le (date), challenge_sujets_valides (≥ 16 / 20).
+// <challenge>_nb_corrections (nombre de corrections IA), <challenge>_derniere_correction_le (date), <challenge>_sujets_valides (≥ 16 / 20).
 function challengeUsage(lignes) {
   const avec = (lignes || []).filter(r => Array.isArray(r.analyses) && r.analyses.length);
   const dates = avec.flatMap(r => r.analyses.map(a => a.at).filter(Boolean)).sort();
-  return { challenge_nb_corrections: avec.reduce((n, r) => n + r.analyses.length, 0),
-    challenge_derniere_correction_le: dates.length ? dateKlaviyo(dates[dates.length - 1]) : null,
-    challenge_sujets_valides: avec.filter(r => challengeSujetValide(r)).length };
+  return { [cp('nb_corrections')]: avec.reduce((n, r) => n + r.analyses.length, 0),
+    [cp('derniere_correction_le')]: dates.length ? dateKlaviyo(dates[dates.length - 1]) : null,
+    [cp('sujets_valides')]: avec.filter(r => challengeSujetValide(r)).length };
 }
 async function challengeMajKlaviyoUsage(userId, email) {
   if (!process.env.KLAVIYO_PRIVATE_API_KEY || !email) return;
@@ -984,7 +998,7 @@ app.post('/api/challenge/profil', async (req, res) => {
       if (e2) console.error('[challenge profil inscription]', e2.message);
     }
     if (process.env.KLAVIYO_PRIVATE_API_KEY) {
-      try { await klaviyoSetProperties(user.email, { ...proprietesExamen(nouveau), ...(demanderApplication ? { challenge_sujet_optionnel: application } : {}) }); }
+      try { await klaviyoSetProperties(user.email, { ...proprietesExamen(nouveau), ...(demanderApplication ? { [cp('sujet_optionnel')]: application } : {}) }); }
       catch (e) { console.error('[challenge profil Klaviyo]', e.message); }
     }
     res.json({ ok: true });
@@ -1347,7 +1361,7 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
     challengeMajCoutsIa(ok.user.id).catch(e => console.error('[challenge coûts IA]', e.message));
     try { await challengeMajKlaviyoUsage(ok.user.id, ok.user.email); } catch (e) { console.error('[challenge usage Klaviyo]', e.message); }
     if (complete && !ok.sujet.entrainement && process.env.KLAVIYO_PRIVATE_API_KEY) {
-      try { await klaviyoSetProperties(ok.user.email, { [`challenge_${ok.sujet.id}_soumis`]: true, [`challenge_${ok.sujet.id}_soumis_at`]: maintenant }); }
+      try { await klaviyoSetProperties(ok.user.email, { [cp(`${ok.sujet.id}_soumis`)]: true, [cp(`${ok.sujet.id}_soumis_at`)]: dateKlaviyo(maintenant) }); }
       catch (e) { console.error('[challenge réponses Klaviyo]', e.message); }
     }
     res.json({ ok: true, enregistre_at: maintenant, soumis_at: complete ? maintenant : avant?.soumis_at || null,
@@ -1816,8 +1830,6 @@ const CHALLENGE_AVIS_CHOIX = {
   prochain: ['oui', 'peut_etre', 'non'],
   temoignage_publication: ['oui', 'oui_sans_prenom', 'non'],
 };
-// Préfixe des propriétés Klaviyo de l'avis, par challenge (sinon avis_<slug>)
-const CHALLENGE_AVIS_PREFIXES = { 'copie-parfaite-noel-2026': 'avis_copie_parfaite_12_2026' };
 app.post('/api/challenge/avis', async (req, res) => {
   const b = req.body || {};
   const texte = (v, n = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
@@ -1846,8 +1858,8 @@ app.post('/api/challenge/avis', async (req, res) => {
     if (emailOk && process.env.KLAVIYO_PRIVATE_API_KEY) {
       const tel = telephone && telephoneE164(telephone);
       try {
-        // Propriétés propres au challenge (ex. avis_copie_parfaite_12_2026_note_idee) : l'avis d'un challenge n'écrase pas celui d'un autre
-        const px = CHALLENGE_AVIS_PREFIXES[challenge] || `avis_${challenge.replace(/-/g, '_')}`;
+        // Propriétés propres au challenge (ex. copie_parfaite_12_2026_avis_note_idee) : l'avis d'un challenge n'écrase pas celui d'un autre
+        const px = `${challengePrefixe(challenge)}_avis`;
         await klaviyoSetProperties(email, {
           [`${px}_repondu`]: true, [`${px}_date`]: dateKlaviyo(Date.now()),
           [`${px}_note_idee`]: noteConcept, [`${px}_note_recommandation`]: note,
@@ -2932,4 +2944,6 @@ app.get('/', (_, res) =>
   res.sendFile(path.join(__dirname, 'landing/index.html'))
 );
 
+// Utilisées par scripts/klaviyo_migration_proprietes_challenge.mjs (mêmes calculs que le site)
+export { challengeUsage, challengeProprietesGenerales, dateKlaviyo, cp, CHALLENGE_SLUG, CHALLENGE_DATE_FIN_KLAVIYO };
 export default app;
