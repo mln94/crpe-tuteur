@@ -330,14 +330,14 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         conditional: () => !emailUrl,
       },
       {
-        id: 'note', type: 'rating', required: true,
-        label: `Sur une note de 0 à 10, recommanderiez-vous ${nomChallenge} à quelqu'un qui prépare le CRPE ?`,
+        id: 'note_concept', type: 'rating', required: true,
+        label: `Sur une note de 0 à 10, que pensez-vous de l'idée du challenge : s'entraîner sur des sujets type CRPE et faire corriger ses copies par l'IA ?`,
       },
       {
         id: 'participation', type: 'radio', required: true,
         label: 'Jusqu\'où êtes-vous allé(e) dans le challenge ?',
-        options: ['J\'ai fait corriger plusieurs copies', 'J\'ai fait corriger une copie', 'J\'ai commencé sans soumettre de copie', 'Je n\'ai pas eu le temps de commencer'],
-        values: ['plusieurs_copies', 'une_copie', 'commence_sans_soumettre', 'pas_commence'],
+        options: ['J\'ai fait corriger une ou plusieurs copies', 'J\'ai rédigé une ou des copies sans les soumettre', 'Je n\'ai pas eu le temps de commencer'],
+        values: ['copies_corrigees', 'redige_sans_soumettre', 'pas_commence'],
       },
       {
         id: 'frein', type: 'radio',
@@ -345,7 +345,12 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         options: ['Le manque de temps', 'Les sujets étaient trop difficiles', 'Je n\'ai pas compris comment faire', 'Un problème de connexion', 'Autre'],
         values: ['Le manque de temps', 'Les sujets étaient trop difficiles', 'Je n\'ai pas compris comment faire', 'Un problème de connexion', '__autre__'],
         hasOther: true,
-        conditional: () => ['commence_sans_soumettre', 'pas_commence'].includes(answers['participation']),
+        conditional: () => ['redige_sans_soumettre', 'pas_commence'].includes(answers['participation']),
+      },
+      {
+        id: 'note', type: 'rating',
+        label: `Sur une note de 0 à 10, recommanderiez-vous ${nomChallenge} à quelqu'un qui prépare le CRPE ?`,
+        conditional: () => answers['participation'] === 'copies_corrigees',
       },
       {
         id: 'plus_utile', type: 'radio',
@@ -353,14 +358,14 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         options: ['La correction détaillée de l\'IA', 'La note par exercice', 'Les 4 versions pour s\'améliorer', 'La réponse en photo', 'Le groupe Facebook', 'Autre'],
         values: ['La correction détaillée de l\'IA', 'La note par exercice', 'Les 4 versions pour s\'améliorer', 'La réponse en photo', 'Le groupe Facebook', '__autre__'],
         hasOther: true,
-        conditional: () => ['plusieurs_copies', 'une_copie'].includes(answers['participation']),
+        conditional: () => answers['participation'] === 'copies_corrigees',
       },
       {
         id: 'progres', type: 'radio',
         label: 'Vous sentez-vous mieux préparé(e) pour l\'écrit du CRPE ?',
         options: ['Oui, nettement', 'Un peu', 'Pas vraiment'],
         values: ['oui_nettement', 'un_peu', 'pas_vraiment'],
-        conditional: () => ['plusieurs_copies', 'une_copie'].includes(answers['participation']),
+        conditional: () => answers['participation'] === 'copies_corrigees',
       },
       {
         id: 'ameliorer', type: 'textarea',
@@ -405,11 +410,10 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
     }
 
     /* ── Numérotation : seules les questions principales comptent ; une question de précision garde le numéro de la précédente ── */
-    const TOTAL_PRINCIPALES = QUESTIONS.filter(q => !q.conditional).length;
-    function numero(q) {
-      const i = QUESTIONS.indexOf(q);
-      return QUESTIONS.slice(0, i + 1).filter(x => !x.conditional).length;
-    }
+    // Numérotation selon le parcours : les questions affichées pour cette personne, dans l'ordre (l'e-mail n'est pas compté)
+    const numerotees = () => activeQuestions().filter(x => !x.intro);
+    function numero(q) { return numerotees().indexOf(q) + 1; }
+    function nbQuestions() { return numerotees().length; }
 
     /* ── Rendu d'une question ── */
     function renderQuestion(q, idx, total) {
@@ -422,7 +426,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
 
       let inner = `
         <div>
-          <div class="q-num">${q.intro ? 'Pour commencer' : (q.conditional ? 'Précision · ' : '') + numero(q) + ' sur ' + TOTAL_PRINCIPALES}</div>
+          <div class="q-num">${q.intro ? 'Pour commencer' : numero(q) + ' sur ' + nbQuestions()}</div>
           <div class="q-label">${q.label}</div>
         </div>
       `;
@@ -578,8 +582,8 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       const stage = document.getElementById('stage');
       const old = slideEl;
 
-      updateProgress(numero(q), TOTAL_PRINCIPALES);
-      document.getElementById('nav-counter').textContent = q.intro ? '' : `${numero(q)} / ${TOTAL_PRINCIPALES}`;
+      updateProgress(numero(q), nbQuestions());
+      document.getElementById('nav-counter').textContent = q.intro ? '' : `${numero(q)} / ${nbQuestions()}`;
       document.getElementById('btn-back').style.display = idx > 0 ? 'flex' : 'none';
 
       const newSlide = renderQuestion(q, idx, total);
@@ -657,7 +661,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         if (!res.ok) throw new Error();
         const r = await res.json().catch(() => ({}));
         if (r.prenom) document.getElementById('merci-titre').textContent = `Merci ${r.prenom} pour votre avis !`;
-        window.dataLayer && dataLayer.push({ event: 'avis_challenge_envoye', note: answers['note'] });
+        window.dataLayer && dataLayer.push({ event: 'avis_challenge_envoye', note: answers['note_concept'] });
         document.getElementById('progress-bar').style.width = '100%';
         document.getElementById('stage').style.display = 'none';
         document.getElementById('btn-back').style.display = 'none';

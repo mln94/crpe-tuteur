@@ -1811,7 +1811,7 @@ app.post('/api/klaviyo/trial-ended', async (req, res) => {
    Réponses dans challenge_avis. Si l'e-mail a un profil Klaviyo : propriétés avis_challenge_* (dernière réponse)
    pour exclure les répondants des relances et cibler les appels (note ≥ 8 et accepte_appel = true). */
 const CHALLENGE_AVIS_CHOIX = {
-  participation: ['plusieurs_copies', 'une_copie', 'commence_sans_soumettre', 'pas_commence'],
+  participation: ['copies_corrigees', 'redige_sans_soumettre', 'pas_commence'],
   progres: ['oui_nettement', 'un_peu', 'pas_vraiment'],
   prochain: ['oui', 'peut_etre', 'non'],
   temoignage_publication: ['oui', 'oui_sans_prenom', 'non'],
@@ -1820,8 +1820,11 @@ app.post('/api/challenge/avis', async (req, res) => {
   const b = req.body || {};
   const texte = (v, n = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
   const choix = k => (CHALLENGE_AVIS_CHOIX[k].includes(b[k]) ? b[k] : null);
-  const note = Number(b.note);
-  if (!Number.isInteger(note) || note < 0 || note > 10) return res.status(400).json({ error: 'Note manquante.' });
+  const note010 = v => (v !== null && v !== '' && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 10 ? Number(v) : null);
+  // Note sur l'idée du challenge (tout le monde) ; recommandation (seulement ceux qui ont fait corriger une copie)
+  const noteConcept = note010(b.note_concept);
+  const note = note010(b.note);
+  if (noteConcept === null) return res.status(400).json({ error: 'Note manquante.' });
   const email = String(b.email || '').trim().toLowerCase();
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const accepteAppel = b.appel === 'oui' ? true : b.appel === 'non' ? false : null;
@@ -1832,7 +1835,7 @@ app.post('/api/challenge/avis', async (req, res) => {
       .eq('challenge', challenge).eq('email', email).maybeSingle() : { data: null };
     // Numéro donné dans le questionnaire, sinon celui de l'inscription (seulement si la personne accepte l'appel)
     const telephone = accepteAppel ? (telephoneE164(b.telephone) || texte(b.telephone, 30) || ins?.telephone || null) : null;
-    const ligne = { challenge, email: emailOk ? email : null, inscrit: !!ins, note, participation: choix('participation'),
+    const ligne = { challenge, email: emailOk ? email : null, inscrit: !!ins, note_concept: noteConcept, note, participation: choix('participation'),
       frein: texte(b.frein, 500), plus_utile: texte(b.plus_utile, 500), progres: choix('progres'), ameliorer: texte(b.ameliorer),
       prochain: choix('prochain'), temoignage: texte(b.temoignage), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
       accepte_appel: accepteAppel, telephone };
@@ -1842,13 +1845,13 @@ app.post('/api/challenge/avis', async (req, res) => {
       const tel = telephone && telephoneE164(telephone);
       try {
         await klaviyoSetProperties(email, {
-          avis_challenge_repondu: true, avis_challenge_note: note, avis_challenge_date: dateKlaviyo(Date.now()),
+          avis_challenge_repondu: true, avis_challenge_note_concept: noteConcept, avis_challenge_note: note, avis_challenge_date: dateKlaviyo(Date.now()),
           avis_challenge_participation: ligne.participation, avis_challenge_prochain: ligne.prochain,
           avis_challenge_temoignage: !!ligne.temoignage, avis_challenge_publication: ligne.temoignage_publication,
           accepte_appel: accepteAppel === true, avis_challenge_slug: challenge,
         }, tel ? { phone_number: tel } : {});
         // Événement : le flow « Fin de challenge » ne relance pas ceux qui ont répondu depuis leur entrée dans le flow
-        await klaviyoEvenement(email, 'Avis challenge envoyé', { challenge, note, accepte_appel: accepteAppel === true }, {});
+        await klaviyoEvenement(email, 'Avis challenge envoyé', { challenge, note_concept: noteConcept, note, accepte_appel: accepteAppel === true }, {});
       } catch (e) { console.warn('[challenge avis Klaviyo]', e.message); }
     }
     res.json({ ok: true, prenom: ins?.prenom || null });

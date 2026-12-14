@@ -25,3 +25,7 @@ drop policy if exists "Admin lit les avis du challenge" on public.challenge_avis
 create policy "Admin lit les avis du challenge" on public.challenge_avis for all
   using ((auth.jwt() ->> 'email') = 'mohamed.necib94310@gmail.com')
   with check ((auth.jwt() ->> 'email') = 'mohamed.necib94310@gmail.com');
+
+-- Note sur l'idée du challenge (tout le monde) ; la recommandation (note) n'est demandée qu'à ceux qui ont fait corriger une copie
+alter table public.challenge_avis add column if not exists note_concept smallint check (note_concept between 0 and 10);
+alter table public.challenge_avis alter column note drop not null;
