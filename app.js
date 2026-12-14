@@ -559,6 +559,7 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     ...(profil.annee_examen ? { annee_examen: profil.annee_examen } : {}),
     // Tous les inscrits au challenge, comptes PassCRPE existants compris
     participe_challenge: true,
+    ...CHALLENGE_KLAVIYO,
     // Première connexion au tableau de bord du challenge : false à l'inscription, true à la première connexion
     connexion_dashboard: dejaConnecte,
     ...(sourceAEcrire.utm_source ? { challenge_utm_source: sourceAEcrire.utm_source } : {}),
@@ -646,6 +647,10 @@ const CHALLENGE_BUCKET = 'challenge-noel-2026';
 const CHALLENGE_SUJETS_DEBUT = new Date('2026-12-10T00:00:00+01:00');
 // Prolongé d'une journée le 11 décembre (remise à zéro du challenge) : rendu le 22, fin et rapports le 23
 const CHALLENGE_REPONSES_FIN = new Date('2026-12-22T23:59:59+01:00');
+// Challenge en cours, recopié sur le profil Klaviyo à l'inscription : le flow « Fin de challenge » (déclenché par
+// challenge_date_fin) et ses e-mails s'en servent, et resservent tels quels pour les challenges suivants
+const CHALLENGE_KLAVIYO = { challenge_slug: 'copie-parfaite-noel-2026', challenge_nom: 'La Copie Parfaite avant Noël',
+  challenge_url: 'https://www.passcrpe.fr/copie-parfaite-noel/tableau-de-bord', challenge_date_fin: '2026-12-22T22:59:59Z' };
 // Copie sur l'ancien sujet n° 1 (avant les niveaux facile / intermédiaire) : en lecture seule, ne compte plus dans le challenge
 const challengeArchive = sujet => !sujet.entrainement && !sujet.bonus;
 const CHALLENGE_BONUS_SOUMISSION = new Date('2026-12-11T08:00:00+01:00');
@@ -1817,12 +1822,14 @@ app.post('/api/challenge/avis', async (req, res) => {
   const email = String(b.email || '').trim().toLowerCase();
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const accepteAppel = b.appel === 'oui' ? true : b.appel === 'non' ? false : null;
+  // Challenge concerné (lien : ?challenge=…), celui de Noël 2026 par défaut
+  const challenge = /^[a-z0-9-]{3,60}$/.test(b.challenge || '') ? b.challenge : 'copie-parfaite-noel-2026';
   try {
     const { data: ins } = emailOk ? await supabaseAdmin.from('challenge_inscriptions').select('prenom, telephone')
-      .eq('challenge', 'copie-parfaite-noel-2026').eq('email', email).maybeSingle() : { data: null };
+      .eq('challenge', challenge).eq('email', email).maybeSingle() : { data: null };
     // Numéro donné dans le questionnaire, sinon celui de l'inscription (seulement si la personne accepte l'appel)
     const telephone = accepteAppel ? (telephoneE164(b.telephone) || texte(b.telephone, 30) || ins?.telephone || null) : null;
-    const ligne = { email: emailOk ? email : null, inscrit: !!ins, note, participation: choix('participation'),
+    const ligne = { challenge, email: emailOk ? email : null, inscrit: !!ins, note, participation: choix('participation'),
       frein: texte(b.frein, 500), plus_utile: texte(b.plus_utile, 500), progres: choix('progres'), ameliorer: texte(b.ameliorer),
       prochain: choix('prochain'), temoignage: texte(b.temoignage), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
       accepte_appel: accepteAppel, telephone };
@@ -1835,8 +1842,10 @@ app.post('/api/challenge/avis', async (req, res) => {
           avis_challenge_repondu: true, avis_challenge_note: note, avis_challenge_date: dateKlaviyo(Date.now()),
           avis_challenge_participation: ligne.participation, avis_challenge_prochain: ligne.prochain,
           avis_challenge_temoignage: !!ligne.temoignage, avis_challenge_publication: ligne.temoignage_publication,
-          accepte_appel: accepteAppel === true,
+          accepte_appel: accepteAppel === true, avis_challenge_slug: challenge,
         }, tel ? { phone_number: tel } : {});
+        // Événement : le flow « Fin de challenge » ne relance pas ceux qui ont répondu depuis leur entrée dans le flow
+        await klaviyoEvenement(email, 'Avis challenge envoyé', { challenge, note, accepte_appel: accepteAppel === true }, {});
       } catch (e) { console.warn('[challenge avis Klaviyo]', e.message); }
     }
     res.json({ ok: true, prenom: ins?.prenom || null });

@@ -309,6 +309,14 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
   (function () {
     // Lien des e-mails Klaviyo : ?email=… (un « + » de l'adresse peut arriver décodé en espace)
     const emailUrl = (new URLSearchParams(window.location.search).get('email') || '').trim().replace(/ /g, '+') || null;
+    // Challenge concerné (lien : ?challenge=…). Ajouter ici le nom de chaque nouveau challenge ; sinon « le challenge »
+    const NOMS_CHALLENGES = {
+      'copie-parfaite-noel-2026': 'La Copie Parfaite avant Noël',
+    };
+    const paramChallenge = new URLSearchParams(window.location.search).get('challenge') || '';
+    const challenge = /^[a-z0-9-]{3,60}$/.test(paramChallenge) ? paramChallenge : 'copie-parfaite-noel-2026';
+    const nomChallenge = NOMS_CHALLENGES[challenge] ? `le challenge ${NOMS_CHALLENGES[challenge]}` : 'le challenge';
+    document.title = `Votre avis sur ${nomChallenge}`;
     const answers = {};
     let current = 0;
     let slideEl = null;
@@ -323,7 +331,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       },
       {
         id: 'note', type: 'rating', required: true,
-        label: 'Sur une note de 0 à 10, recommanderiez-vous le challenge La Copie Parfaite à quelqu\'un qui prépare le CRPE ?',
+        label: `Sur une note de 0 à 10, recommanderiez-vous ${nomChallenge} à quelqu'un qui prépare le CRPE ?`,
       },
       {
         id: 'participation', type: 'radio', required: true,
@@ -361,7 +369,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       },
       {
         id: 'prochain', type: 'radio',
-        label: 'Participeriez-vous au prochain challenge, en janvier ?',
+        label: 'Participeriez-vous à un prochain challenge ?',
         options: ['Oui', 'Peut-être', 'Non'],
         values: ['oui', 'peut_etre', 'non'],
       },
@@ -630,6 +638,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       const out = {};
       activeQuestions().forEach(q => { out[q.id] = answers[q.id] ?? null; });
       out.email = emailUrl || (answers['email'] || '').trim() || null;
+      out.challenge = challenge;
       return out;
     }
 
