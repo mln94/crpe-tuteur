@@ -60,10 +60,7 @@ for (const ins of inscrits) {
   const usage = challengeUsage(lignes);
   const generales = await challengeProprietesGenerales(email);
   const soumis = {};
-  for (const [k, v] of Object.entries(old)) {
-    const m = /^challenge_(.+)_soumis(_at)?$/.exec(k);
-    if (m) soumis[cp(`${m[1]}_soumis${m[2] || ''}`)] = m[2] ? dateKlaviyo(v) : v;
-  }
+  // « sujet soumis » n'est plus recopiée (propriété supprimée le 14/12/2026)
   const nouvelles = {
     ...generales,
     [cp('inscrit')]: true,

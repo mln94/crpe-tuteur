@@ -1360,10 +1360,6 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
       if (eR) console.error('[challenge rapport effacé]', eR.message); }
     challengeMajCoutsIa(ok.user.id).catch(e => console.error('[challenge coûts IA]', e.message));
     try { await challengeMajKlaviyoUsage(ok.user.id, ok.user.email); } catch (e) { console.error('[challenge usage Klaviyo]', e.message); }
-    if (complete && !ok.sujet.entrainement && process.env.KLAVIYO_PRIVATE_API_KEY) {
-      try { await klaviyoSetProperties(ok.user.email, { [cp(`${ok.sujet.id}_soumis`)]: true, [cp(`${ok.sujet.id}_soumis_at`)]: dateKlaviyo(maintenant) }); }
-      catch (e) { console.error('[challenge réponses Klaviyo]', e.message); }
-    }
     res.json({ ok: true, enregistre_at: maintenant, soumis_at: complete ? maintenant : avant?.soumis_at || null,
       nb_soumissions: ligne.nb_soumissions, analyses: challengeAnalysesPubliques(analyses), max_analyses: CHALLENGE_MAX_ANALYSES });
   } catch (err) {
