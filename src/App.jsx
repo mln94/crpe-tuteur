@@ -1118,34 +1118,28 @@ function NiveauChoix({ valeur, onChange, nbFacile, nbInter, couleur = 'indigo' }
   );
 }
 
-// Séries de SERIE_TAILLE questions (comme le Quiz CRPE) et carte du thème en tête de l'écran d'exercices :
-// notions du thème (acquises), questions du thème, seuil de réussite, niveau, questions répondues dans la série
-const SERIE_TAILLE = 2;
+// Carte du thème en tête de l'écran d'exercices : notions du thème (acquises), questions du thème, seuil de réussite,
+// niveau. Les questions s'enchaînent sans découpage en séries.
 const BTN_SERIE = 'inline-flex items-center gap-2 w-fit rounded-xl px-5 py-3 text-[15px] font-extrabold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 shadow-[0_10px_24px_-10px_rgba(99,102,241,.9)] transition-all disabled:opacity-50 disabled:cursor-not-allowed';
 function SerieEntete({ matiere, thematique, classe, progress, difficulte, onDifficulte, nbFacile, nbInter, repondues, couleur }) {
   const g = progress?.groupes?.[`${matiere}|${thematique}`];
   const c = g?.parClasse?.[classe];
   const nbClasse = (nbFacile || 0) + (nbInter || 0);
-  const pct = Math.min(100, Math.round((repondues || 0) / SERIE_TAILLE * 100));
   return (
     <div className="bg-white border border-gray-200 rounded-[18px] px-5 py-4 mb-4 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]">
       <h2 className="text-lg font-bold text-gray-900">✅ {thematique}{classe ? <span className="text-gray-400 font-semibold"> · {classe}</span> : null}</h2>
       <p className="text-[13.5px] text-gray-600 mt-1 leading-relaxed">
         {g ? <><b className="text-gray-800">{nfr(g.total)} notion{g.total > 1 ? 's' : ''}</b> ({nfr(g.acquises)} acquise{g.acquises > 1 ? 's' : ''}{c ? `, dont ${nfr(c.acquises)} / ${nfr(c.total)} en ${classe}` : ''})</> : '– notions'}
         {' · '}<b className="text-gray-800">{nfr(g?.questions || 0)} question{(g?.questions || 0) > 1 ? 's' : ''}</b> dans le thème{nbClasse ? ` (${nfr(nbClasse)} en ${classe})` : ''}
-        {' · '}séries de {SERIE_TAILLE} questions · seuil de réussite {NOTION_ACQUISE}/10
+        {' · '}seuil de réussite {NOTION_ACQUISE}/10
       </p>
       {onDifficulte ? <div className="mt-3"><NiveauChoix valeur={difficulte} onChange={onDifficulte} nbFacile={nbFacile} nbInter={nbInter} couleur={couleur} /></div>
         : <p className="mt-3 text-[13px] font-bold text-amber-700">🔁 Révision : les exercices que vous avez déjà faits dans ce thème, dans un ordre au hasard.</p>}
-      <div className="flex items-center gap-3 mt-3">
-        <span className="text-[13px] font-bold text-gray-700 whitespace-nowrap">{Math.min(repondues || 0, SERIE_TAILLE)} / {SERIE_TAILLE} répondues</span>
-        <span className="flex-1 max-w-[260px] h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${pct}%` }} /></span>
-      </div>
+      {repondues ? <p className="mt-3 text-[13px] font-bold text-gray-700">{repondues} question{repondues > 1 ? 's' : ''} répondue{repondues > 1 ? 's' : ''} dans cette session</p> : null}
     </div>
   );
 }
 const messageRevision = (theme, classe, n) => `🔁 **Révision** — **${theme}** — **${classe}**.\n\nVous refaites les exercices que vous avez **déjà faits** dans ce thème, dans un ordre au hasard. Ils sont corrigés et notés par l'IA comme d'habitude, avec jusqu'à ${MAX_TENTATIVES} tentatives par question.\n\nVous pouvez revenir réviser **autant de fois que vous le voulez**, depuis l'onglet Révision.\n\n${n ? `${n} exercice${n > 1 ? 's' : ''} à réviser.` : 'Aucun exercice retrouvé pour cette sélection.'}`;
-const messageFinSerie = (n) => `🎉 **Série terminée** : vous avez fait les ${SERIE_TAILLE} questions de la série.\n\nVos réponses sont enregistrées. Lancez la série suivante pour continuer : les questions jamais faites passent en premier.${n ? `\n\nIl reste ${n} question${n > 1 ? 's' : ''} dans cette sélection.` : ''}`;
 
 // Ordre des questions d'une série : notions jamais vues d'abord, puis à revoir, en cours, et acquises en dernier
 // (l'ordre mélangé est gardé à l'intérieur de chaque groupe). Ainsi, en suivant le parcours, on passe par toutes les questions.
@@ -4300,13 +4294,6 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
         return;
       }
       const nextIdx = currentIdx + 1;
-      // Fin de la série de SERIE_TAILLE questions : bilan, puis « Lancer la série suivante »
-      if (nextIdx - serieDebut >= SERIE_TAILLE) {
-        setMessages(prev => [...prev, { role: 'user', content: '[O]' }, { role: 'assistant', content: messageFinSerie(exercises.length - nextIdx) }]);
-        setOptions([]);
-        setPhase('serie_fin');
-        return;
-      }
       const nextEx  = exercises[nextIdx];
       tentativeRef.current = 1;
       setCurrentIdx(nextIdx);
@@ -4338,7 +4325,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
     generateAndSaveFigure(nextEx, 0);
     setTimeout(() => inputRef.current?.focus(), 100);
   };
-  const reponduesSerie = awaitingStart ? 0 : (currentIdx - serieDebut) + (['answered', 'revealed', 'done', 'serie_fin'].includes(phase) ? 1 : 0);
+  const reponduesSerie = awaitingStart ? 0 : currentIdx + (['answered', 'revealed', 'done', 'serie_fin'].includes(phase) ? 1 : 0);
 
   const send = async (text) => {
     const content = text.trim();
@@ -4577,11 +4564,11 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
           <>
             <ChatBubble msg={{
               role: 'assistant',
-              content: revision ? messageRevision(selectedThematique, getNiveauLabel(selectedClasseId), exercises.length) : `Vous travaillez sur **${selectedThematique}** — **${getNiveauLabel(selectedClasseId)}** — **Cycle 4**.\n\nLes sous-catégories et les objectifs de chaque question correspondent aux **programmes officiels du cycle 4 de l'Éducation nationale**.\n\nVoici comment fonctionne la session :\n\n1. Choisissez le **niveau** (Facile ou Intermédiaire) en haut, puis lancez une **série de ${SERIE_TAILLE} questions**. En facile, dès que votre réponse obtient au moins ${NOTION_ACQUISE}/10, la **version intermédiaire** de la même notion vous est proposée.\n2. Rédigez votre réponse dans le champ ci-dessous. **L'IA corrige et note votre production.**\n3. Vous avez **jusqu'à ${MAX_TENTATIVES} tentatives** par question pour parfaire votre réponse : c'est en la réécrivant, correction après correction, qu'on prend l'habitude de bien rédiger.\n4. Les questions que vous n'avez **jamais faites passent en premier**, puis celles à revoir : en suivant les séries, vous passez par toutes les notions.\n5. Consultez la **synthèse du cours** ou les **définitions des mots clés** via les boutons dédiés.${hg ? `\n6. Comme le jour de l'épreuve, de nombreuses questions s'appuient sur un **document** : carte, frise, graphique, œuvre ou texte. Lisez-le avant de répondre.` : ''}\n\n${!hg && questionsRepondues ? `${questionsReponduesPhrase(questionsRepondues, 'maths', [selectedThematique], NIVEAU_TO_CLASSE[selectedClasseId], getNiveauLabel(selectedClasseId))}\n\n` : ''}${exercises.length} exercice${exercises.length > 1 ? 's' : ''} disponible${exercises.length > 1 ? 's' : ''} pour cette sélection.`,
+              content: revision ? messageRevision(selectedThematique, getNiveauLabel(selectedClasseId), exercises.length) : `Vous travaillez sur **${selectedThematique}** — **${getNiveauLabel(selectedClasseId)}** — **Cycle 4**.\n\nLes sous-catégories et les objectifs de chaque question correspondent aux **programmes officiels du cycle 4 de l'Éducation nationale**.\n\nVoici comment fonctionne la session :\n\n1. Choisissez le **niveau** (Facile ou Intermédiaire) en haut, puis cliquez sur **Commencer** : les questions s'enchaînent, arrêtez-vous quand vous voulez. En facile, dès que votre réponse obtient au moins ${NOTION_ACQUISE}/10, la **version intermédiaire** de la même notion vous est proposée.\n2. Rédigez votre réponse dans le champ ci-dessous. **L'IA corrige et note votre production.**\n3. Vous avez **jusqu'à ${MAX_TENTATIVES} tentatives** par question pour parfaire votre réponse : c'est en la réécrivant, correction après correction, qu'on prend l'habitude de bien rédiger.\n4. Les questions que vous n'avez **jamais faites passent en premier**, puis celles à revoir : au fil des questions, vous passez par toutes les notions.\n5. Consultez la **synthèse du cours** ou les **définitions des mots clés** via les boutons dédiés.${hg ? `\n6. Comme le jour de l'épreuve, de nombreuses questions s'appuient sur un **document** : carte, frise, graphique, œuvre ou texte. Lisez-le avant de répondre.` : ''}\n\n${!hg && questionsRepondues ? `${questionsReponduesPhrase(questionsRepondues, 'maths', [selectedThematique], NIVEAU_TO_CLASSE[selectedClasseId], getNiveauLabel(selectedClasseId))}\n\n` : ''}${exercises.length} exercice${exercises.length > 1 ? 's' : ''} disponible${exercises.length > 1 ? 's' : ''} pour cette sélection.`,
             }} />
             <div className="pl-11 mt-1 mb-2 flex flex-col gap-2">
               <button onClick={startMathSession} disabled={!exercises.length} className={BTN_SERIE}>
-                {revision ? `🔁 Lancer la révision · ${Math.min(SERIE_TAILLE, exercises.length)} question${Math.min(SERIE_TAILLE, exercises.length) > 1 ? 's' : ''}` : `▶️ Lancer une série · ${SERIE_TAILLE} questions`}
+                {revision ? `🔁 Lancer la révision · ${exercises.length} question${exercises.length > 1 ? 's' : ''}` : '▶️ Commencer'}
               </button>
             </div>
           </>
@@ -4594,7 +4581,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
             {loading && !streamingText && <TypingIndicator />}
             {streamingText && <ChatBubble msg={{ role: 'assistant', content: streamingText }} isStreaming />}
             {phase === 'serie_fin' && !trialJustEnded && currentIdx + 1 < exercises.length && (
-              <div className="pl-11 mt-1 mb-2"><button onClick={serieSuivante} className={BTN_SERIE}>▶️ Lancer la série suivante · {SERIE_TAILLE} questions</button></div>
+              <div className="pl-11 mt-1 mb-2"><button onClick={serieSuivante} className={BTN_SERIE}>▶️ Question suivante</button></div>
             )}
           </>
         )}
@@ -5040,7 +5027,7 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
       tentativeRef.current   = row.tentative ?? 1;
       setMessages(row.messages);
       setCurrentIndex(row.current_index ?? 0);
-      setSerieDebut(Math.floor((row.current_index ?? 0) / SERIE_TAILLE) * SERIE_TAILLE);
+      setSerieDebut(0);
       setExerciceNum(row.exercice_num ?? 1);
       setDisplayedDiff(row.displayed_diff ?? 'base');
       const lastA = [...row.messages].reverse().find(m => m.role === 'assistant');
@@ -5157,15 +5144,6 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
         saveToDb(doneMsgs, currentIndex, exerciceNum, displayedDiff, tentativeRef.current, 'done');
         return;
       }
-      // Fin de la série de SERIE_TAILLE questions : bilan, puis « Lancer la série suivante »
-      if (nextIndex - serieDebut >= SERIE_TAILLE) {
-        const finMsgs = [...messages, { role: 'user', content: '[O]' }, { role: 'assistant', content: messageFinSerie(pairs.length - nextIndex) }];
-        setMessages(finMsgs);
-        setOptions([]);
-        setPhase('serie_fin');
-        saveToDb(finMsgs, currentIndex, exerciceNum, displayedDiff, 1, 'serie_fin');
-        return;
-      }
       const nextNum = exerciceNum + 1;
       const nextQ   = pairs[nextIndex];
       const nextMsg = buildQuestionMessage(nextQ.base, nextNum, !!nextQ.harder, topic);
@@ -5201,7 +5179,7 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
     saveToDb(updated, nextIndex, nextNum, 'base', 1, 'question');
     setTimeout(() => inputRef.current?.focus(), 100);
   };
-  const reponduesSerie = awaitingStart ? 0 : (currentIndex - serieDebut) + (['answered', 'revealed', 'done', 'serie_fin'].includes(phase) ? 1 : 0);
+  const reponduesSerie = awaitingStart ? 0 : currentIndex + (['answered', 'revealed', 'done', 'serie_fin'].includes(phase) ? 1 : 0);
 
   const send = async (text) => {
     const content = text.trim();
@@ -5452,7 +5430,7 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
           <>
             <ChatBubble msg={{
               role: 'assistant',
-              content: revision ? messageRevision(topicLabel, niveauLabel, pairs.length) : `Vous travaillez sur **${topicLabel}** — **${niveauLabel}** — **Cycle 4**.\n\nLes sous-catégories et les objectifs de chaque question correspondent aux **programmes officiels du cycle 4 de l'Éducation nationale**.\n\nVoici comment fonctionne la session :\n\n1. Choisissez le **niveau** (Facile ou Intermédiaire) en haut, puis lancez une **série de ${SERIE_TAILLE} questions**.\n2. Rédigez votre réponse dans le champ ci-dessous. **L'IA corrige et note votre production.**\n3. Vous avez **jusqu'à ${MAX_TENTATIVES} tentatives** par question pour parfaire votre réponse : c'est en la réécrivant, correction après correction, qu'on prend l'habitude de bien rédiger.\n4. Les questions que vous n'avez **jamais faites passent en premier**, puis celles à revoir : en suivant les séries, vous passez par toutes les notions.\n5. Consultez la **synthèse du cours** ou les **définitions des mots clés** via les boutons dédiés.\n6. En niveau facile, dès que votre réponse obtient au moins ${NOTION_ACQUISE}/10, la **version intermédiaire** de la même notion vous est proposée.\n\n${questionsRepondues ? `${questionsReponduesPhrase(questionsRepondues, 'francais', [topic, topicLabel], classe, niveauLabel)}\n\n` : ''}${pairs.length > 0 ? `${pairs.length} exercice${pairs.length > 1 ? 's' : ''} disponible${pairs.length > 1 ? 's' : ''} pour cette sélection.` : 'Aucun exercice disponible pour cette sélection.'}`,
+              content: revision ? messageRevision(topicLabel, niveauLabel, pairs.length) : `Vous travaillez sur **${topicLabel}** — **${niveauLabel}** — **Cycle 4**.\n\nLes sous-catégories et les objectifs de chaque question correspondent aux **programmes officiels du cycle 4 de l'Éducation nationale**.\n\nVoici comment fonctionne la session :\n\n1. Choisissez le **niveau** (Facile ou Intermédiaire) en haut, puis cliquez sur **Commencer** : les questions s'enchaînent, arrêtez-vous quand vous voulez.\n2. Rédigez votre réponse dans le champ ci-dessous. **L'IA corrige et note votre production.**\n3. Vous avez **jusqu'à ${MAX_TENTATIVES} tentatives** par question pour parfaire votre réponse : c'est en la réécrivant, correction après correction, qu'on prend l'habitude de bien rédiger.\n4. Les questions que vous n'avez **jamais faites passent en premier**, puis celles à revoir : au fil des questions, vous passez par toutes les notions.\n5. Consultez la **synthèse du cours** ou les **définitions des mots clés** via les boutons dédiés.\n6. En niveau facile, dès que votre réponse obtient au moins ${NOTION_ACQUISE}/10, la **version intermédiaire** de la même notion vous est proposée.\n\n${questionsRepondues ? `${questionsReponduesPhrase(questionsRepondues, 'francais', [topic, topicLabel], classe, niveauLabel)}\n\n` : ''}${pairs.length > 0 ? `${pairs.length} exercice${pairs.length > 1 ? 's' : ''} disponible${pairs.length > 1 ? 's' : ''} pour cette sélection.` : 'Aucun exercice disponible pour cette sélection.'}`,
             }} />
             <div className="pl-11 mt-1 mb-2 flex flex-col gap-2">
               {hasSavedSession && (
@@ -5469,7 +5447,7 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
                 disabled={!pairs.length || starting}
                 className={BTN_SERIE}
               >
-                {starting ? 'Chargement…' : revision ? `🔁 Lancer la révision · ${Math.min(SERIE_TAILLE, pairs.length)} question${Math.min(SERIE_TAILLE, pairs.length) > 1 ? 's' : ''}` : `▶️ ${hasSavedSession ? 'Lancer une nouvelle série' : 'Lancer une série'} · ${SERIE_TAILLE} questions`}
+                {starting ? 'Chargement…' : revision ? `🔁 Lancer la révision · ${pairs.length} question${pairs.length > 1 ? 's' : ''}` : `▶️ ${hasSavedSession ? 'Commencer une nouvelle session' : 'Commencer'}`}
               </button>
             </div>
           </>
@@ -5482,7 +5460,7 @@ function BanqueQuestionsView({ topic, niveau, onBack, autoResume = false, resume
             {loading && !streamingText && <TypingIndicator />}
             {streamingText && <ChatBubble msg={{ role: 'assistant', content: streamingText }} isStreaming />}
             {phase === 'serie_fin' && !trialJustEnded && currentIndex + 1 < pairs.length && (
-              <div className="pl-11 mt-1 mb-2"><button onClick={serieSuivante} className={BTN_SERIE}>▶️ Lancer la série suivante · {SERIE_TAILLE} questions</button></div>
+              <div className="pl-11 mt-1 mb-2"><button onClick={serieSuivante} className={BTN_SERIE}>▶️ Question suivante</button></div>
             )}
           </>
         )}
@@ -7118,7 +7096,7 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
         ? { titre: 'Votre séance est terminée', texte: 'Voyez ce que vous avez réussi et ce qu’il reste à travailler.', bouton: 'Voir mon rapport →', action: sc.terminer }
         : { titre: `${seanceTitre(S)} en cours`, texte: `Temps restant : ${seanceChrono(S)}`, bouton: 'Continuer ma séance →', action: sc.continuer })
     : banqueSession
-      ? { titre: 'Reprendre où vous en étiez', texte: 'Votre dernière série de questions de français vous attend.', bouton: 'Reprendre ma série →', action: onReprendreSerie }
+      ? { titre: 'Reprendre où vous en étiez', texte: 'Vos exercices de français vous attendent.', bouton: 'Reprendre →', action: onReprendreSerie }
       : { titre: 'Votre séance du jour', texte: `${SEANCE_MIN} minutes sur les notions de votre parcours, en alternant français et maths.`, bouton: '▶️ Lancer ma séance', action: sc?.lancer };
 
   return (
@@ -9128,7 +9106,7 @@ function NotionsView({ progress, onLancerFrancais, onLancerMaths }) {
   const vide = {
     a_revoir: `🎉 Aucune notion à revoir en ${nomMat} pour le moment. Une notion passe « À revoir » quand votre dernière réponse obtient moins de ${NOTION_A_REVOIR}/10.`,
     en_cours: `Aucune notion en cours en ${nomMat} pour le moment. Une notion est en cours dès que vous y avez répondu, jusqu'à ce qu'elle soit acquise.`,
-    acquise:  `Aucune notion acquise en ${nomMat} pour l'instant. Une notion est acquise dès qu'une de vos réponses obtient au moins ${NOTION_ACQUISE}/10 : lancez une série !`,
+    acquise:  `Aucune notion acquise en ${nomMat} pour l'instant. Une notion est acquise dès qu'une de vos réponses obtient au moins ${NOTION_ACQUISE}/10 : commencez des exercices !`,
     pas_vue:  `🎉 Vous avez déjà travaillé toutes les notions de ${nomMat}. Bravo !`,
   }[filtre];
 
@@ -10640,6 +10618,8 @@ function AdminQuestionBrowser({ onLogout }) {
   const [fSousCat, setFSousCat]         = useState('');
   const [fNiveau, setFNiveau]           = useState('');
   const [fTexte, setFTexte]             = useState('');
+  const [fImage, setFImage]             = useState('');   // '' | 'avec' | 'sans'
+  const [fNbQ, setFNbQ]                 = useState('');   // '' | 'unique' | 'plusieurs'
   const [selected, setSelected]         = useState(null);
   const [showIdeale, setShowIdeale]     = useState(true);
   const [demoInsert, setDemoInsert]     = useState('');
@@ -10654,12 +10634,12 @@ function AdminQuestionBrowser({ onLogout }) {
     const rep = saisie.trim();
     if (!rep || !selected || enCorrection) return;
     const tentative = essais.length + 1;
-    const estMaths = selected._m === 'maths';
+    const estMaths = selected._m === 'maths', estHG = selected._m === 'hg';
     setEnCorrection(true); setCorrection(''); setSaisie('');
     try {
       await streamClaude(
-        [{ role: 'user', content: estMaths ? buildMathCorrectionPrompt(selected, rep, tentative) : buildCorrectionPrompt(selected, rep, tentative) }],
-        estMaths ? MATH_CORRECTEUR_SYSTEM : FR_CORRECTEUR_SYSTEM,
+        [{ role: 'user', content: estHG ? buildHGCorrectionPrompt(selected, rep, tentative) : estMaths ? buildMathCorrectionPrompt(selected, rep, tentative) : buildCorrectionPrompt(selected, rep, tentative) }],
+        estHG ? HG_CORRECTEUR_SYSTEM : estMaths ? MATH_CORRECTEUR_SYSTEM : FR_CORRECTEUR_SYSTEM,
         (chunk) => setCorrection(chunk),
         (final) => { setEssais(e => [...e, { reponse: rep, correction: final }]); setCorrection(''); setEnCorrection(false); },
         { source: 'admin_test', matiere: selected._m, exercice_id: selected.id },
@@ -10673,6 +10653,7 @@ function AdminQuestionBrowser({ onLogout }) {
   const ordreThemes = useMemo(() => [
     ...MATH_THEMATIQUES.map(t => 'maths|' + t.label),
     ...FRANCAIS_TOPICS.map(t => 'francais|' + TOPIC_TO_THEMATIQUE[t.id]),
+    ...HG_THEMES.map(t => 'hg|' + t.label),
   ], []);
 
   useEffect(() => {
@@ -10681,9 +10662,10 @@ function AdminQuestionBrowser({ onLogout }) {
     const charger = (table, m) => fetch(`${SUPABASE_URL}/rest/v1/${table}?select=*&order=id.asc&limit=5000`, {
       headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
     }).then(r => r.json()).then(d => (Array.isArray(d) ? d : []).map(x => ({ ...x, _m: m })));
-    Promise.all([charger('exercices_maths', 'maths'), charger('exercices_francais_v', 'francais')])
-      .then(([ma, fr]) => {
-        const tout = [...ma, ...fr].sort((x, y) => x.id - y.id || (x._m === 'maths' ? -1 : 1));
+    const rangM = { maths: 0, francais: 1, hg: 2 };
+    Promise.all([charger('exercices_maths', 'maths'), charger('exercices_francais_v', 'francais'), charger('exercices_hg', 'hg')])
+      .then(([ma, fr, hg]) => {
+        const tout = [...ma, ...fr, ...hg].sort((x, y) => x.id - y.id || rangM[x._m] - rangM[y._m]);
         setTous(tout); setLoadingList(false);
       })
       .catch(() => setLoadingList(false));
@@ -10699,19 +10681,23 @@ function AdminQuestionBrowser({ onLogout }) {
 
   const exercises = useMemo(() => {
     const q = fTexte.trim().toLowerCase();
+    const aImage = x => !!(x.figure_path || x.figure_svg);
+    const plusieurs = x => /(^|\s)(2\)|b\))\s/.test(String(x.question || ''));
     return tous.filter(x => (!fMatiere || x._m === fMatiere)
       && (!fTheme || x._m + '|' + x.thematique === fTheme)
       && (!fSousCat || x.sous_categorie === fSousCat)
       && (!fNiveau || niveauExo(x) === fNiveau)
+      && (!fImage || aImage(x) === (fImage === 'avec'))
+      && (!fNbQ || plusieurs(x) === (fNbQ === 'plusieurs'))
       && (!q || String(x.id) === q || [x.question, x.texte_support, x.enonce, x.reponse_ideale].some(t => String(t || '').toLowerCase().includes(q))));
-  }, [tous, fMatiere, fTheme, fSousCat, fNiveau, fTexte]);
+  }, [tous, fMatiere, fTheme, fSousCat, fNiveau, fTexte, fImage, fNbQ]);
 
   const matiere = selected?._m || 'maths';
   const selectCls = 'w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white';
 
   const previewMessages = (() => {
     if (!selected) return [];
-    if (matiere === 'maths') {
+    if (matiere === 'maths' || matiere === 'hg') {
       const figure = selected.figure_masquee ? undefined : (selected.figure_path || (selected.figure_svg ? normalizeSvg(selected.figure_svg) : undefined));
       const msgs = [{ role: 'assistant', content: buildMathQuestionMessage(selected, 1), figure }];
       if (showIdeale && selected.reponse_ideale) {
@@ -10738,7 +10724,7 @@ function AdminQuestionBrowser({ onLogout }) {
 
         <div className="p-4 border-b border-gray-100 space-y-2">
           <div className="flex gap-1 bg-gray-100 rounded-xl p-1">
-            {[['', 'Tout'], ['maths', 'Mathématiques'], ['francais', 'Français']].map(([m, l]) => (
+            {[['', 'Tout'], ['maths', 'Maths'], ['francais', 'Français'], ['hg', 'Histoire-géo']].map(([m, l]) => (
               <button
                 key={m || 'tout'}
                 onClick={() => { setFMatiere(m); setFTheme(''); setFSousCat(''); }}
@@ -10750,7 +10736,7 @@ function AdminQuestionBrowser({ onLogout }) {
           </div>
           <select value={fTheme} onChange={e => { setFTheme(e.target.value); setFSousCat(''); }} className={selectCls}>
             <option value="">Tous les thèmes</option>
-            {themesDispo.map(t => <option key={t} value={t}>{fMatiere ? t.split('|')[1] : (t.startsWith('maths|') ? 'Maths · ' : 'Français · ') + t.split('|')[1]}</option>)}
+            {themesDispo.map(t => <option key={t} value={t}>{fMatiere ? t.split('|')[1] : ({ maths: 'Maths · ', francais: 'Français · ', hg: 'HG · ' }[t.split('|')[0]] || '') + t.split('|')[1]}</option>)}
           </select>
           {fTheme && sousCatsDispo.length > 0 && (
             <select value={fSousCat} onChange={e => setFSousCat(e.target.value)} className={selectCls}>
@@ -10769,6 +10755,17 @@ function AdminQuestionBrowser({ onLogout }) {
               </button>
             ))}
           </div>
+          {[[fImage, setFImage, [['', 'Avec ou sans image'], ['avec', 'Avec image'], ['sans', 'Sans image']]],
+            [fNbQ, setFNbQ, [['', 'Toutes'], ['unique', 'Question unique'], ['plusieurs', 'Plusieurs questions']]]].map(([val, set, opts], i) => (
+            <div key={i} className="flex gap-1 bg-gray-100 rounded-xl p-1">
+              {opts.map(([v, l]) => (
+                <button key={v || 'tous'} onClick={() => set(v)}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all ${val === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          ))}
           <input value={fTexte} onChange={e => setFTexte(e.target.value)} placeholder="Rechercher (mot ou n° d'exercice)" className={selectCls} />
           <p className="text-xs text-gray-400">{loadingList ? 'Chargement…' : `${exercises.length} question${exercises.length > 1 ? 's' : ''} sur ${tous.length}`}</p>
         </div>
@@ -10789,9 +10786,9 @@ function AdminQuestionBrowser({ onLogout }) {
               <div className="flex items-center gap-1.5 text-[11px] text-gray-400 mb-0.5">
                 <span className="font-semibold text-indigo-500">#{ex.id}</span>
                 <span>·</span>
-                <span>{ex._m === 'maths' ? 'Maths' : 'Français'}</span>
+                <span>{ex._m === 'maths' ? 'Maths' : ex._m === 'hg' ? (ex.discipline === 'geographie' ? 'Géographie' : 'Histoire') : 'Français'}</span>
                 <span>·</span>
-                <span>{ex._m === 'maths' ? ex.classe : ex.niveau}</span>
+                <span>{ex._m === 'francais' ? ex.niveau : ex.classe}</span>
                 <span className={`ml-1 px-1.5 rounded-full font-semibold ${niveauExo(ex) === 'Intermédiaire' ? 'bg-violet-100 text-violet-700' : 'bg-gray-100 text-gray-500'}`}>{niveauExo(ex)}</span>
                 {(ex.figure_path || ex.figure_svg) && (ex.figure_masquee
                   ? <span title="Illustration masquée aux candidats" className="opacity-40 line-through">🖼️</span>
@@ -10808,7 +10805,7 @@ function AdminQuestionBrowser({ onLogout }) {
       <div className="flex-1 flex flex-col">
         <div className="p-4 border-b border-gray-100 bg-white flex items-center justify-between flex-wrap gap-2">
           <span className="text-sm text-gray-500">
-            {selected ? `Aperçu — ${selected._m === 'maths' ? 'Maths' : 'Français'} · exercice ${selected.id}` : 'Sélectionnez une question à gauche'}
+            {selected ? `Aperçu — ${{ maths: 'Maths', francais: 'Français', hg: 'Histoire-géo' }[selected._m]} · exercice ${selected.id}` : 'Sélectionnez une question à gauche'}
           </span>
           {selected && (
             <label className="flex items-center gap-2 text-xs text-gray-600">
