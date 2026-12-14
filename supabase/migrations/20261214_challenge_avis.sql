@@ -1,0 +1,27 @@
+-- Avis sur le challenge « La Copie Parfaite avant Noël » (questionnaire /avis-challenge, lien envoyé par Klaviyo).
+-- Une ligne par envoi ; les propriétés Klaviyo avis_challenge_* reprennent la dernière réponse de la personne.
+create table if not exists public.challenge_avis (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  challenge text not null default 'copie-parfaite-noel-2026',
+  email text,
+  inscrit boolean not null default false,
+  note smallint not null check (note between 0 and 10),
+  participation text,
+  frein text,
+  plus_utile text,
+  progres text,
+  ameliorer text,
+  prochain text,
+  temoignage text,
+  temoignage_publication text,
+  accepte_appel boolean,
+  telephone text
+);
+create index if not exists challenge_avis_email_idx on public.challenge_avis (email);
+
+alter table public.challenge_avis enable row level security;
+drop policy if exists "Admin lit les avis du challenge" on public.challenge_avis;
+create policy "Admin lit les avis du challenge" on public.challenge_avis for all
+  using ((auth.jwt() ->> 'email') = 'mohamed.necib94310@gmail.com')
+  with check ((auth.jwt() ->> 'email') = 'mohamed.necib94310@gmail.com');

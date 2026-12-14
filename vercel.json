@@ -17,6 +17,7 @@
     { "source": "/enonces-svg/:path*", "destination": "/app/enonces-svg/:path*" },
     { "source": "/exercices-hg/:path*", "destination": "/app/exercices-hg/:path*" },
     { "source": "/avis-essai", "destination": "/avis-essai.html" },
+    { "source": "/avis-challenge", "destination": "/avis-challenge.html" },
     { "source": "/avis-essai-quizcrpe", "destination": "/avis-essai-quizcrpe.html" },
     { "source": "/blog", "destination": "/blog.html" },
     { "source": "/blog/crpe-2026-reforme-concours-externes", "destination": "/crpe-2026-reforme-concours-externes.html" },
