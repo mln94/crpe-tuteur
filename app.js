@@ -1808,14 +1808,16 @@ app.post('/api/klaviyo/trial-ended', async (req, res) => {
 });
 
 /* ── Avis sur le challenge (questionnaire /avis-challenge, lien des e-mails Klaviyo : ?email=…) ──
-   Réponses dans challenge_avis. Si l'e-mail a un profil Klaviyo : propriétés avis_challenge_* (dernière réponse)
-   pour exclure les répondants des relances et cibler les appels (note ≥ 8 et accepte_appel = true). */
+   Réponses dans challenge_avis. Si l'e-mail a un profil Klaviyo : propriétés avis_<challenge>_* (dernière réponse)
+   pour exclure les répondants des relances et cibler les appels. */
 const CHALLENGE_AVIS_CHOIX = {
   participation: ['copies_corrigees', 'redige_sans_soumettre', 'pas_commence'],
   progres: ['oui_nettement', 'un_peu', 'pas_vraiment'],
   prochain: ['oui', 'peut_etre', 'non'],
   temoignage_publication: ['oui', 'oui_sans_prenom', 'non'],
 };
+// Préfixe des propriétés Klaviyo de l'avis, par challenge (sinon avis_<slug>)
+const CHALLENGE_AVIS_PREFIXES = { 'copie-parfaite-noel-2026': 'avis_copie_parfaite_12_2026' };
 app.post('/api/challenge/avis', async (req, res) => {
   const b = req.body || {};
   const texte = (v, n = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
@@ -1844,11 +1846,14 @@ app.post('/api/challenge/avis', async (req, res) => {
     if (emailOk && process.env.KLAVIYO_PRIVATE_API_KEY) {
       const tel = telephone && telephoneE164(telephone);
       try {
+        // Propriétés propres au challenge (ex. avis_copie_parfaite_12_2026_note_idee) : l'avis d'un challenge n'écrase pas celui d'un autre
+        const px = CHALLENGE_AVIS_PREFIXES[challenge] || `avis_${challenge.replace(/-/g, '_')}`;
         await klaviyoSetProperties(email, {
-          avis_challenge_repondu: true, avis_challenge_note_concept: noteConcept, avis_challenge_note: note, avis_challenge_date: dateKlaviyo(Date.now()),
-          avis_challenge_participation: ligne.participation, avis_challenge_prochain: ligne.prochain,
-          avis_challenge_temoignage: !!ligne.temoignage, avis_challenge_publication: ligne.temoignage_publication,
-          accepte_appel: accepteAppel === true, avis_challenge_slug: challenge,
+          [`${px}_repondu`]: true, [`${px}_date`]: dateKlaviyo(Date.now()),
+          [`${px}_note_idee`]: noteConcept, [`${px}_note_recommandation`]: note,
+          [`${px}_participation`]: ligne.participation, [`${px}_prochain`]: ligne.prochain,
+          [`${px}_temoignage`]: !!ligne.temoignage, [`${px}_publication`]: ligne.temoignage_publication,
+          [`${px}_accepte_appel`]: accepteAppel === true,
         }, tel ? { phone_number: tel } : {});
         // Événement : le flow « Fin de challenge » ne relance pas ceux qui ont répondu depuis leur entrée dans le flow
         await klaviyoEvenement(email, 'Avis challenge envoyé', { challenge, note_concept: noteConcept, note, accepte_appel: accepteAppel === true }, {});
