@@ -218,10 +218,14 @@
     #btn-back:hover, #btn-back:focus-visible { color: var(--indigo-600); border-color: var(--indigo-600); box-shadow: 0 2px 12px rgba(79,70,229,.15); }
     #btn-back svg { width: 16px; height: 16px; }
     #btn-back kbd { margin-left: 2px; }
-    #rdv-bloc { width: 100%; max-width: 720px; margin: 8px 0 20px; }
-    #rdv-bloc p { max-width: none; font-size: 16px; color: var(--gray-900); }
-    #rdv-iframe { width: 100%; height: 600px; border: 1px solid var(--gray-200); border-radius: 12px; margin-top: 8px; }
-    #success-screen.avec-rdv { position: absolute; min-height: 100vh; justify-content: flex-start; padding-top: 60px; }
+    /* Calendrier de rendez-vous : chargé en arrière-plan dès que la personne accepte l'appel, affiché après son numéro */
+    #rdv-screen { position: fixed; inset: 0; z-index: 30; background: #fff; overflow-y: auto; padding: 72px 20px 32px;
+      display: flex; flex-direction: column; align-items: center; visibility: hidden; pointer-events: none; }
+    #rdv-screen.visible { visibility: visible; pointer-events: auto; }
+    #rdv-screen h2 { font-size: 24px; font-weight: 800; color: var(--gray-900); text-align: center; margin: 0 0 8px; }
+    #rdv-screen p { font-size: 15px; color: var(--gray-600); text-align: center; margin: 0 0 16px; max-width: 560px; }
+    #rdv-iframe { width: 100%; max-width: 760px; height: 620px; border: 1px solid var(--gray-200); border-radius: 12px; flex-shrink: 0; }
+    #rdv-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 18px; }
     .q-desc { margin-top: 10px; font-size: 15px; color: var(--gray-600); line-height: 1.5; }
     .nav-hint { margin-top: 18px; font-size: 12px; color: var(--gray-400); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .nav-hint.alerte { color: #dc2626; font-weight: 600; }
@@ -304,15 +308,22 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
     Précédent <kbd>←</kbd>
   </button>
 
+  <!-- Calendrier de rendez-vous -->
+  <div id="rdv-screen" aria-hidden="true">
+    <h2>Dernière étape : choisissez le moment de notre appel</h2>
+    <p>Sélectionnez une date et une heure qui vous conviennent, confirmez dans le calendrier, puis validez.</p>
+    <iframe id="rdv-iframe" title="Choisir un créneau d'appel"></iframe>
+    <div id="rdv-actions">
+      <button class="btn-continue" id="rdv-valider">J'ai choisi mon créneau, valider →</button>
+      <button class="btn-skip" id="rdv-plus-tard">Je préfère qu'on m'appelle sans rendez-vous</button>
+    </div>
+  </div>
+
   <!-- Success -->
   <div id="success-screen">
     <div class="success-emoji">🙏</div>
     <h2 id="merci-titre">Merci pour votre avis !</h2>
     <p>Vos réponses nous aident à préparer les prochains challenges. On se retrouve dans le groupe Facebook pour continuer à préparer le CRPE ensemble : sujets, conseils et annonce du prochain challenge.</p>
-    <div id="rdv-bloc" hidden>
-      <p><strong>Dernière étape : choisissez le moment de notre appel.</strong></p>
-      <iframe id="rdv-iframe" title="Choisir un créneau d'appel" loading="lazy"></iframe>
-    </div>
     <a href="https://www.facebook.com/groups/1789421825661180" class="btn-home" id="btn-groupe" target="_blank" rel="noopener">Rejoindre le groupe Facebook →</a>
     <a href="/" style="margin-top:16px;font-size:14px;color:var(--gray-400);text-decoration:none">Retour à l'accueil</a>
   </div>
@@ -344,6 +355,11 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
     // Calendrier de prise de rendez-vous Google Agenda (lien de la page de réservation) : affiché à la fin à ceux qui
     // ont accepté l'appel. Vide : pas de calendrier.
     const RDV_URL = 'https://calendar.google.com/calendar/appointments/schedules/AcZssZ30EOWusWSEn3OhI0iIR_VMLUr0jG_6GrZQ6px7cx52NgFXHLjTSkSKEM73AIUD0yinf7Wi22Gm'; // lien court : calendar.app.google/y3JEQP5A8M7vEGL78
+    const urlCalendrier = () => RDV_URL + (RDV_URL.includes('?') ? '&' : '?') + 'gv=true';
+    function prechargerCalendrier() {
+      const f = document.getElementById('rdv-iframe');
+      if (RDV_URL && !f.src) f.src = urlCalendrier();
+    }
     const participant = () => answers['participation'] === 'copies_corrigees';
     const texteDe = v => (typeof v === 'function' ? v() : v);
     const QUESTIONS = [
@@ -449,12 +465,17 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         values: ['oui', 'non'],
       },
       {
+        id: 'appel', type: 'radio', required: true,
+        label: 'Accepteriez-vous qu\'on vous appelle quelques minutes pour discuter de votre parcours et de vos besoins pour préparer le CRPE ?',
+        options: ['Oui, avec plaisir', 'Non merci'],
+        values: ['oui', 'non'],
+      },
+      {
         id: 'telephone', type: 'text', inputType: 'tel',
-        label: 'Nous aimerions vous appeler quelques minutes pour parler de votre expérience avec l\'application. Confirmez-vous votre numéro ?',
+        label: 'À quel numéro pouvons-nous vous appeler ?',
         desc: () => telMasque ? `Numéro donné à l'inscription : <strong>${telMasque}</strong>. Laissez vide pour le garder, ou indiquez-en un autre.` : '',
         placeholder: () => telMasque ? 'Laisser vide pour garder ce numéro' : '06 12 34 56 78',
-        skipLabel: 'Je préfère ne pas être appelé(e)',
-        conditional: () => answers['essai_app'] === 'oui',
+        conditional: () => answers['appel'] === 'oui',
       },
     ];
 
@@ -579,6 +600,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
               el.querySelector('#autre-input')?.focus({ preventScroll: true });
             } else {
               answers[q.id] = val;
+              if (q.id === 'appel' && val === 'oui') prechargerCalendrier();
               if (q.hasOther) {
                 el.querySelector('#other-wrap').style.display = 'none';
                 el.querySelector('#autre-actions').style.display = 'none';
@@ -606,13 +628,12 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
           const v = ta.value.trim();
           if (q.inputType === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { el.querySelector('#ta-err').textContent = 'Indiquez une adresse e-mail valide.'; return; }
           if (q.inputType === 'tel') {
-            if (!v && !telMasque) { el.querySelector('#ta-err').textContent = 'Indiquez votre numéro, ou choisissez « ' + q.skipLabel + ' ».'; return; }
+            if (!v && !telMasque) { el.querySelector('#ta-err').textContent = 'Indiquez votre numéro pour que nous puissions vous appeler.'; return; }
             if (v && !/^\+?[\d\s.\-()]{9,20}$/.test(v)) { el.querySelector('#ta-err').textContent = 'Ce numéro ne semble pas valide.'; return; }
-            answers['appel'] = 'oui';
           }
           answers[q.id] = v; advance(el);
         };
-        el.querySelector('#btn-skip')?.addEventListener('click', () => { answers[q.id] = ''; answers['appel'] = 'non'; advance(el); });
+
         ta?.addEventListener('input', () => { answers[q.id] = ta.value; el.querySelector('#ta-err').textContent = ''; });
         ta?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); valider(); } });
         el.querySelector('#btn-cont')?.addEventListener('click', valider);
@@ -707,7 +728,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       activeQuestions().forEach(q => { out[q.id] = answers[q.id] ?? null; });
       out.email = emailUrl || (answers['email'] || '').trim() || null;
       out.challenge = challenge;
-      out.appel = answers['essai_app'] === 'oui' ? (answers['appel'] || null) : null;
+
       return out;
     }
 
@@ -726,23 +747,34 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         if (!res.ok) throw new Error();
         const r = await res.json().catch(() => ({}));
         if (r.prenom) document.getElementById('merci-titre').textContent = `Merci ${r.prenom} pour votre avis !`;
-        if (RDV_URL && payload.appel === 'oui') {
-          document.getElementById('rdv-iframe').src = RDV_URL + (RDV_URL.includes('?') ? '&' : '?') + 'gv=true';
-          document.getElementById('rdv-bloc').hidden = false;
-          document.getElementById('success-screen').classList.add('avec-rdv');
-        }
         window.dataLayer && dataLayer.push({ event: 'avis_challenge_envoye', note: answers['note_concept'] });
         document.getElementById('progress-bar').style.width = '100%';
         document.getElementById('stage').style.display = 'none';
         document.getElementById('btn-back').style.display = 'none';
         document.getElementById('nav-counter').textContent = '';
-        document.getElementById('success-screen').classList.add('visible');
+        // Réponses déjà enregistrées : le calendrier s'affiche (préchargé), la personne choisit son créneau puis valide
+        if (RDV_URL && payload.appel === 'oui') {
+          prechargerCalendrier();
+          const r = document.getElementById('rdv-screen');
+          r.classList.add('visible'); r.setAttribute('aria-hidden', 'false');
+        } else afficherMerci();
       } catch {
         document.getElementById('submit-error').style.display = 'block';
         setTimeout(() => document.getElementById('submit-error').style.display = 'none', 4000);
         if (btn) { btn.disabled = false; btn.textContent = 'Envoyer mon avis'; }
       }
     }
+
+    function afficherMerci() {
+      const r = document.getElementById('rdv-screen');
+      r.classList.remove('visible'); r.setAttribute('aria-hidden', 'true');
+      document.getElementById('success-screen').classList.add('visible');
+    }
+    document.getElementById('rdv-valider').addEventListener('click', () => {
+      window.dataLayer && dataLayer.push({ event: 'avis_challenge_rdv_valide' });
+      afficherMerci();
+    });
+    document.getElementById('rdv-plus-tard').addEventListener('click', afficherMerci);
 
     /* ── Back button ── */
     document.getElementById('btn-back').addEventListener('click', back);
@@ -763,7 +795,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
     }
     let chiffreEnAttente = null;
     document.addEventListener('keydown', (e) => {
-      if (document.getElementById('success-screen').classList.contains('visible') || !slideEl) return;
+      if (document.getElementById('success-screen').classList.contains('visible') || document.getElementById('rdv-screen').classList.contains('visible') || !slideEl) return;
       const q = activeQuestions()[current];
       if (e.target.closest && e.target.closest('textarea, input')) {
         if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); back(); }
