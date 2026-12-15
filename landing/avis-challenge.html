@@ -218,6 +218,10 @@
     #btn-back:hover, #btn-back:focus-visible { color: var(--indigo-600); border-color: var(--indigo-600); box-shadow: 0 2px 12px rgba(79,70,229,.15); }
     #btn-back svg { width: 16px; height: 16px; }
     #btn-back kbd { margin-left: 2px; }
+    #rdv-bloc { width: 100%; max-width: 720px; margin: 8px 0 20px; }
+    #rdv-iframe { width: 100%; height: 600px; border: 1px solid var(--gray-200); border-radius: 12px; margin-top: 8px; }
+    #success-screen.avec-rdv { position: absolute; min-height: 100vh; justify-content: flex-start; padding-top: 60px; }
+    .q-desc { margin-top: 10px; font-size: 15px; color: var(--gray-600); line-height: 1.5; }
     .nav-hint { margin-top: 18px; font-size: 12px; color: var(--gray-400); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .nav-hint.alerte { color: #dc2626; font-weight: 600; }
     @media (max-width: 640px) { #btn-back kbd, .nav-hint { display: none; } #btn-back { bottom: 16px; left: 16px; } }
@@ -304,6 +308,10 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
     <div class="success-emoji">🙏</div>
     <h2 id="merci-titre">Merci pour votre avis !</h2>
     <p>Vos réponses nous aident à préparer les prochains challenges. On se retrouve dans le groupe Facebook pour continuer à préparer le CRPE ensemble : sujets, conseils et annonce du prochain challenge.</p>
+    <div id="rdv-bloc" hidden>
+      <p><strong>Dernière étape : choisissez le moment de notre appel.</strong></p>
+      <iframe id="rdv-iframe" title="Choisir un créneau d'appel" loading="lazy"></iframe>
+    </div>
     <a href="https://www.facebook.com/groups/1789421825661180" class="btn-home" id="btn-groupe" target="_blank" rel="noopener">Rejoindre le groupe Facebook →</a>
     <a href="/" style="margin-top:16px;font-size:14px;color:var(--gray-400);text-decoration:none">Retour à l'accueil</a>
   </div>
@@ -328,6 +336,13 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
 
     /* ── Définition des questions ── */
     // Parcours selon la 1re question : a fait corriger au moins une copie, ou non
+    // Numéro de l'inscription, masqué (ex. 06 •• •• •• 78), pour la confirmation avant l'appel
+    let telMasque = null;
+    if (emailUrl) fetch(`/api/challenge/avis/telephone?challenge=${encodeURIComponent(challenge)}&email=${encodeURIComponent(emailUrl)}`)
+      .then(r => r.ok ? r.json() : {}).then(d => { telMasque = d.masque || null; }).catch(() => {});
+    // Calendrier de prise de rendez-vous Google Agenda (lien de la page de réservation) : affiché à la fin à ceux qui
+    // ont accepté l'appel. Vide : pas de calendrier.
+    const RDV_URL = '';
     const participant = () => answers['participation'] === 'copies_corrigees';
     const texteDe = v => (typeof v === 'function' ? v() : v);
     const QUESTIONS = [
@@ -350,18 +365,9 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
           : 'Même sans y avoir (vraiment) participé : sur une note de 0 à 10, que pensez-vous de l\'idée du challenge, s\'entraîner sur des sujets blancs et faire corriger ses copies par l\'IA ?',
       },
       {
-        id: 'source', type: 'radio', required: true,
-        label: 'Comment avez-vous connu le challenge ?',
-        options: ['Un groupe Facebook', 'Instagram', 'Une publicité (Facebook ou Instagram)', 'Une recherche Google', 'Un(e) ami(e) ou un(e) collègue', 'Un e-mail de PassCRPE', 'Autre'],
-        values: ['groupe_facebook', 'instagram', 'publicite', 'google', 'bouche_a_oreille', 'email_passcrpe', '__autre__'],
-        hasOther: true,
-      },
-      {
-        id: 'motivation', type: 'radio', required: true,
-        label: 'Qu\'est-ce qui vous a donné envie de vous inscrire ?',
-        options: ['Faire corriger mes copies gratuitement', 'M\'entraîner sur des sujets blancs', 'Me fixer un objectif avant Noël', 'Découvrir PassCRPE', 'Autre'],
-        values: ['correction_gratuite', 'sujets_blancs', 'objectif', 'decouvrir_passcrpe', '__autre__'],
-        hasOther: true,
+        id: 'motivation', type: 'textarea',
+        label: 'Qu\'est-ce qui vous a donné envie de vous inscrire au challenge ?',
+        placeholder: 'En quelques mots…',
       },
       {
         id: 'frein', type: 'radio',
@@ -417,12 +423,6 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         placeholder: 'Une matière, un format, une durée, un thème…',
       },
       {
-        id: 'interet_app', type: 'radio', required: true,
-        label: 'L\'application PassCRPE vous accompagne toute l\'année dans votre préparation au CRPE. Est-ce qu\'elle vous intéresse ?',
-        options: ['Je l\'utilise déjà', 'Oui, j\'aimerais l\'essayer', 'Peut-être, je veux en savoir plus', 'Non, pas pour l\'instant'],
-        values: ['deja_utilisateur', 'essayer', 'en_savoir_plus', 'non'],
-      },
-      {
         id: 'budget', type: 'radio', required: true,
         label: 'Quel budget êtes-vous prêt(e) à consacrer chaque mois à votre préparation au CRPE ?',
         options: ['Moins de 20 €', 'Entre 20 et 40 €', 'Entre 40 et 60 €', 'Plus de 60 €', 'Je préfère ne pas répondre'],
@@ -442,23 +442,18 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         conditional: () => participant() && !!(answers['temoignage'] || '').trim(),
       },
       {
-        id: 'appel', type: 'radio',
-        label: 'Accepteriez-vous un court appel (10 minutes) pour parler de votre préparation et découvrir l\'application PassCRPE ?',
+        id: 'essai_app', type: 'radio', required: true,
+        label: 'L\'application PassCRPE vous accompagne toute l\'année dans votre préparation au CRPE. L\'avez-vous déjà essayée ?',
         options: ['Oui', 'Non'],
         values: ['oui', 'non'],
       },
       {
         id: 'telephone', type: 'text', inputType: 'tel',
-        label: 'À quel numéro peut-on vous joindre ?',
-        placeholder: '06 12 34 56 78 (laissez vide pour le numéro donné à l\'inscription)',
-        conditional: () => answers['appel'] === 'oui',
-      },
-      {
-        id: 'creneau_appel', type: 'radio',
-        label: 'Quel moment vous arrange le mieux pour cet appel ?',
-        options: ['Le matin', 'Le midi', 'L\'après-midi', 'Le soir (après 18 h)', 'Peu importe'],
-        values: ['matin', 'midi', 'apres_midi', 'soir', 'indifferent'],
-        conditional: () => answers['appel'] === 'oui',
+        label: 'Nous aimerions vous appeler quelques minutes pour parler de votre expérience avec l\'application. Confirmez-vous votre numéro ?',
+        desc: () => telMasque ? `Numéro donné à l'inscription : <strong>${telMasque}</strong>. Laissez vide pour le garder, ou indiquez-en un autre.` : '',
+        placeholder: () => telMasque ? 'Laisser vide pour garder ce numéro' : '06 12 34 56 78',
+        skipLabel: 'Je préfère ne pas être appelé(e)',
+        conditional: () => answers['essai_app'] === 'oui',
       },
     ];
 
@@ -484,7 +479,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       let inner = `
         <div>
           <div class="q-num">${q.intro ? 'Pour commencer' : numero(q) + ' sur ' + nbQuestions()}</div>
-          <div class="q-label">${texteDe(q.label)}</div>
+          <div class="q-label">${texteDe(q.label)}</div>${texteDe(q.desc) ? `<div class="q-desc">${texteDe(q.desc)}</div>` : ''}
         </div>
       `;
 
@@ -531,6 +526,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
             ${isLast ? 'Envoyer mon avis' : 'Continuer'}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
           </button>
+          ${q.skipLabel ? `<button class="btn-skip" id="btn-skip">${q.skipLabel}</button>` : ''}
           <span class="key-hint"><kbd>Entrée</kbd> pour continuer · <kbd>Alt</kbd>+<kbd>←</kbd> précédent</span>
         </div>`;
 
@@ -608,8 +604,14 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         const valider = () => {
           const v = ta.value.trim();
           if (q.inputType === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { el.querySelector('#ta-err').textContent = 'Indiquez une adresse e-mail valide.'; return; }
+          if (q.inputType === 'tel') {
+            if (!v && !telMasque) { el.querySelector('#ta-err').textContent = 'Indiquez votre numéro, ou choisissez « ' + q.skipLabel + ' ».'; return; }
+            if (v && !/^\+?[\d\s.\-()]{9,20}$/.test(v)) { el.querySelector('#ta-err').textContent = 'Ce numéro ne semble pas valide.'; return; }
+            answers['appel'] = 'oui';
+          }
           answers[q.id] = v; advance(el);
         };
+        el.querySelector('#btn-skip')?.addEventListener('click', () => { answers[q.id] = ''; answers['appel'] = 'non'; advance(el); });
         ta?.addEventListener('input', () => { answers[q.id] = ta.value; el.querySelector('#ta-err').textContent = ''; });
         ta?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); valider(); } });
         el.querySelector('#btn-cont')?.addEventListener('click', valider);
@@ -704,6 +706,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       activeQuestions().forEach(q => { out[q.id] = answers[q.id] ?? null; });
       out.email = emailUrl || (answers['email'] || '').trim() || null;
       out.challenge = challenge;
+      out.appel = answers['essai_app'] === 'oui' ? (answers['appel'] || null) : null;
       return out;
     }
 
@@ -722,6 +725,11 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         if (!res.ok) throw new Error();
         const r = await res.json().catch(() => ({}));
         if (r.prenom) document.getElementById('merci-titre').textContent = `Merci ${r.prenom} pour votre avis !`;
+        if (RDV_URL && payload.appel === 'oui') {
+          document.getElementById('rdv-iframe').src = RDV_URL + (RDV_URL.includes('?') ? '&' : '?') + 'gv=true';
+          document.getElementById('rdv-bloc').hidden = false;
+          document.getElementById('success-screen').classList.add('avec-rdv');
+        }
         window.dataLayer && dataLayer.push({ event: 'avis_challenge_envoye', note: answers['note_concept'] });
         document.getElementById('progress-bar').style.width = '100%';
         document.getElementById('stage').style.display = 'none';

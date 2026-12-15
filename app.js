@@ -1825,16 +1825,23 @@ const CHALLENGE_AVIS_CHOIX = {
   progres: ['oui_nettement', 'un_peu', 'pas_vraiment'],
   prochain: ['oui', 'peut_etre', 'non'],
   temoignage_publication: ['oui', 'oui_sans_prenom', 'non'],
-  interet_app: ['deja_utilisateur', 'essayer', 'en_savoir_plus', 'non'],
+  essai_app: ['oui', 'non'],
   budget: ['moins_20', '20_40', '40_60', 'plus_60', 'ne_sait_pas'],
-  creneau_appel: ['matin', 'midi', 'apres_midi', 'soir', 'indifferent'],
 };
 // Choix avec « Autre » (texte libre) : valeur connue, ou « Autre : … » gardé tel quel dans Supabase et « autre » dans Klaviyo
 const CHALLENGE_AVIS_CHOIX_AUTRE = {
-  source: ['groupe_facebook', 'instagram', 'publicite', 'google', 'bouche_a_oreille', 'email_passcrpe'],
-  motivation: ['correction_gratuite', 'sujets_blancs', 'objectif', 'decouvrir_passcrpe'],
   difficulte: ['maths', 'francais', 'option', 'methode', 'temps', 'oral'],
 };
+// Numéro de l'inscription, masqué (06 •• •• •• 78) : le questionnaire le fait confirmer avant de proposer un appel
+app.get('/api/challenge/avis/telephone', async (req, res) => {
+  const email = String(req.query.email || '').trim().toLowerCase();
+  const challenge = /^[a-z0-9-]{3,60}$/.test(req.query.challenge || '') ? req.query.challenge : CHALLENGE_SLUG;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.json({ masque: null });
+  const { data } = await supabaseAdmin.from('challenge_inscriptions').select('telephone').eq('challenge', challenge).eq('email', email).maybeSingle();
+  const t = String(data?.telephone || '').replace(/[^\d+]/g, '');
+  const national = t.startsWith('+33') ? '0' + t.slice(3) : t;
+  res.json({ masque: national.length >= 10 ? `${national.slice(0, 2)} •• •• •• ${national.slice(-2)}` : null });
+});
 app.post('/api/challenge/avis', async (req, res) => {
   const b = req.body || {};
   const texte = (v, n = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
@@ -1859,8 +1866,8 @@ app.post('/api/challenge/avis', async (req, res) => {
     const ligne = { challenge, email: emailOk ? email : null, inscrit: !!ins, note_concept: noteConcept, note, participation: choix('participation'),
       frein: texte(b.frein, 500), plus_utile: texte(b.plus_utile, 500), progres: choix('progres'), ameliorer: texte(b.ameliorer),
       prochain: choix('prochain'), idees: texte(b.idees), temoignage: texte(b.temoignage),
-      source: choixAutre('source'), motivation: choixAutre('motivation'), difficulte: choixAutre('difficulte'),
-      interet_app: choix('interet_app'), budget: choix('budget'), creneau_appel: accepteAppel ? choix('creneau_appel') : null, temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
+      motivation: texte(b.motivation, 1000), difficulte: choixAutre('difficulte'),
+      essai_app: choix('essai_app'), budget: choix('budget'), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
       accepte_appel: accepteAppel, telephone };
     const { error } = await supabaseAdmin.from('challenge_avis').insert(ligne);
     if (error) throw new Error(error.message);
@@ -1875,9 +1882,8 @@ app.post('/api/challenge/avis', async (req, res) => {
           [`${px}_participation`]: ligne.participation, [`${px}_prochain`]: ligne.prochain,
           [`${px}_temoignage`]: !!ligne.temoignage, [`${px}_publication`]: ligne.temoignage_publication,
           [`${px}_accepte_appel`]: accepteAppel === true,
-          [`${px}_source`]: pourKlaviyo(ligne.source), [`${px}_motivation`]: pourKlaviyo(ligne.motivation),
-          [`${px}_difficulte`]: pourKlaviyo(ligne.difficulte), [`${px}_interet_app`]: ligne.interet_app,
-          [`${px}_budget`]: ligne.budget, [`${px}_creneau_appel`]: ligne.creneau_appel,
+          [`${px}_difficulte`]: pourKlaviyo(ligne.difficulte), [`${px}_essai_app`]: ligne.essai_app,
+          [`${px}_budget`]: ligne.budget,
         }, tel ? { phone_number: tel } : {});
         // Événement : le flow « Fin de challenge » ne relance pas ceux qui ont répondu depuis leur entrée dans le flow
         await klaviyoEvenement(email, 'Avis challenge envoyé', { challenge, note_concept: noteConcept, note, accepte_appel: accepteAppel === true }, {});

@@ -40,3 +40,6 @@ alter table public.challenge_avis add column if not exists difficulte text;
 alter table public.challenge_avis add column if not exists interet_app text;
 alter table public.challenge_avis add column if not exists budget text;
 alter table public.challenge_avis add column if not exists creneau_appel text;
+
+-- L'application a-t-elle été essayée ? (remplace interet_app, 15/12/2026)
+alter table public.challenge_avis add column if not exists essai_app text;
