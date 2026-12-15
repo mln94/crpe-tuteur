@@ -311,11 +311,12 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
   <!-- Calendrier de rendez-vous -->
   <div id="rdv-screen" aria-hidden="true">
     <h2>Dernière étape : choisissez le moment de notre appel</h2>
-    <p>Sélectionnez une date et une heure qui vous conviennent, confirmez dans le calendrier, puis validez.</p>
+    <p>Sélectionnez une date et une heure, confirmez dans le calendrier, puis envoyez votre avis.</p>
     <iframe id="rdv-iframe" title="Choisir un créneau d'appel"></iframe>
     <div id="rdv-actions">
-      <button class="btn-continue" id="rdv-valider">J'ai choisi mon créneau, valider →</button>
-      <button class="btn-skip" id="rdv-plus-tard">Je préfère qu'on m'appelle sans rendez-vous</button>
+      <button class="btn-continue" id="rdv-valider">Envoyer mon avis →</button>
+      <button class="btn-skip" id="rdv-plus-tard">Envoyer sans prendre rendez-vous (on vous rappellera)</button>
+      <button class="btn-skip" id="rdv-retour">← Modifier mon numéro</button>
     </div>
   </div>
 
@@ -545,7 +546,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         </div>
         <div class="q-actions">
           <button class="btn-continue" id="btn-cont">
-            ${isLast ? 'Envoyer mon avis' : 'Continuer'}
+            ${isLast && !(RDV_URL && answers['appel'] === 'oui') ? 'Envoyer mon avis' : 'Continuer'}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
           </button>
           ${q.skipLabel ? `<button class="btn-skip" id="btn-skip">${q.skipLabel}</button>` : ''}
@@ -709,7 +710,9 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         goTo(current + 1, 'forward');
       } else {
         delete slideEl.dataset.partie; // un nouvel essai reste possible si l'envoi échoue
-        submitForm();
+        // Appel accepté : prise de rendez-vous dans le calendrier avant l'envoi de l'avis
+        if (RDV_URL && answers['appel'] === 'oui') afficherCalendrier();
+        else submitForm();
       }
     }
 
@@ -735,7 +738,10 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
     /* ── Soumission ── */
     async function submitForm() {
       const payload = serializeAnswers();
-      const btn = slideEl?.querySelector('#btn-cont');
+      const surCalendrier = document.getElementById('rdv-screen').classList.contains('visible');
+      const btn = surCalendrier ? document.getElementById('rdv-valider') : slideEl?.querySelector('#btn-cont');
+      const btnTexte = btn?.textContent;
+      document.querySelectorAll('#rdv-actions button').forEach(b => { b.disabled = true; });
       if (btn) { btn.disabled = true; btn.textContent = 'Envoi…'; }
 
       try {
@@ -752,16 +758,12 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         document.getElementById('stage').style.display = 'none';
         document.getElementById('btn-back').style.display = 'none';
         document.getElementById('nav-counter').textContent = '';
-        // Réponses déjà enregistrées : le calendrier s'affiche (préchargé), la personne choisit son créneau puis valide
-        if (RDV_URL && payload.appel === 'oui') {
-          prechargerCalendrier();
-          const r = document.getElementById('rdv-screen');
-          r.classList.add('visible'); r.setAttribute('aria-hidden', 'false');
-        } else afficherMerci();
+        afficherMerci();
       } catch {
         document.getElementById('submit-error').style.display = 'block';
         setTimeout(() => document.getElementById('submit-error').style.display = 'none', 4000);
-        if (btn) { btn.disabled = false; btn.textContent = 'Envoyer mon avis'; }
+        if (btn) { btn.disabled = false; btn.textContent = btnTexte; }
+        document.querySelectorAll('#rdv-actions button').forEach(b => { b.disabled = false; });
       }
     }
 
@@ -770,11 +772,23 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       r.classList.remove('visible'); r.setAttribute('aria-hidden', 'true');
       document.getElementById('success-screen').classList.add('visible');
     }
+    function afficherCalendrier() {
+      prechargerCalendrier();
+      const r = document.getElementById('rdv-screen');
+      r.classList.add('visible'); r.setAttribute('aria-hidden', 'false'); r.scrollTop = 0;
+      document.getElementById('btn-back').style.display = 'none';
+    }
     document.getElementById('rdv-valider').addEventListener('click', () => {
-      window.dataLayer && dataLayer.push({ event: 'avis_challenge_rdv_valide' });
-      afficherMerci();
+      window.dataLayer && dataLayer.push({ event: 'avis_challenge_rdv_envoye' });
+      submitForm();
     });
-    document.getElementById('rdv-plus-tard').addEventListener('click', afficherMerci);
+    document.getElementById('rdv-plus-tard').addEventListener('click', () => submitForm());
+    document.getElementById('rdv-retour').addEventListener('click', () => {
+      const r = document.getElementById('rdv-screen');
+      r.classList.remove('visible'); r.setAttribute('aria-hidden', 'true');
+      document.getElementById('btn-back').style.display = 'flex';
+      slideEl?.querySelector('#ta-input')?.focus({ preventScroll: true });
+    });
 
     /* ── Back button ── */
     document.getElementById('btn-back').addEventListener('click', back);
