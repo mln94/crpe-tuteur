@@ -1825,11 +1825,22 @@ const CHALLENGE_AVIS_CHOIX = {
   progres: ['oui_nettement', 'un_peu', 'pas_vraiment'],
   prochain: ['oui', 'peut_etre', 'non'],
   temoignage_publication: ['oui', 'oui_sans_prenom', 'non'],
+  interet_app: ['deja_utilisateur', 'essayer', 'en_savoir_plus', 'non'],
+  budget: ['moins_20', '20_40', '40_60', 'plus_60', 'ne_sait_pas'],
+  creneau_appel: ['matin', 'midi', 'apres_midi', 'soir', 'indifferent'],
+};
+// Choix avec « Autre » (texte libre) : valeur connue, ou « Autre : … » gardé tel quel dans Supabase et « autre » dans Klaviyo
+const CHALLENGE_AVIS_CHOIX_AUTRE = {
+  source: ['groupe_facebook', 'instagram', 'publicite', 'google', 'bouche_a_oreille', 'email_passcrpe'],
+  motivation: ['correction_gratuite', 'sujets_blancs', 'objectif', 'decouvrir_passcrpe'],
+  difficulte: ['maths', 'francais', 'option', 'methode', 'temps', 'oral'],
 };
 app.post('/api/challenge/avis', async (req, res) => {
   const b = req.body || {};
   const texte = (v, n = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
   const choix = k => (CHALLENGE_AVIS_CHOIX[k].includes(b[k]) ? b[k] : null);
+  const choixAutre = k => (CHALLENGE_AVIS_CHOIX_AUTRE[k].includes(b[k]) ? b[k] : /^Autre/.test(b[k] || '') ? texte(b[k], 300) : null);
+  const pourKlaviyo = v => (v && /^Autre/.test(v) ? 'autre' : v);
   const note010 = v => (v !== null && v !== '' && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 10 ? Number(v) : null);
   // Note sur l'idée du challenge (tout le monde) ; recommandation (seulement ceux qui ont fait corriger une copie)
   const noteConcept = note010(b.note_concept);
@@ -1847,7 +1858,9 @@ app.post('/api/challenge/avis', async (req, res) => {
     const telephone = accepteAppel ? (telephoneE164(b.telephone) || texte(b.telephone, 30) || ins?.telephone || null) : null;
     const ligne = { challenge, email: emailOk ? email : null, inscrit: !!ins, note_concept: noteConcept, note, participation: choix('participation'),
       frein: texte(b.frein, 500), plus_utile: texte(b.plus_utile, 500), progres: choix('progres'), ameliorer: texte(b.ameliorer),
-      prochain: choix('prochain'), idees: texte(b.idees), temoignage: texte(b.temoignage), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
+      prochain: choix('prochain'), idees: texte(b.idees), temoignage: texte(b.temoignage),
+      source: choixAutre('source'), motivation: choixAutre('motivation'), difficulte: choixAutre('difficulte'),
+      interet_app: choix('interet_app'), budget: choix('budget'), creneau_appel: accepteAppel ? choix('creneau_appel') : null, temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
       accepte_appel: accepteAppel, telephone };
     const { error } = await supabaseAdmin.from('challenge_avis').insert(ligne);
     if (error) throw new Error(error.message);
@@ -1862,6 +1875,9 @@ app.post('/api/challenge/avis', async (req, res) => {
           [`${px}_participation`]: ligne.participation, [`${px}_prochain`]: ligne.prochain,
           [`${px}_temoignage`]: !!ligne.temoignage, [`${px}_publication`]: ligne.temoignage_publication,
           [`${px}_accepte_appel`]: accepteAppel === true,
+          [`${px}_source`]: pourKlaviyo(ligne.source), [`${px}_motivation`]: pourKlaviyo(ligne.motivation),
+          [`${px}_difficulte`]: pourKlaviyo(ligne.difficulte), [`${px}_interet_app`]: ligne.interet_app,
+          [`${px}_budget`]: ligne.budget, [`${px}_creneau_appel`]: ligne.creneau_appel,
         }, tel ? { phone_number: tel } : {});
         // Événement : le flow « Fin de challenge » ne relance pas ceux qui ont répondu depuis leur entrée dans le flow
         await klaviyoEvenement(email, 'Avis challenge envoyé', { challenge, note_concept: noteConcept, note, accepte_appel: accepteAppel === true }, {});

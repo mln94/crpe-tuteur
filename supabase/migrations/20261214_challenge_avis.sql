@@ -32,3 +32,11 @@ alter table public.challenge_avis alter column note drop not null;
 
 -- Idées des participants pour de prochains challenges (question facultative)
 alter table public.challenge_avis add column if not exists idees text;
+
+-- Questions marketing (15/12/2026) : acquisition, motivation, difficulté, intérêt pour l'app, budget, créneau d'appel
+alter table public.challenge_avis add column if not exists source text;
+alter table public.challenge_avis add column if not exists motivation text;
+alter table public.challenge_avis add column if not exists difficulte text;
+alter table public.challenge_avis add column if not exists interet_app text;
+alter table public.challenge_avis add column if not exists budget text;
+alter table public.challenge_avis add column if not exists creneau_appel text;

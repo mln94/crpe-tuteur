@@ -208,14 +208,19 @@
 
     /* ── BACK BUTTON ── */
     #btn-back {
-      position: fixed; bottom: 28px; left: 24px;
-      display: flex; align-items: center; gap: 6px;
-      font-size: 13px; font-weight: 600; color: var(--gray-400);
-      background: none; border: none; cursor: pointer;
-      font-family: inherit; transition: color .15s;
+      position: fixed; bottom: 24px; left: 24px; z-index: 20;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 14px; font-weight: 700; color: var(--gray-700);
+      background: #fff; border: 1.5px solid var(--gray-200); border-radius: 10px;
+      padding: 10px 16px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.06);
+      font-family: inherit; transition: border-color .15s, color .15s, box-shadow .15s;
     }
-    #btn-back:hover { color: var(--gray-700); }
-    #btn-back svg { width: 14px; height: 14px; }
+    #btn-back:hover, #btn-back:focus-visible { color: var(--indigo-600); border-color: var(--indigo-600); box-shadow: 0 2px 12px rgba(79,70,229,.15); }
+    #btn-back svg { width: 16px; height: 16px; }
+    #btn-back kbd { margin-left: 2px; }
+    .nav-hint { margin-top: 18px; font-size: 12px; color: var(--gray-400); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .nav-hint.alerte { color: #dc2626; font-weight: 600; }
+    @media (max-width: 640px) { #btn-back kbd, .nav-hint { display: none; } #btn-back { bottom: 16px; left: 16px; } }
 
     /* ── SUCCESS ── */
     #success-screen {
@@ -291,7 +296,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
   <!-- Back -->
   <button id="btn-back" style="display:none">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
-    Précédent
+    Précédent <kbd>←</kbd>
   </button>
 
   <!-- Success -->
@@ -345,6 +350,20 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
           : 'Même sans y avoir (vraiment) participé : sur une note de 0 à 10, que pensez-vous de l\'idée du challenge, s\'entraîner sur des sujets blancs et faire corriger ses copies par l\'IA ?',
       },
       {
+        id: 'source', type: 'radio', required: true,
+        label: 'Comment avez-vous connu le challenge ?',
+        options: ['Un groupe Facebook', 'Instagram', 'Une publicité (Facebook ou Instagram)', 'Une recherche Google', 'Un(e) ami(e) ou un(e) collègue', 'Un e-mail de PassCRPE', 'Autre'],
+        values: ['groupe_facebook', 'instagram', 'publicite', 'google', 'bouche_a_oreille', 'email_passcrpe', '__autre__'],
+        hasOther: true,
+      },
+      {
+        id: 'motivation', type: 'radio', required: true,
+        label: 'Qu\'est-ce qui vous a donné envie de vous inscrire ?',
+        options: ['Faire corriger mes copies gratuitement', 'M\'entraîner sur des sujets blancs', 'Me fixer un objectif avant Noël', 'Découvrir PassCRPE', 'Autre'],
+        values: ['correction_gratuite', 'sujets_blancs', 'objectif', 'decouvrir_passcrpe', '__autre__'],
+        hasOther: true,
+      },
+      {
         id: 'frein', type: 'radio',
         label: 'Qu\'est-ce qui vous a empêché(e) d\'aller plus loin ?',
         options: ['Le manque de temps', 'Les sujets étaient trop difficiles', 'Je n\'ai pas compris comment faire', 'Un problème de connexion', 'Autre'],
@@ -380,6 +399,13 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         placeholder: () => participant() ? 'Les sujets, la correction, l\'organisation…' : 'Plus de temps, des sujets plus courts, un rappel…',
       },
       {
+        id: 'difficulte', type: 'radio', required: true,
+        label: 'Aujourd\'hui, quelle est votre plus grande difficulté pour réussir le CRPE ?',
+        options: ['Les mathématiques', 'Le français', 'L\'option ou l\'épreuve d\'application', 'La méthode et l\'organisation des révisions', 'Le manque de temps', 'L\'oral', 'Autre'],
+        values: ['maths', 'francais', 'option', 'methode', 'temps', 'oral', '__autre__'],
+        hasOther: true,
+      },
+      {
         id: 'prochain', type: 'radio',
         label: 'Participeriez-vous à un prochain challenge ?',
         options: ['Oui', 'Peut-être', 'Non'],
@@ -389,6 +415,18 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         id: 'idees', type: 'textarea',
         label: 'Avez-vous des idées pour de prochains challenges ?',
         placeholder: 'Une matière, un format, une durée, un thème…',
+      },
+      {
+        id: 'interet_app', type: 'radio', required: true,
+        label: 'L\'application PassCRPE vous accompagne toute l\'année dans votre préparation au CRPE. Est-ce qu\'elle vous intéresse ?',
+        options: ['Je l\'utilise déjà', 'Oui, j\'aimerais l\'essayer', 'Peut-être, je veux en savoir plus', 'Non, pas pour l\'instant'],
+        values: ['deja_utilisateur', 'essayer', 'en_savoir_plus', 'non'],
+      },
+      {
+        id: 'budget', type: 'radio', required: true,
+        label: 'Quel budget êtes-vous prêt(e) à consacrer chaque mois à votre préparation au CRPE ?',
+        options: ['Moins de 20 €', 'Entre 20 et 40 €', 'Entre 40 et 60 €', 'Plus de 60 €', 'Je préfère ne pas répondre'],
+        values: ['moins_20', '20_40', '40_60', 'plus_60', 'ne_sait_pas'],
       },
       {
         id: 'temoignage', type: 'textarea',
@@ -413,6 +451,13 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         id: 'telephone', type: 'text', inputType: 'tel',
         label: 'À quel numéro peut-on vous joindre ?',
         placeholder: '06 12 34 56 78 (laissez vide pour le numéro donné à l\'inscription)',
+        conditional: () => answers['appel'] === 'oui',
+      },
+      {
+        id: 'creneau_appel', type: 'radio',
+        label: 'Quel moment vous arrange le mieux pour cet appel ?',
+        options: ['Le matin', 'Le midi', 'L\'après-midi', 'Le soir (après 18 h)', 'Peu importe'],
+        values: ['matin', 'midi', 'apres_midi', 'soir', 'indifferent'],
         conditional: () => answers['appel'] === 'oui',
       },
     ];
@@ -486,7 +531,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
             ${isLast ? 'Envoyer mon avis' : 'Continuer'}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
           </button>
-          <span class="key-hint"><kbd>Entrée</kbd> pour continuer</span>
+          <span class="key-hint"><kbd>Entrée</kbd> pour continuer · <kbd>Alt</kbd>+<kbd>←</kbd> précédent</span>
         </div>`;
 
       } else if (q.type === 'textarea') {
@@ -500,11 +545,15 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
           </button>
           ${!q.required && !isLast ? `<button class="btn-skip" id="btn-skip">Passer</button>` : ''}
-          <span class="key-hint"><kbd>Entrée</kbd> pour continuer</span>
+          <span class="key-hint"><kbd>Entrée</kbd> pour continuer · <kbd>Alt</kbd>+<kbd>←</kbd> précédent</span>
         </div>`;
 
       }
 
+      if (q.type === 'radio' || q.type === 'rating') {
+        const choix = q.type === 'rating' ? '<kbd>0</kbd>…<kbd>9</kbd>, <kbd>1</kbd><kbd>0</kbd>' : '<kbd>A</kbd>…<kbd>' + letters[q.options.length - 1] + '</kbd>';
+        inner += `<div class="nav-hint" id="nav-hint">Clavier : ${choix} pour répondre · <kbd>←</kbd> précédent · <kbd>→</kbd> ou <kbd>Entrée</kbd> suivant</div>`;
+      }
       el.innerHTML = inner;
 
       /* Events */
@@ -688,6 +737,46 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
 
     /* ── Back button ── */
     document.getElementById('btn-back').addEventListener('click', back);
+
+    /* ── Clavier : ← précédent, → ou Entrée suivant, A, B, C… pour un choix, 0 à 10 pour une note.
+       Dans un champ de texte : Entrée continue, Alt + ← revient en arrière. ── */
+    const repondue = q => { const v = answers[q.id]; return v !== undefined && v !== null && String(v).trim() !== ''; };
+    function suivant() {
+      const q = activeQuestions()[current];
+      if (!q || !slideEl) return;
+      if (q.type === 'text' || q.type === 'textarea') { slideEl.querySelector('#btn-cont')?.click(); return; }
+      if (q.required && !repondue(q)) {
+        const h = slideEl.querySelector('#nav-hint');
+        if (h) { h.classList.add('alerte'); h.textContent = 'Choisissez une réponse pour continuer.'; }
+        return;
+      }
+      advance(slideEl);
+    }
+    let chiffreEnAttente = null;
+    document.addEventListener('keydown', (e) => {
+      if (document.getElementById('success-screen').classList.contains('visible') || !slideEl) return;
+      const q = activeQuestions()[current];
+      if (e.target.closest && e.target.closest('textarea, input')) {
+        if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); back(); return; }
+      if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); suivant(); return; }
+      if (q.type === 'radio') {
+        const pills = slideEl.querySelectorAll('.pill');
+        const i = 'abcdefghij'.indexOf(e.key.toLowerCase());
+        if (i >= 0 && pills[i]) { e.preventDefault(); pills[i].click(); }
+      }
+      if (q.type === 'rating' && /^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        const choisir = n => slideEl.querySelector(`.rating-btn[data-val="${n}"]`)?.click();
+        if (chiffreEnAttente && e.key === '0') { clearTimeout(chiffreEnAttente); chiffreEnAttente = null; choisir(10); return; }
+        if (e.key === '1') { chiffreEnAttente = setTimeout(() => { chiffreEnAttente = null; choisir(1); }, 450); return; }
+        if (chiffreEnAttente) { clearTimeout(chiffreEnAttente); chiffreEnAttente = null; }
+        choisir(Number(e.key));
+      }
+    });
 
     /* ── Démarrage ── */
     goTo(0);
