@@ -769,24 +769,27 @@ const CHALLENGE_PROFIL_REQUIS = ['concours', 'academie', 'annee_examen', 'tentat
 // Sujet 3 demandé sur le tableau de bord : aux Bac + 5 qui n'ont pas encore choisi leur épreuve écrite d'application
 // (4 disciplines), et à ceux dont le concours est inconnu (le formulaire propose alors 5 sujets en Bac + 3, 4 en Bac + 5)
 const CONCOURS_BAC3 = 'Concours externe et externe spécial — Bac+3';
+// Challenge : le troisième concours travaille les sujets Bac + 3 (choix PassCRPE du 15/12/2026), comme le concours externe Bac + 3,
+// sauf les comptes marqués challenge_noel_bac5 (déjà commencé en Bac + 5 avant ce changement : ils y restent)
+const estBac3 = (concours, meta) => concours === CONCOURS_BAC3 || (concours === 'Troisième concours' && !meta?.challenge_noel_bac5);
 const CHALLENGE_APPLICATIONS_BAC5 = ['histoire-geographie', 'emc', 'sciences-technologie', 'arts'];
-const challengeOptionsPour = concours => concours === CONCOURS_BAC3 ? CHALLENGE_OPTIONS : CHALLENGE_APPLICATIONS_BAC5;
+const challengeOptionsPour = (concours, meta) => estBac3(concours, meta) ? CHALLENGE_OPTIONS : CHALLENGE_APPLICATIONS_BAC5;
 const challengeApplicationADemander = (p, meta) => !!p && !p.apercu &&
-  (!CONCOURS_VALIDES.has(meta?.concours) || (meta.concours !== CONCOURS_BAC3 && !p.applicationChoisie));
+  (!CONCOURS_VALIDES.has(meta?.concours) || (!estBac3(meta.concours, meta) && !p.applicationChoisie));
 // 3 domaines de l'épreuve écrite d'application (CRPE Bac + 3) choisis parmi 4, dans le compte (user_metadata.domaines),
 // comme sur /quizapp et dans l'app : demandés aux Bac + 3 qui ne les ont pas, et à ceux dont le concours est inconnu (si Bac + 3)
 const DOMAINES_ECRIT = ['hg', 'sciences', 'arts', 'lv'];
 const domainesValides = d => Array.isArray(d) && d.length === 3 && new Set(d).size === 3 && d.every(k => DOMAINES_ECRIT.includes(k));
-const domainesADemander = meta => !domainesValides(meta?.domaines) && (meta?.concours === CONCOURS_BAC3 || !CONCOURS_VALIDES.has(meta?.concours));
+const domainesADemander = meta => !domainesValides(meta?.domaines) && (estBac3(meta?.concours, meta) || !CONCOURS_VALIDES.has(meta?.concours));
 const challengeProfilManque = (k, meta) => k === 'tentatives_crpe' ? !/^[0-3]$/.test(String(meta?.tentatives_crpe ?? ''))
   : k === 'concours' ? !CONCOURS_VALIDES.has(meta?.concours) : !String(meta?.[k] ?? '').trim();
 /* Sujets blancs d'entraînement (Ressources/Sujets blancs/Bac + 3 et Bac + 5), dans le bucket du challenge (entrainement/bac3|bac5/) :
-   sept matières, niveaux facile et intermédiaire. Concours externe Bac + 3 : sujets Bac + 3 ; tous les autres concours (Bac + 5,
-   troisième concours, concours internes…) passent les épreuves du Bac + 5 : sujets Bac + 5. */
+   sept matières, niveaux facile et intermédiaire. Concours externe Bac + 3 et troisième concours (sauf challenge_noel_bac5) : sujets Bac + 3 ; tous les autres
+   concours (Bac + 5, concours internes…) : sujets Bac + 5. */
 const ENTRAINEMENT_MATIERES = [['Francais', 'Français'], ['Maths', 'Mathématiques'], ['Histoire-Geographie', 'Histoire-géographie'],
   ['EMC', 'Enseignement moral et civique'], ['Sciences-Technologie', 'Sciences et technologie'], ['Arts', 'Arts'], ['Anglais', 'Anglais']];
 const ENTRAINEMENT_NIVEAUX = { facile: 'Facile', intermediaire: 'Intermediaire' };
-const entrainementBac = meta => meta?.concours === 'Concours externe et externe spécial — Bac+3' ? '3' : '5';
+const entrainementBac = meta => estBac3(meta?.concours, meta) ? '3' : '5';
 const ENTRAINEMENT_LIBELLES_NIVEAU = { facile: 'Facile', intermediaire: 'Intermédiaire' };
 // Exercices de chaque sujet blanc d'entraînement, dans l'ordre du PDF : « titre|points ». Clé : <bac>-<Matière>-<niveau>.
 // Un champ de réponse par exercice ; chaque exercice a ses propres soumissions à l'IA.
@@ -950,7 +953,7 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
         .map(([cle, libelle]) => ({ cle, libelle, application: entrainementApplication(entrainementBac(meta), cle),
           niveaux: Object.keys(ENTRAINEMENT_NIVEAUX).map(niveau => entrainementEtat(entrainementSujet(`ent-${cle}-${niveau}`, meta), repTous)) })) } : null;
     const collectif = p || challengeAdmin(user) ? { acces: challengeCollectifOuvert(user), apercu_admin: challengeAdmin(user) && Date.now() <= CHALLENGE_REPONSES_FIN.getTime() } : null;
-    res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets, bonus, entrainement, fin, collectif, sujet_optionnel: p?.option || null, concours: meta.concours || null,
+    res.json({ inscrit: !!p, prenom: meta.prenom || null, manquants, sujets, bonus, entrainement, fin, collectif, sujet_optionnel: p?.option || null, concours: meta.concours || null, bac: entrainementBac(meta),
       acces_anticipe: !!p?.anticipe, apercu: !!p?.apercu, option: p?.option || null, options: p?.apercu ? CHALLENGE_OPTIONS.map(o => ({ cle: o, libelle: CHALLENGE_LIBELLES[o] })) : undefined,
       ouverture: CHALLENGE_SUJETS_DEBUT.toISOString(), fin_reponses: CHALLENGE_REPONSES_FIN.toISOString(),
       inscriptions_ouvertes: Date.now() <= CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS.getTime() });
@@ -974,10 +977,10 @@ app.post('/api/challenge/profil', async (req, res) => {
   try { p = await challengeParticipant(user); } catch (e) { console.error('[challenge profil participant]', e.message); }
   // Demandé selon le compte avant le formulaire ; les sujets proposés dépendent du concours final (formulaire, sinon compte)
   const demanderApplication = challengeApplicationADemander(p, meta);
-  const applicationValide = challengeOptionsPour(profil.concours || meta.concours).includes(application);
+  const applicationValide = challengeOptionsPour(profil.concours || meta.concours, meta).includes(application);
   if (demanderApplication && !applicationValide) manque.push('sujet_application');
   // Domaines : seulement si le concours final est le Bac + 3 et que le compte ne les a pas
-  const demanderDomaines = (profil.concours || meta.concours) === CONCOURS_BAC3 && !domainesValides(meta.domaines);
+  const demanderDomaines = estBac3(profil.concours || meta.concours, meta) && !domainesValides(meta.domaines);
   const domaines = Array.isArray(req.body?.domaines) ? DOMAINES_ECRIT.filter(k => req.body.domaines.includes(k)) : null;
   if (demanderDomaines && !domainesValides(domaines)) manque.push('domaines');
   if (manque.length) return res.status(400).json({ error: 'Complétez tous les champs.', manquants: manque });

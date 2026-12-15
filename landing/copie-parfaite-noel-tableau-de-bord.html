@@ -595,12 +595,12 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   function demanderProfil(d) {
     ["concours", "academie", "annee_examen", "tentatives_crpe", "sujet_application"].forEach(function (k) { $("f-" + k).hidden = d.manquants.indexOf(k) < 0; });
     $("pform").dataset.manquants = d.manquants.join(",");
-    sujetActuel = d.sujet_optionnel || ""; concoursCompte = d.concours || "";
+    sujetActuel = d.sujet_optionnel || ""; concoursCompte = d.concours || ""; bacCompte = d.bac || "";
     applicationSelonConcours(); domainesSelonConcours();
     voir("profil");
   }
   // Sujet 3 : 4 épreuves écrites d'application en Bac + 5, 5 sujets en Bac + 3, selon le concours (formulaire, sinon compte)
-  var sujetActuel = "", concoursCompte = "";
+  var sujetActuel = "", concoursCompte = "", bacCompte = "";
   var SUJETS3 = [["histoire-geographie", "Histoire-géographie"], ["emc", "Enseignement moral et civique"], ["sciences-technologie", "Sciences et technologie"],
     ["arts", "Arts (arts plastiques et éducation musicale)"], ["anglais", "Anglais"]];
   function applicationSelonConcours() {
@@ -610,7 +610,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     // Concours pas encore choisi : la question apparaît dès qu'il l'est
     $("f-sujet_application").hidden = !concours;
     if (!concours) return;
-    var bac3 = concours === "Concours externe et externe spécial — Bac+3", el = $("sujet_application"), avant = el.value || sujetActuel;
+    var bac3 = estBac3(concours), el = $("sujet_application"), avant = el.value || sujetActuel;
     var liste = bac3 ? SUJETS3 : SUJETS3.filter(function (o) { return o[0] !== "anglais"; });
     $("sujet_application-label").textContent = bac3 ? "Votre sujet optionnel (CRPE Bac + 3)" : "Votre épreuve écrite d'application (CRPE Bac + 5)";
     $("sujet_application-aide").textContent = bac3 ? "En plus du français et des mathématiques, choisissez le sujet que vous voulez travailler : ce sera votre sujet 3."
@@ -619,12 +619,15 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       liste.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + "</option>"; }).join("");
     el.value = liste.some(function (o) { return o[0] === avant; }) ? avant : "";
   }
-  // 3 domaines : seulement pour le concours Bac + 3 (choisi dans le formulaire, sinon celui du compte)
+  // 3 domaines : seulement pour le Bac + 3 et le troisième concours (choisi dans le formulaire, sinon celui du compte)
   var BAC3 = "Concours externe et externe spécial — Bac+3";
+  // Le troisième concours travaille aussi les sujets Bac + 3 ; pour le concours du compte, le serveur donne le niveau retenu
+  // (quelques comptes du troisième concours restent en Bac + 5)
+  function estBac3(c) { return c && c === concoursCompte && bacCompte ? bacCompte === "3" : c === BAC3 || c === "Troisième concours"; }
   function domainesSelonConcours() {
     var m = $("pform").dataset.manquants.split(",");
     if (m.indexOf("domaines") < 0) { $("f-domaines").hidden = true; return; }
-    $("f-domaines").hidden = (m.indexOf("concours") >= 0 ? $("concours").value : concoursCompte) !== BAC3;
+    $("f-domaines").hidden = !estBac3(m.indexOf("concours") >= 0 ? $("concours").value : concoursCompte);
   }
   function domainesCoches() { return [].map.call($("domaines").querySelectorAll("input:checked"), function (c) { return c.value; }); }
   $("domaines").addEventListener("change", function () {
