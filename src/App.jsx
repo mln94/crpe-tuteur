@@ -5618,12 +5618,10 @@ const TENTATIVES_CRPE = [['0', 'Jamais, ce sera ma première fois'], ['1', '1 fo
 const champVide = (v) => v === undefined || v === null || String(v).trim() === '';
 // 3 domaines de l'épreuve écrite d'application (CRPE Bac + 3), parmi 4 : comme sur /quizapp et le tableau de bord du challenge
 const CONCOURS_BAC3_APP = 'Concours externe et externe spécial — Bac+3';
-// Le troisième concours travaille les sujets Bac + 3, comme le concours externe Bac + 3
-const estBac3App = (c) => c === CONCOURS_BAC3_APP || c === 'Troisième concours';
 const DOMAINES_ECRIT_APP = [['hg', '🌍', 'Histoire-géographie et EMC'], ['sciences', '🔬', 'Sciences et technologie'], ['arts', '🎨', 'Arts'], ['lv', '🇬🇧', 'Langue vivante (anglais)']];
 const domainesValidesApp = (d) => Array.isArray(d) && d.length === 3 && new Set(d).size === 3 && d.every(k => DOMAINES_ECRIT_APP.some(x => x[0] === k));
 // Demandés aux Bac + 3 qui ne les ont pas, et à ceux sans concours (affichés s'ils choisissent le Bac + 3)
-const domainesManquants = (meta = {}) => !domainesValidesApp(meta.domaines) && (champVide(meta.concours) || estBac3App(meta.concours));
+const domainesManquants = (meta = {}) => !domainesValidesApp(meta.domaines) && (champVide(meta.concours) || meta.concours === CONCOURS_BAC3_APP);
 const champsManquants = (meta = {}) => [...PROFIL_REQUIS.filter(k => champVide(meta[k])), ...(domainesManquants(meta) ? ['domaines'] : [])];
 
 function CompleterProfil({ meta = {}, onComplete }) {
@@ -5637,7 +5635,7 @@ function CompleterProfil({ meta = {}, onComplete }) {
   const [envoi, setEnvoi] = useState(false);
   const maj = (k) => (e) => setV(x => ({ ...x, [k]: e.target.value }));
   const demande = (k) => manque.includes(k);
-  const voirDomaines = demande('domaines') && estBac3App(v.concours);
+  const voirDomaines = demande('domaines') && v.concours === CONCOURS_BAC3_APP;
   const ok = PROFIL_REQUIS.every(k => !champVide(v[k])) && (!voirDomaines || domainesValidesApp(v.domaines));
   const basculerDomaine = (k) => setV(x => ({ ...x, domaines: x.domaines.includes(k) ? x.domaines.filter(d => d !== k) : x.domaines.length < 3 ? [...x.domaines, k] : x.domaines }));
   const input = 'w-full px-3 py-2 border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white';
@@ -7452,7 +7450,7 @@ function ExerciceView({ authUser, progress, objectif, quizNotions, onLancer }) {
   const faites = progress ? O.faitesAuj : null;
   const atteint = cible != null && faites != null && faites >= cible;
 
-  const bac5 = !estBac3App(authUser?.user_metadata?.concours);
+  const bac5 = authUser?.user_metadata?.concours !== 'Concours externe et externe spécial — Bac+3';
   const groupes = [
     { titre: bac5 ? 'Épreuves écrites disciplinaires' : 'Premières épreuves d’admissibilité',
       items: [{ id: 'francais', label: 'Français', emoji: '✍️' }, { id: 'maths', label: 'Mathématiques', emoji: '🔢' }] },
@@ -7730,7 +7728,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   // Matières proposées, par épreuve : Bac + 5 (tous les concours sauf l'externe Bac + 3, donc concours internes et troisième
   // concours compris), épreuves écrites disciplinaires (français, maths) et épreuve écrite d'application (4 domaines), à venir :
   // ses attendus ne sont pas ceux des questions du Bac + 3 ; Bac + 3, premières (français, maths) puis secondes épreuves d'admissibilité
-  const bac5 = !estBac3App(authUser?.user_metadata?.concours);
+  const bac5 = authUser?.user_metadata?.concours !== 'Concours externe et externe spécial — Bac+3';
   const choixDe = (id) => { const m = nomMatiere(id); return { id, matieres: [id], label: m[1], emoji: m[2] }; };
   const groupesMatieres = bac5 ? [
     { titre: 'Épreuves écrites disciplinaires', items: [choixDe('francais'), choixDe('mathematiques')] },
