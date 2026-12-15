@@ -311,12 +311,11 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
   <!-- Calendrier de rendez-vous -->
   <div id="rdv-screen" aria-hidden="true">
     <h2>Dernière étape : choisissez le moment de notre appel</h2>
-    <p>Sélectionnez une date et une heure, confirmez dans le calendrier, puis envoyez votre avis.</p>
+    <p>✅ Votre avis est bien envoyé, merci ! Sélectionnez maintenant une date et une heure, confirmez dans le calendrier, puis terminez.</p>
     <iframe id="rdv-iframe" title="Choisir un créneau d'appel"></iframe>
     <div id="rdv-actions">
-      <button class="btn-continue" id="rdv-valider">Envoyer mon avis →</button>
-      <button class="btn-skip" id="rdv-plus-tard">Envoyer sans prendre rendez-vous (on vous rappellera)</button>
-      <button class="btn-skip" id="rdv-retour">← Modifier mon numéro</button>
+      <button class="btn-continue" id="rdv-valider">C'est fait, terminer →</button>
+      <button class="btn-skip" id="rdv-plus-tard">Je préfère qu'on m'appelle sans rendez-vous</button>
     </div>
   </div>
 
@@ -474,7 +473,8 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       {
         id: 'telephone', type: 'text', inputType: 'tel',
         label: 'À quel numéro pouvons-nous vous appeler ?',
-        desc: () => telMasque ? `Numéro donné à l'inscription : <strong>${telMasque}</strong>. Laissez vide pour le garder, ou indiquez-en un autre.` : '',
+        desc: () => (telMasque ? `Numéro donné à l'inscription : <strong>${telMasque}</strong>. Laissez vide pour le garder, ou indiquez-en un autre.<br>` : '')
+          + (RDV_URL ? '📅 Après validation, votre avis est envoyé et notre calendrier s\'affiche pour choisir le jour et l\'heure de l\'appel.' : ''),
         placeholder: () => telMasque ? 'Laisser vide pour garder ce numéro' : '06 12 34 56 78',
         conditional: () => answers['appel'] === 'oui',
       },
@@ -546,7 +546,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         </div>
         <div class="q-actions">
           <button class="btn-continue" id="btn-cont">
-            ${isLast && !(RDV_URL && answers['appel'] === 'oui') ? 'Envoyer mon avis' : 'Continuer'}
+            ${isLast && RDV_URL && answers['appel'] === 'oui' ? 'Valider et choisir mon créneau' : isLast ? 'Envoyer mon avis' : 'Continuer'}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
           </button>
           ${q.skipLabel ? `<button class="btn-skip" id="btn-skip">${q.skipLabel}</button>` : ''}
@@ -710,9 +710,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         goTo(current + 1, 'forward');
       } else {
         delete slideEl.dataset.partie; // un nouvel essai reste possible si l'envoi échoue
-        // Appel accepté : prise de rendez-vous dans le calendrier avant l'envoi de l'avis
-        if (RDV_URL && answers['appel'] === 'oui') afficherCalendrier();
-        else submitForm();
+        submitForm();
       }
     }
 
@@ -738,10 +736,8 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
     /* ── Soumission ── */
     async function submitForm() {
       const payload = serializeAnswers();
-      const surCalendrier = document.getElementById('rdv-screen').classList.contains('visible');
-      const btn = surCalendrier ? document.getElementById('rdv-valider') : slideEl?.querySelector('#btn-cont');
+      const btn = slideEl?.querySelector('#btn-cont');
       const btnTexte = btn?.textContent;
-      document.querySelectorAll('#rdv-actions button').forEach(b => { b.disabled = true; });
       if (btn) { btn.disabled = true; btn.textContent = 'Envoi…'; }
 
       try {
@@ -758,12 +754,12 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         document.getElementById('stage').style.display = 'none';
         document.getElementById('btn-back').style.display = 'none';
         document.getElementById('nav-counter').textContent = '';
-        afficherMerci();
+        // Appel accepté : avis enregistré, puis prise de rendez-vous dans le calendrier
+        if (RDV_URL && payload.appel === 'oui') afficherCalendrier(); else afficherMerci();
       } catch {
         document.getElementById('submit-error').style.display = 'block';
         setTimeout(() => document.getElementById('submit-error').style.display = 'none', 4000);
         if (btn) { btn.disabled = false; btn.textContent = btnTexte; }
-        document.querySelectorAll('#rdv-actions button').forEach(b => { b.disabled = false; });
       }
     }
 
@@ -779,16 +775,10 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       document.getElementById('btn-back').style.display = 'none';
     }
     document.getElementById('rdv-valider').addEventListener('click', () => {
-      window.dataLayer && dataLayer.push({ event: 'avis_challenge_rdv_envoye' });
-      submitForm();
+      window.dataLayer && dataLayer.push({ event: 'avis_challenge_rdv_termine' });
+      afficherMerci();
     });
-    document.getElementById('rdv-plus-tard').addEventListener('click', () => submitForm());
-    document.getElementById('rdv-retour').addEventListener('click', () => {
-      const r = document.getElementById('rdv-screen');
-      r.classList.remove('visible'); r.setAttribute('aria-hidden', 'true');
-      document.getElementById('btn-back').style.display = 'flex';
-      slideEl?.querySelector('#ta-input')?.focus({ preventScroll: true });
-    });
+    document.getElementById('rdv-plus-tard').addEventListener('click', afficherMerci);
 
     /* ── Back button ── */
     document.getElementById('btn-back').addEventListener('click', back);

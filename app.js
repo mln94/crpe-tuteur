@@ -6,7 +6,7 @@ import { readFileSync } from 'fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@supabase/supabase-js';
 import { config } from 'dotenv';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, createHmac, randomBytes } from 'crypto';
 import { registerEntraineurRoutes } from './entraineur/routes.js';
 import QUIZ_SUJETS from './data/quiz-sujets.js';
 import CHALLENGE_ENONCES from './data/challenge-enonces.js';
@@ -1832,6 +1832,37 @@ const CHALLENGE_AVIS_CHOIX = {
 const CHALLENGE_AVIS_CHOIX_AUTRE = {
   difficulte: ['maths', 'francais', 'option', 'methode', 'temps', 'oral'],
 };
+// Rendez-vous d'appel pris dans le calendrier Google (agenda de prise de rendez-vous « Appel PassCRPE ») : envoyés par le
+// script Google Apps Script du compte Google (scripts/google-apps-script-rdv.gs) à chaque réservation, modification ou
+// annulation. Clé : dérivée de SUPABASE_SERVICE_ROLE_KEY (aucune variable à ajouter). Écrit <challenge>_date_rdv sur le profil Klaviyo.
+const cleRdv = () => createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY || '').update('rdv-google-agenda').digest('hex');
+app.post('/api/challenge/rdv', async (req, res) => {
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY || req.headers['x-cle-rdv'] !== cleRdv()) return res.status(401).json({ error: 'Non autorisé.' });
+  const rdvs = Array.isArray(req.body?.rdvs) ? req.body.rdvs.slice(0, 200) : [];
+  const resultats = [];
+  for (const r of rdvs) {
+    const email = String(r.email || '').trim().toLowerCase();
+    const debut = r.annule ? null : new Date(r.debut);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (debut && isNaN(debut))) { resultats.push({ email, ok: false }); continue; }
+    try {
+      // Dernier avis de la personne : date du rendez-vous (vide si annulé)
+      const { data: avis } = await supabaseAdmin.from('challenge_avis').select('id').eq('challenge', CHALLENGE_SLUG).eq('email', email)
+        .order('created_at', { ascending: false }).limit(1);
+      if (avis?.[0]) await supabaseAdmin.from('challenge_avis').update({ rdv_at: debut ? debut.toISOString() : null }).eq('id', avis[0].id);
+      if (process.env.KLAVIYO_PRIVATE_API_KEY) {
+        if (debut) await klaviyoSetProperties(email, { [cp('date_rdv')]: dateKlaviyo(debut) });
+        else {
+          const p = (await (await fetch(`${KLAVIYO_API_BASE}/profiles/?filter=equals(email,"${encodeURIComponent(email)}")`, { headers: klaviyoHeaders() })).json()).data?.[0];
+          if (p) await fetch(`${KLAVIYO_API_BASE}/profiles/${p.id}`, { method: 'PATCH', headers: klaviyoHeaders(),
+            body: JSON.stringify({ data: { type: 'profile', id: p.id, attributes: {}, meta: { patch_properties: { unset: [cp('date_rdv')] } } } }) });
+        }
+      }
+      resultats.push({ email, ok: true, avis: !!avis?.[0] });
+    } catch (e) { console.error('[challenge rdv]', e.message); resultats.push({ email, ok: false }); }
+  }
+  res.json({ ok: true, resultats });
+});
+
 // Numéro de l'inscription, masqué (06 •• •• •• 78) : le questionnaire le fait confirmer avant de proposer un appel
 app.get('/api/challenge/avis/telephone', async (req, res) => {
   const email = String(req.query.email || '').trim().toLowerCase();

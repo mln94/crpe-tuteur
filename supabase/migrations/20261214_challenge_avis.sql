@@ -43,3 +43,6 @@ alter table public.challenge_avis add column if not exists creneau_appel text;
 
 -- L'application a-t-elle été essayée ? (remplace interet_app, 15/12/2026)
 alter table public.challenge_avis add column if not exists essai_app text;
+
+-- Date du rendez-vous d'appel pris dans le calendrier Google (envoyée par le script Apps Script)
+alter table public.challenge_avis add column if not exists rdv_at timestamptz;
