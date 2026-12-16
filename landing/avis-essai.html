@@ -19,7 +19,7 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Votre avis sur PassCRPE</title>
+  <title>Votre avis sur votre essai de PassCRPE</title>
   <meta name="robots" content="noindex, nofollow" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -208,14 +208,28 @@
 
     /* ── BACK BUTTON ── */
     #btn-back {
-      position: fixed; bottom: 28px; left: 24px;
-      display: flex; align-items: center; gap: 6px;
-      font-size: 13px; font-weight: 600; color: var(--gray-400);
-      background: none; border: none; cursor: pointer;
-      font-family: inherit; transition: color .15s;
+      position: fixed; bottom: 24px; left: 24px; z-index: 20;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 14px; font-weight: 700; color: var(--gray-700);
+      background: #fff; border: 1.5px solid var(--gray-200); border-radius: 10px;
+      padding: 10px 16px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.06);
+      font-family: inherit; transition: border-color .15s, color .15s, box-shadow .15s;
     }
-    #btn-back:hover { color: var(--gray-700); }
-    #btn-back svg { width: 14px; height: 14px; }
+    #btn-back:hover, #btn-back:focus-visible { color: var(--indigo-600); border-color: var(--indigo-600); box-shadow: 0 2px 12px rgba(79,70,229,.15); }
+    #btn-back svg { width: 16px; height: 16px; }
+    #btn-back kbd { margin-left: 2px; }
+    /* Calendrier de rendez-vous : chargé en arrière-plan dès que la personne accepte l'appel, affiché après son numéro */
+    #rdv-screen { position: fixed; inset: 0; z-index: 30; background: #fff; overflow-y: auto; padding: 72px 20px 32px;
+      display: flex; flex-direction: column; align-items: center; visibility: hidden; pointer-events: none; }
+    #rdv-screen.visible { visibility: visible; pointer-events: auto; }
+    #rdv-screen h2 { font-size: 24px; font-weight: 800; color: var(--gray-900); text-align: center; margin: 0 0 8px; }
+    #rdv-screen p { font-size: 15px; color: var(--gray-600); text-align: center; margin: 0 0 16px; max-width: 560px; }
+    #rdv-iframe { width: 100%; max-width: 760px; height: 620px; border: 1px solid var(--gray-200); border-radius: 12px; flex-shrink: 0; }
+    #rdv-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 18px; }
+    .q-desc { margin-top: 10px; font-size: 15px; color: var(--gray-600); line-height: 1.5; }
+    .nav-hint { margin-top: 18px; font-size: 12px; color: var(--gray-400); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .nav-hint.alerte { color: #dc2626; font-weight: 600; }
+    @media (max-width: 640px) { #btn-back kbd, .nav-hint { display: none; } #btn-back { bottom: 16px; left: 16px; } }
 
     /* ── SUCCESS ── */
     #success-screen {
@@ -291,135 +305,143 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
   <!-- Back -->
   <button id="btn-back" style="display:none">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
-    Précédent
+    Précédent <kbd>←</kbd>
   </button>
+
+  <!-- Calendrier de rendez-vous -->
+  <div id="rdv-screen" aria-hidden="true">
+    <h2>Dernière étape : choisissez le moment de notre appel</h2>
+    <p>✅ Votre avis est bien envoyé, merci ! Sélectionnez maintenant une date et une heure, confirmez dans le calendrier, puis terminez.</p>
+    <iframe id="rdv-iframe" title="Choisir un créneau d'appel"></iframe>
+    <div id="rdv-actions">
+      <button class="btn-continue" id="rdv-valider">C'est fait, terminer →</button>
+      <button class="btn-skip" id="rdv-plus-tard">Je préfère qu'on m'appelle sans rendez-vous</button>
+    </div>
+  </div>
 
   <!-- Success -->
   <div id="success-screen">
     <div class="success-emoji">🙏</div>
-    <h2>Merci pour votre retour !</h2>
-    <p>Votre avis nous aide à améliorer PassCRPE pour tous les futurs candidats au CRPE.</p>
-    <a href="/" class="btn-home">Retour à l'accueil</a>
+    <h2 id="merci-titre">Merci pour votre avis !</h2>
+    <p>Vos réponses nous aident à améliorer PassCRPE. Retrouvez-nous dans le groupe Facebook pour continuer à préparer le CRPE ensemble : sujets, conseils et prochains challenges.</p>
+    <a href="https://www.facebook.com/groups/1789421825661180" class="btn-home" id="btn-groupe" target="_blank" rel="noopener">Rejoindre le groupe Facebook →</a>
+    <a href="/" style="margin-top:16px;font-size:14px;color:var(--gray-400);text-decoration:none">Retour à l'accueil</a>
   </div>
 
   <div id="submit-error">Une erreur est survenue. Veuillez réessayer.</div>
 
   <script>
   (function () {
-    const email = new URLSearchParams(window.location.search).get('email') || null;
+    // Lien des e-mails Klaviyo : ?email=… (un « + » de l'adresse peut arriver décodé en espace)
+    const emailUrl = (new URLSearchParams(window.location.search).get('email') || '').trim().replace(/ /g, '+') || null;
+    document.title = 'Votre avis sur votre essai de PassCRPE';
     const answers = {};
     let current = 0;
     let slideEl = null;
-
-    /* ── Définition des questions ── */
+    let telMasque = null; // pas de numéro prérempli : la personne l'indique si elle accepte l'appel
+    // Calendrier de prise de rendez-vous Google Agenda (le même que pour le challenge) : affiché à la fin à ceux qui
+    // ont accepté l'appel. Vide : pas de calendrier.
+    const RDV_URL = 'https://calendar.google.com/calendar/appointments/schedules/AcZssZ30EOWusWSEn3OhI0iIR_VMLUr0jG_6GrZQ6px7cx52NgFXHLjTSkSKEM73AIUD0yinf7Wi22Gm'; // lien court : calendar.app.google/y3JEQP5A8M7vEGL78
+    const urlCalendrier = () => RDV_URL + (RDV_URL.includes('?') ? '&' : '?') + 'gv=true';
+    function prechargerCalendrier() {
+      const f = document.getElementById('rdv-iframe');
+      if (RDV_URL && !f.src) f.src = urlCalendrier();
+    }
+    const texteDe = v => (typeof v === 'function' ? v() : v);
+    const abonne = () => answers['frein_souscription'] === 'deja_abonne';
+    /* ── Questions : fin des 30 jours d'essai de l'application PassCRPE (Quiz CRPE compris) ── */
     const QUESTIONS = [
       {
+        id: 'email', type: 'text', inputType: 'email', required: true, intro: true,
+        label: 'Quelle adresse e-mail utilisez-vous sur PassCRPE ?',
+        placeholder: 'prenom@exemple.fr',
+        conditional: () => !emailUrl,
+      },
+      {
         id: 'note_globale', type: 'rating', required: true,
-        label: 'Sur une note de 0 à 10, comment évalueriez-vous votre expérience globale sur PassCRPE ?',
-        min: 'Très décevant', max: 'Excellent',
+        label: 'Sur une note de 0 à 10, comment évaluez-vous vos 30 jours d\'essai de PassCRPE ?',
       },
       {
-        id: 'peut_aider', type: 'radio', required: true,
-        label: 'Est-ce que vous pensez que PassCRPE peut vous aider à préparer le CRPE ?',
-        options: ['Oui', 'Non', 'Je ne sais pas encore'],
-        values: ['oui', 'non', 'je_ne_sais_pas'],
+        id: 'avis_app', type: 'textarea',
+        label: 'Qu\'avez-vous pensé de l\'application PassCRPE ?',
+        placeholder: 'Ce qui vous a plu, ce qui vous a gêné…',
       },
       {
-        id: 'pourquoi', type: 'textarea',
-        label: 'Pourquoi ?',
-        placeholder: 'Expliquez en quelques mots…',
-      },
-      {
-        id: 'plus_apprecie', type: 'textarea',
-        label: "Qu'est-ce que vous avez le plus apprécié ?",
-        placeholder: 'Ce qui vous a le plus plu…',
-      },
-      {
-        id: 'moins_apprecie', type: 'textarea',
-        label: "Qu'est-ce que vous avez le moins apprécié ?",
-        placeholder: 'Ce qui vous a déplu ou manqué…',
-      },
-      {
-        id: 'exercices_attendus', type: 'radio',
-        label: 'Est-ce que les exercices correspondaient à ce que vous attendiez ?',
-        options: ['Oui', 'Pas vraiment', 'Non'],
-        values: ['oui', 'pas_vraiment', 'non'],
-      },
-      {
-        id: 'corrections_utiles', type: 'radio',
-        label: 'Est-ce que les corrections vous ont appris quelque chose ?',
-        options: ['Oui', 'Pas vraiment', 'Non'],
-        values: ['oui', 'pas_vraiment', 'non'],
-      },
-      {
-        id: 'manquait', type: 'textarea',
-        label: "Est-ce qu'il y a quelque chose qui vous a manqué ?",
-        placeholder: 'Une fonctionnalité, un type d\'exercice…',
-      },
-      {
-        id: 'calibrage_questions', type: 'radio',
-        label: 'Les questions vous ont-elles semblé trop faciles, trop difficiles ou bien calibrées pour le CRPE ?',
-        options: ['Trop faciles', 'Bien calibrées', 'Trop difficiles', 'Ça variait'],
-        values: ['trop_faciles', 'bien_calibrees', 'trop_difficiles', 'ca_variait'],
-      },
-      {
-        id: 'frein_souscription', type: 'radio',
-        label: "Vous n'avez pas encore souscrit à l'offre. Qu'est-ce qui vous retient ?",
-        options: [
-          'Le prix',
-          'Manque de temps',
-          'Je veux d\'abord voir si ça m\'aide vraiment',
-          'Pas sûr(e) de passer le concours cette année',
-          'Comparer avec d\'autres outils',
-          'Je préfère les supports papier / annales',
-          'Autre',
-        ],
-        values: [
-          'Le prix',
-          'Je manque de temps pour me former en ligne',
-          'Je veux d\'abord voir si ça m\'aide vraiment',
-          'Je ne suis pas sûr(e) de passer le concours cette année',
-          'Je veux comparer avec d\'autres outils',
-          'Je préfère les supports papier / annales',
-          '__autre__',
-        ],
+        id: 'fonction_utile', type: 'radio', required: true,
+        label: 'Qu\'est-ce qui vous a été le plus utile ?',
+        options: ['Les exercices corrigés par le tuteur IA', 'Le Quiz CRPE', 'Les synthèses de cours', 'Le suivi de ma progression', 'Je l\'ai trop peu utilisée pour le dire', 'Autre'],
+        values: ['exercices_ia', 'quiz', 'syntheses', 'progression', 'peu_utilisee', '__autre__'],
         hasOther: true,
       },
       {
-        id: 'continuer', type: 'radio',
-        label: 'Est-ce que vous comptez continuer à utiliser PassCRPE ?',
-        options: ['Oui', 'Non', 'Peut-être'],
-        values: ['oui', 'non', 'peut_etre'],
+        id: 'peut_aider', type: 'radio', required: true,
+        label: 'PassCRPE peut-il vous aider à réussir le CRPE ?',
+        options: ['Oui, clairement', 'Plutôt oui', 'Pas vraiment'],
+        values: ['oui', 'plutot_oui', 'pas_vraiment'],
       },
       {
-        id: 'frein_continuer', type: 'textarea',
-        label: "Qu'est-ce qui vous ferait changer d'avis et continuer à utiliser PassCRPE ?",
-        placeholder: 'Votre réponse…',
-        conditional: () => answers['continuer'] === 'non',
+        id: 'manquait', type: 'textarea',
+        label: 'Qu\'est-ce qui vous a manqué ou freiné(e) dans l\'application ?',
+        placeholder: 'Une matière, une fonctionnalité, un bug…',
       },
       {
-        id: 'recommander', type: 'radio',
-        label: 'Est-ce que vous recommanderiez PassCRPE à quelqu\'un qui prépare le CRPE ?',
-        options: ['Oui', 'Non', 'Je ne sais pas encore'],
-        values: ['oui', 'non', 'je_ne_sais_pas'],
+        id: 'calibrage_questions', type: 'radio',
+        label: 'Les exercices vous ont-ils semblé trop faciles, trop difficiles ou au bon niveau pour le CRPE ?',
+        options: ['Trop faciles', 'Au bon niveau', 'Trop difficiles', 'Ça variait'],
+        values: ['trop_faciles', 'bien_calibrees', 'trop_difficiles', 'ca_variait'],
       },
       {
-        id: 'autres_outils', type: 'radio',
-        label: 'Utilisez-vous d\'autres outils pour préparer le CRPE ?',
-        options: ['Oui', 'Non'],
-        values: ['oui', 'non'],
+        id: 'frein_souscription', type: 'radio', required: true,
+        label: 'Votre essai se termine. Qu\'est-ce qui vous retient de vous abonner ?',
+        options: ['Rien : je suis déjà abonné(e)', 'Le prix', 'Je n\'ai pas eu le temps de bien la tester', 'Je ne suis pas sûr(e) qu\'elle m\'aide vraiment', 'Je ne passe pas le concours cette année', 'J\'utilise déjà d\'autres outils', 'Autre'],
+        values: ['deja_abonne', 'prix', 'pas_teste', 'doute_efficacite', 'pas_cette_annee', 'autres_outils', '__autre__'],
+        hasOther: true,
+      },
+      {
+        id: 'declencheur', type: 'textarea',
+        label: 'Qu\'est-ce qui vous déciderait à vous abonner ?',
+        placeholder: 'Un prix, une fonctionnalité, une garantie…',
+        conditional: () => !abonne(),
+      },
+      {
+        id: 'prix_juste', type: 'radio', required: true,
+        label: 'Pour PassCRPE (exercices corrigés par le tuteur IA, synthèses de cours, suivi de progression), quel prix mensuel vous semblerait le plus juste ?',
+        options: ['Moins de 15 €', 'Entre 15 et 25 €', 'Entre 25 et 35 €', 'Entre 35 et 45 €', 'Plus de 45 €'],
+        values: ['moins_15', '15_25', '25_35', '35_45', 'plus_45'],
+      },
+      {
+        id: 'decouverte', type: 'radio', required: true,
+        label: 'Comment avez-vous connu PassCRPE ?',
+        options: ['Un groupe Facebook', 'Instagram', 'TikTok', 'Une recherche Google', 'Le bouche-à-oreille', 'Un challenge PassCRPE', 'Autre'],
+        values: ['facebook', 'instagram', 'tiktok', 'google', 'bouche_a_oreille', 'challenge', '__autre__'],
+        hasOther: true,
       },
       {
         id: 'lesquels_outils', type: 'textarea',
-        label: "Lesquels, et qu'est-ce qu'ils ont que PassCRPE n'a pas ?",
-        placeholder: 'Annales, manuels, autres apps…',
-        conditional: () => answers['autres_outils'] === 'oui',
+        label: 'Quels autres outils utilisez-vous pour préparer le CRPE ?',
+        placeholder: 'Manuels, annales, prépas, autres applications…',
+      },
+      {
+        id: 'note_recommandation', type: 'rating', required: true,
+        label: 'Sur une note de 0 à 10, recommanderiez-vous PassCRPE à quelqu\'un qui prépare le CRPE ?',
       },
       {
         id: 'suggestions', type: 'textarea',
-        label: 'Quel autre service ou outil aimeriez-vous qu\'on propose sur PassCRPE ?',
+        label: 'Quel outil ou service aimeriez-vous trouver dans PassCRPE ?',
         placeholder: 'Vos idées sont précieuses…',
-        isLast: true,
+      },
+      {
+        id: 'appel', type: 'radio', required: true,
+        label: 'Accepteriez-vous qu\'on vous appelle une quinzaine de minutes pour parler de votre préparation et de ce qu\'on pourrait améliorer ?',
+        options: ['Oui, avec plaisir', 'Non merci'],
+        values: ['oui', 'non'],
+      },
+      {
+        id: 'telephone', type: 'text', inputType: 'tel',
+        label: 'À quel numéro pouvons-nous vous appeler ?',
+        desc: () => RDV_URL ? '📅 Après validation, votre avis est envoyé et notre calendrier s\'affiche pour choisir le jour et l\'heure de l\'appel.' : '',
+        placeholder: '06 12 34 56 78',
+        conditional: () => answers['appel'] === 'oui',
       },
     ];
 
@@ -428,12 +450,10 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       return QUESTIONS.filter(q => !q.conditional || q.conditional());
     }
 
-    /* ── Numérotation : seules les questions principales comptent ; une question de précision garde le numéro de la précédente ── */
-    const TOTAL_PRINCIPALES = QUESTIONS.filter(q => !q.conditional).length;
-    function numero(q) {
-      const i = QUESTIONS.indexOf(q);
-      return QUESTIONS.slice(0, i + 1).filter(x => !x.conditional).length;
-    }
+    // Numérotation selon le parcours : les questions affichées pour cette personne, dans l'ordre (l'e-mail n'est pas compté)
+    const numerotees = () => activeQuestions().filter(x => !x.intro);
+    function numero(q) { return numerotees().indexOf(q) + 1; }
+    function nbQuestions() { return numerotees().length; }
 
     /* ── Rendu d'une question ── */
     function renderQuestion(q, idx, total) {
@@ -446,8 +466,8 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
 
       let inner = `
         <div>
-          <div class="q-num">${q.conditional ? 'Précision · ' : ''}${numero(q)} sur ${TOTAL_PRINCIPALES}</div>
-          <div class="q-label">${q.label}</div>
+          <div class="q-num">${q.intro ? 'Pour commencer' : numero(q) + ' sur ' + nbQuestions()}</div>
+          <div class="q-label">${texteDe(q.label)}</div>${texteDe(q.desc) ? `<div class="q-desc">${texteDe(q.desc)}</div>` : ''}
         </div>
       `;
 
@@ -483,10 +503,25 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
           </div>`;
         }
 
+      } else if (q.type === 'text') {
+        const val = answers[q.id] || '';
+        inner += `<div>
+          <input class="q-textarea" id="ta-input" type="${q.inputType || 'text'}" placeholder="${texteDe(q.placeholder) || ''}" value="${String(val).replace(/"/g, '&quot;')}" style="min-height:0" />
+          <div id="ta-err" style="color:#dc2626;font-size:13px;margin-top:8px"></div>
+        </div>
+        <div class="q-actions">
+          <button class="btn-continue" id="btn-cont">
+            ${isLast && RDV_URL && answers['appel'] === 'oui' ? 'Valider et choisir mon créneau' : isLast ? 'Envoyer mon avis' : 'Continuer'}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </button>
+          ${q.skipLabel ? `<button class="btn-skip" id="btn-skip">${q.skipLabel}</button>` : ''}
+          <span class="key-hint"><kbd>Entrée</kbd> pour continuer · <kbd>Alt</kbd>+<kbd>←</kbd> précédent</span>
+        </div>`;
+
       } else if (q.type === 'textarea') {
         const val = answers[q.id] || '';
         inner += `<div>
-          <textarea class="q-textarea" id="ta-input" placeholder="${q.placeholder || ''}" rows="3">${val}</textarea>
+          <textarea class="q-textarea" id="ta-input" placeholder="${texteDe(q.placeholder) || ''}" rows="3">${val}</textarea>
         </div>
         <div class="q-actions">
           <button class="btn-continue" id="btn-cont">
@@ -494,11 +529,15 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
           </button>
           ${!q.required && !isLast ? `<button class="btn-skip" id="btn-skip">Passer</button>` : ''}
-          <span class="key-hint"><kbd>Entrée</kbd> pour continuer</span>
+          <span class="key-hint"><kbd>Entrée</kbd> pour continuer · <kbd>Alt</kbd>+<kbd>←</kbd> précédent</span>
         </div>`;
 
       }
 
+      if (q.type === 'radio' || q.type === 'rating') {
+        const choix = q.type === 'rating' ? '<kbd>0</kbd>…<kbd>9</kbd>, <kbd>1</kbd><kbd>0</kbd>' : '<kbd>A</kbd>…<kbd>' + letters[q.options.length - 1] + '</kbd>';
+        inner += `<div class="nav-hint" id="nav-hint">Clavier : ${choix} pour répondre · <kbd>←</kbd> précédent · <kbd>→</kbd> ou <kbd>Entrée</kbd> suivant</div>`;
+      }
       el.innerHTML = inner;
 
       /* Events */
@@ -527,6 +566,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
               el.querySelector('#autre-input')?.focus({ preventScroll: true });
             } else {
               answers[q.id] = val;
+              if (q.id === 'appel' && val === 'oui') prechargerCalendrier();
               if (q.hasOther) {
                 el.querySelector('#other-wrap').style.display = 'none';
                 el.querySelector('#autre-actions').style.display = 'none';
@@ -548,6 +588,24 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         }
       }
 
+      if (q.type === 'text') {
+        const ta = el.querySelector('#ta-input');
+        const valider = () => {
+          const v = ta.value.trim();
+          if (q.inputType === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { el.querySelector('#ta-err').textContent = 'Indiquez une adresse e-mail valide.'; return; }
+          if (q.inputType === 'tel') {
+            if (!v && !telMasque) { el.querySelector('#ta-err').textContent = 'Indiquez votre numéro pour que nous puissions vous appeler.'; return; }
+            if (v && !/^\+?[\d\s.\-()]{9,20}$/.test(v)) { el.querySelector('#ta-err').textContent = 'Ce numéro ne semble pas valide.'; return; }
+          }
+          answers[q.id] = v; advance(el);
+        };
+
+        ta?.addEventListener('input', () => { answers[q.id] = ta.value; el.querySelector('#ta-err').textContent = ''; });
+        ta?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); valider(); } });
+        el.querySelector('#btn-cont')?.addEventListener('click', valider);
+        setTimeout(() => ta?.focus({ preventScroll: true }), SWIPE_DURATION + 20);
+      }
+
       if (q.type === 'textarea') {
         const ta = el.querySelector('#ta-input');
         ta?.addEventListener('input', () => { answers[q.id] = ta.value; });
@@ -555,7 +613,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
           if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); advance(el); }
         });
         el.querySelector('#btn-cont')?.addEventListener('click', () => {
-          if (q.isLast) { submitForm(); } else { advance(el); }
+          advance(el);
         });
         el.querySelector('#btn-skip')?.addEventListener('click', () => advance(el));
         setTimeout(() => ta?.focus({ preventScroll: true }), SWIPE_DURATION + 20);
@@ -575,8 +633,8 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       const stage = document.getElementById('stage');
       const old = slideEl;
 
-      updateProgress(numero(q), TOTAL_PRINCIPALES);
-      document.getElementById('nav-counter').textContent = `${numero(q)} / ${TOTAL_PRINCIPALES}`;
+      updateProgress(numero(q), nbQuestions());
+      document.getElementById('nav-counter').textContent = q.intro ? '' : `${numero(q)} / ${nbQuestions()}`;
       document.getElementById('btn-back').style.display = idx > 0 ? 'flex' : 'none';
 
       const newSlide = renderQuestion(q, idx, total);
@@ -615,6 +673,9 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       const qs = activeQuestions();
       if (current < qs.length - 1) {
         goTo(current + 1, 'forward');
+      } else {
+        delete slideEl.dataset.partie; // un nouvel essai reste possible si l'envoi échoue
+        submitForm();
       }
     }
 
@@ -628,8 +689,11 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
 
     /* ── Sérialiser les réponses ── */
     function serializeAnswers() {
-      const out = { email };
-      QUESTIONS.forEach(q => { out[q.id] = answers[q.id] ?? null; });
+      // Seulement les questions affichées pour ce parcours (une réponse donnée puis rendue inutile par un retour en arrière n'est pas envoyée)
+      const out = {};
+      activeQuestions().forEach(q => { out[q.id] = answers[q.id] ?? null; });
+      out.email = emailUrl || (answers['email'] || '').trim() || null;
+
       return out;
     }
 
@@ -637,6 +701,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
     async function submitForm() {
       const payload = serializeAnswers();
       const btn = slideEl?.querySelector('#btn-cont');
+      const btnTexte = btn?.textContent;
       if (btn) { btn.disabled = true; btn.textContent = 'Envoi…'; }
 
       try {
@@ -646,20 +711,81 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
           body: JSON.stringify(payload),
         });
         if (!res.ok) throw new Error();
+        const r = await res.json().catch(() => ({}));
+        if (r.prenom) document.getElementById('merci-titre').textContent = `Merci ${r.prenom} pour votre avis !`;
+        window.dataLayer && dataLayer.push({ event: 'avis_essai_envoye', note: answers['note_globale'] });
         document.getElementById('progress-bar').style.width = '100%';
         document.getElementById('stage').style.display = 'none';
         document.getElementById('btn-back').style.display = 'none';
         document.getElementById('nav-counter').textContent = '';
-        document.getElementById('success-screen').classList.add('visible');
+        // Appel accepté : avis enregistré, puis prise de rendez-vous dans le calendrier
+        if (RDV_URL && payload.appel === 'oui') afficherCalendrier(); else afficherMerci();
       } catch {
         document.getElementById('submit-error').style.display = 'block';
         setTimeout(() => document.getElementById('submit-error').style.display = 'none', 4000);
-        if (btn) { btn.disabled = false; btn.textContent = 'Envoyer mon avis'; }
+        if (btn) { btn.disabled = false; btn.textContent = btnTexte; }
       }
     }
 
+    function afficherMerci() {
+      const r = document.getElementById('rdv-screen');
+      r.classList.remove('visible'); r.setAttribute('aria-hidden', 'true');
+      document.getElementById('success-screen').classList.add('visible');
+    }
+    function afficherCalendrier() {
+      prechargerCalendrier();
+      const r = document.getElementById('rdv-screen');
+      r.classList.add('visible'); r.setAttribute('aria-hidden', 'false'); r.scrollTop = 0;
+      document.getElementById('btn-back').style.display = 'none';
+    }
+    document.getElementById('rdv-valider').addEventListener('click', () => {
+      window.dataLayer && dataLayer.push({ event: 'avis_essai_rdv_termine' });
+      afficherMerci();
+    });
+    document.getElementById('rdv-plus-tard').addEventListener('click', afficherMerci);
+
     /* ── Back button ── */
     document.getElementById('btn-back').addEventListener('click', back);
+
+    /* ── Clavier : ← précédent, → ou Entrée suivant, A, B, C… pour un choix, 0 à 10 pour une note.
+       Dans un champ de texte : Entrée continue, Alt + ← revient en arrière. ── */
+    const repondue = q => { const v = answers[q.id]; return v !== undefined && v !== null && String(v).trim() !== ''; };
+    function suivant() {
+      const q = activeQuestions()[current];
+      if (!q || !slideEl) return;
+      if (q.type === 'text' || q.type === 'textarea') { slideEl.querySelector('#btn-cont')?.click(); return; }
+      if (q.required && !repondue(q)) {
+        const h = slideEl.querySelector('#nav-hint');
+        if (h) { h.classList.add('alerte'); h.textContent = 'Choisissez une réponse pour continuer.'; }
+        return;
+      }
+      advance(slideEl);
+    }
+    let chiffreEnAttente = null;
+    document.addEventListener('keydown', (e) => {
+      if (document.getElementById('success-screen').classList.contains('visible') || document.getElementById('rdv-screen').classList.contains('visible') || !slideEl) return;
+      const q = activeQuestions()[current];
+      if (e.target.closest && e.target.closest('textarea, input')) {
+        if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); back(); return; }
+      if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); suivant(); return; }
+      if (q.type === 'radio') {
+        const pills = slideEl.querySelectorAll('.pill');
+        const i = 'abcdefghij'.indexOf(e.key.toLowerCase());
+        if (i >= 0 && pills[i]) { e.preventDefault(); pills[i].click(); }
+      }
+      if (q.type === 'rating' && /^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        const choisir = n => slideEl.querySelector(`.rating-btn[data-val="${n}"]`)?.click();
+        if (chiffreEnAttente && e.key === '0') { clearTimeout(chiffreEnAttente); chiffreEnAttente = null; choisir(10); return; }
+        if (e.key === '1') { chiffreEnAttente = setTimeout(() => { chiffreEnAttente = null; choisir(1); }, 450); return; }
+        if (chiffreEnAttente) { clearTimeout(chiffreEnAttente); chiffreEnAttente = null; }
+        choisir(Number(e.key));
+      }
+    });
 
     /* ── Démarrage ── */
     goTo(0);

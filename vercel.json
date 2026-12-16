@@ -9,6 +9,8 @@
   "redirects": [
     { "source": "/rapports-jury-crpe", "destination": "/rapports-jury-crpe/2026", "permanent": false },
     { "source": "/quizz", "destination": "/quizcrpe", "permanent": true },
+    { "source": "/avis-essai-quizcrpe", "destination": "/avis-essai", "permanent": true },
+    { "source": "/avis-essai-quizcrpe.html", "destination": "/avis-essai", "permanent": true },
     { "source": "/quiz", "destination": "/quizcrpe", "permanent": true },
     { "source": "/quizzapp", "destination": "/quizapp", "permanent": true }
   ],
@@ -18,7 +20,6 @@
     { "source": "/exercices-hg/:path*", "destination": "/app/exercices-hg/:path*" },
     { "source": "/avis-essai", "destination": "/avis-essai.html" },
     { "source": "/avis-challenge", "destination": "/avis-challenge.html" },
-    { "source": "/avis-essai-quizcrpe", "destination": "/avis-essai-quizcrpe.html" },
     { "source": "/blog", "destination": "/blog.html" },
     { "source": "/blog/crpe-2026-reforme-concours-externes", "destination": "/crpe-2026-reforme-concours-externes.html" },
     { "source": "/blog/crpe-bac3-structure-premiere-epreuve-admissibilite", "destination": "/crpe-bac3-structure-premiere-epreuve-admissibilite.html" },

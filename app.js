@@ -1857,15 +1857,21 @@ app.post('/api/challenge/rdv', async (req, res) => {
       const { data: avis } = await supabaseAdmin.from('challenge_avis').select('id').eq('challenge', CHALLENGE_SLUG).eq('email', email)
         .order('created_at', { ascending: false }).limit(1);
       if (avis?.[0]) await supabaseAdmin.from('challenge_avis').update({ rdv_at: debut ? debut.toISOString() : null }).eq('id', avis[0].id);
+      // Même calendrier pour l'avis de fin d'essai (/avis-essai) : dernier avis d'essai de la personne
+      const { data: essai } = await supabaseAdmin.from('avis_trial_passcrpe').select('id').eq('email', email)
+        .order('created_at', { ascending: false }).limit(1);
+      if (essai?.[0]) await supabaseAdmin.from('avis_trial_passcrpe').update({ rdv_at: debut ? debut.toISOString() : null }).eq('id', essai[0].id);
+      // Propriété Klaviyo : celle de l'avis d'essai si la personne en a donné un, sinon celle du challenge (comme avant)
+      const proprietes = [...(avis?.[0] || !essai?.[0] ? [cp('date_rdv')] : []), ...(essai?.[0] ? ['avis_essai_date_rdv'] : [])];
       if (process.env.KLAVIYO_PRIVATE_API_KEY) {
-        if (debut) await klaviyoSetProperties(email, { [cp('date_rdv')]: dateKlaviyo(debut) });
+        if (debut) await klaviyoSetProperties(email, Object.fromEntries(proprietes.map(k => [k, dateKlaviyo(debut)])));
         else {
           const p = (await (await fetch(`${KLAVIYO_API_BASE}/profiles/?filter=equals(email,"${encodeURIComponent(email)}")`, { headers: klaviyoHeaders() })).json()).data?.[0];
           if (p) await fetch(`${KLAVIYO_API_BASE}/profiles/${p.id}`, { method: 'PATCH', headers: klaviyoHeaders(),
-            body: JSON.stringify({ data: { type: 'profile', id: p.id, attributes: {}, meta: { patch_properties: { unset: [cp('date_rdv')] } } } }) });
+            body: JSON.stringify({ data: { type: 'profile', id: p.id, attributes: {}, meta: { patch_properties: { unset: proprietes } } } }) });
         }
       }
-      resultats.push({ email, ok: true, avis: !!avis?.[0] });
+      resultats.push({ email, ok: true, avis: !!avis?.[0], avis_essai: !!essai?.[0] });
     } catch (e) { console.error('[challenge rdv]', e.message); resultats.push({ email, ok: false }); }
   }
   res.json({ ok: true, resultats });
@@ -1935,62 +1941,63 @@ app.post('/api/challenge/avis', async (req, res) => {
   }
 });
 
-/* ── Formulaire avis post-essai ── */
+/* ── Avis de fin d'essai (30 jours) : un seul formulaire pour l'application PassCRPE, Quiz CRPE compris (/avis-essai ;
+   l'ancienne page /avis-essai-quizcrpe y redirige). Lien des e-mails Klaviyo : ?email=…
+   Réponses dans avis_trial_passcrpe. Klaviyo : liste « Avis essai PassCRPE », form_trial = true, propriétés avis_essai_*
+   (segments marketing) et événement « Avis essai envoyé ». Appel accepté : numéro gardé et calendrier Google Agenda
+   (date du rendez-vous : /api/challenge/rdv → avis_essai_date_rdv). ── */
+const AVIS_ESSAI_CHOIX = {
+  fonction_utile: ['exercices_ia', 'quiz', 'syntheses', 'progression', 'peu_utilisee'],
+  peut_aider: ['oui', 'plutot_oui', 'pas_vraiment'],
+  calibrage_questions: ['trop_faciles', 'bien_calibrees', 'trop_difficiles', 'ca_variait'],
+  frein_souscription: ['deja_abonne', 'prix', 'pas_teste', 'doute_efficacite', 'pas_cette_annee', 'autres_outils'],
+  prix_juste: ['moins_15', '15_25', '25_35', '35_45', 'plus_45'],
+  decouverte: ['facebook', 'instagram', 'tiktok', 'google', 'bouche_a_oreille', 'challenge'],
+};
+// Questions avec « Autre » : valeur connue, ou « Autre : … » gardé tel quel dans Supabase et « autre » dans Klaviyo
+const AVIS_ESSAI_AUTRE = new Set(['fonction_utile', 'frein_souscription', 'decouverte']);
 app.post('/api/feedback/trial', async (req, res) => {
-  const {
-    email, note_globale, peut_aider, pourquoi, plus_apprecie, moins_apprecie,
-    exercices_attendus, corrections_utiles, manquait,
-    calibrage_questions, frein_souscription, continuer, frein_continuer,
-    recommander, autres_outils, lesquels_outils, suggestions, test_positionnement,
-  } = req.body || {};
-  // Page d'avis de l'essai QuizCRPE (/avis-essai-quizcrpe) ou de PassCRPE (/avis-essai)
-  const produit = req.body?.produit === 'quizcrpe' ? 'quizcrpe' : 'passcrpe';
-
-  if (note_globale == null || !peut_aider)
-    return res.status(400).json({ error: 'Champs obligatoires manquants.' });
-
-  // Une table par produit : avis_trial_passcrpe et avis_trial_quizcrpe (qui a en plus la question sur le test de positionnement)
-  const { error } = await supabaseAdmin.from(produit === 'quizcrpe' ? 'avis_trial_quizcrpe' : 'avis_trial_passcrpe').insert({
-    ...(produit === 'quizcrpe' ? { test_positionnement: test_positionnement || null } : {}),
-    email:                email || null,
-    note_globale:         Number(note_globale),
-    peut_aider,
-    pourquoi:             pourquoi || null,
-    plus_apprecie:        plus_apprecie || null,
-    moins_apprecie:       moins_apprecie || null,
-    exercices_attendus:   exercices_attendus || null,
-    corrections_utiles:   corrections_utiles || null,
-    manquait:             manquait || null,
-    calibrage_questions:  calibrage_questions || null,
-    frein_souscription:   frein_souscription || null,
-    continuer:            continuer || null,
-    frein_continuer:      frein_continuer || null,
-    recommander:          recommander || null,
-    autres_outils:        autres_outils || null,
-    lesquels_outils:      lesquels_outils || null,
-    suggestions:          suggestions || null,
-  });
-
+  const b = req.body || {};
+  const texte = (v, n = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
+  const choix = k => (AVIS_ESSAI_CHOIX[k].includes(b[k]) ? b[k] : AVIS_ESSAI_AUTRE.has(k) && /^Autre/.test(b[k] || '') ? texte(b[k], 300) : null);
+  const pourKlaviyo = v => (v && /^Autre/.test(v) ? 'autre' : v);
+  const note010 = v => (v !== null && v !== '' && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 10 ? Number(v) : null);
+  const noteGlobale = note010(b.note_globale);
+  if (noteGlobale === null || !choix('peut_aider')) return res.status(400).json({ error: 'Champs obligatoires manquants.' });
+  const email = String(b.email || '').trim().toLowerCase();
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const accepteAppel = b.appel === 'oui' ? true : b.appel === 'non' ? false : null;
+  const telephone = accepteAppel ? (telephoneE164(b.telephone) || texte(b.telephone, 30)) : null;
+  const ligne = {
+    email: emailOk ? email : null, note_globale: noteGlobale, avis_app: texte(b.avis_app),
+    fonction_utile: choix('fonction_utile'), peut_aider: choix('peut_aider'), manquait: texte(b.manquait),
+    calibrage_questions: choix('calibrage_questions'), frein_souscription: choix('frein_souscription'),
+    declencheur: b.frein_souscription === 'deja_abonne' ? null : texte(b.declencheur), prix_juste: choix('prix_juste'),
+    decouverte: choix('decouverte'), lesquels_outils: texte(b.lesquels_outils), note_recommandation: note010(b.note_recommandation),
+    suggestions: texte(b.suggestions), accepte_appel: accepteAppel, telephone,
+  };
+  const { error } = await supabaseAdmin.from('avis_trial_passcrpe').insert(ligne);
   if (error) {
     console.error('[feedback/trial]', error.message);
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: "L'envoi n'a pas abouti." });
   }
-
-  // Klaviyo, si l'e-mail est connu (lien des e-mails : ?email=…) : liste « Avis essai PassCRPE » ou « Avis essai QuizCRPE »
-  // (simple ajout, sans e-mail de confirmation ni abonnement marketing), form_trial(_quizcrpe) = true,
-  // et avis_essai_<produit>_frein = réponse à « Qu'est-ce qui vous retient ? »
-  if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && process.env.KLAVIYO_PRIVATE_API_KEY) {
+  if (emailOk && process.env.KLAVIYO_PRIVATE_API_KEY) {
+    const tel = telephone && telephoneE164(telephone);
     try {
-      await klaviyoSubscribePipeline(email, '', '', KLAVIYO_LISTES_AVIS[produit], {}, {}, false);
+      await klaviyoSubscribePipeline(email, '', '', KLAVIYO_LISTES_AVIS.passcrpe, {}, {}, false);
       await klaviyoSetProperties(email, {
-        ...(produit === 'quizcrpe' ? { form_trial_quizcrpe: true } : { form_trial: true }),
-        ...(frein_souscription ? { [`avis_essai_${produit}_frein`]: String(frein_souscription).slice(0, 500) } : {}),
-      });
+        form_trial: true, avis_essai_date: dateKlaviyo(Date.now()),
+        avis_essai_note: noteGlobale, avis_essai_note_recommandation: ligne.note_recommandation,
+        avis_essai_fonction_utile: pourKlaviyo(ligne.fonction_utile), avis_essai_peut_aider: ligne.peut_aider,
+        avis_essai_passcrpe_frein: pourKlaviyo(ligne.frein_souscription), avis_essai_prix_juste: ligne.prix_juste,
+        avis_essai_decouverte: pourKlaviyo(ligne.decouverte), avis_essai_accepte_appel: accepteAppel === true,
+      }, tel ? { phone_number: tel } : {});
+      await klaviyoEvenement(email, 'Avis essai envoyé', { note: noteGlobale, note_recommandation: ligne.note_recommandation,
+        frein: pourKlaviyo(ligne.frein_souscription), accepte_appel: accepteAppel === true }, {});
     } catch (e) {
       console.warn('[feedback/trial] Klaviyo :', e.message);
     }
   }
-
   res.json({ ok: true });
 });
 
