@@ -726,7 +726,10 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       var titre = s.application ? s.titre.replace(" (optionnel)", "") + " · épreuve écrite d'application" : s.titre;
       return '<li class="sj niv"><span class="num" aria-hidden="true">' + (i + 1) + '</span><span class="t"><b>' + esc(titre) + "</b>" +
         (avant ? '<span class="etat">En attente · prêt le 10 décembre</span>' : "") + "</span>" + blocNiveaux(s.niveaux, !avant) +
-        (s.ancien ? '<div class="ancien">Vous aviez commencé ce sujet sur l\'ancien sujet n° 1. Le challenge repart à zéro, mais vos anciennes réponses restent consultables pour vous aider à rédiger.' +
+        (s.ancien_ouvert ? '<div class="ancien">Exceptionnellement, l\'ancien sujet n° 1 reste ouvert pour vous : vous pouvez le rédiger et le faire corriger par l\'IA (' +
+          (s.ancien_nb_analyses ? "version " + s.ancien_nb_analyses + " / 4" : "4 versions") + '), en plus de vos sujets par niveau.' +
+          ' <button type="button" class="btn btn-ghost" data-sujet="' + esc(s.id) + '">' + (s.ancien_nb_analyses ? "Continuer" : "Rédiger") + " l'ancien sujet n° 1</button></div>"
+        : s.ancien ? '<div class="ancien">Vous aviez commencé ce sujet sur l\'ancien sujet n° 1. Le challenge repart à zéro, mais vos anciennes réponses restent consultables pour vous aider à rédiger.' +
           ' <button type="button" class="btn btn-ghost" data-sujet="' + esc(s.id) + '">Revoir mes anciennes réponses</button></div>' : "") + "</li>";
     }).join("");
     var E = d.entrainement;

@@ -669,7 +669,10 @@ async function challengeProprietesGenerales(email) {
     dernier_challenge_date: dateKlaviyo(dernier.created_at) };
 }
 // Copie sur l'ancien sujet n° 1 (avant les niveaux facile / intermédiaire) : en lecture seule, ne compte plus dans le challenge
-const challengeArchive = sujet => !sujet.entrainement && !sujet.bonus;
+// Exception accordée à une personne (app_metadata.challenge_ancien_ouvert, liste de sujets, posée côté serveur uniquement) :
+// l'ancien sujet n° 1 lui reste ouvert à la saisie et à la correction de l'IA, en plus des sujets par niveau (sans compter dans le challenge)
+const challengeAncienOuvert = (user, sujet) => [].concat(user?.app_metadata?.challenge_ancien_ouvert || []).includes(sujet.cle);
+const challengeArchive = (sujet, user) => !sujet.entrainement && !sujet.bonus && !challengeAncienOuvert(user, sujet);
 const CHALLENGE_BONUS_SOUMISSION = new Date('2026-12-11T08:00:00+01:00');
 const CHALLENGE_BONUS = [{ id: 'bonus_francais', cle: 'bonus-francais', bonus: true }, { id: 'bonus_maths', cle: 'bonus-maths', bonus: true }];
 const CHALLENGE_LIBELLES = { maths: 'Mathématiques', francais: 'Français', 'histoire-geographie': 'Histoire-géographie',
@@ -920,7 +923,8 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
           nb_questions: questions.length, nb_repondues: r ? questions.filter(q => String(r.reponses?.[q.id] || '').trim()).length : 0,
           soumis_at: r?.soumis_at || null, nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0,
           // Copie déjà commencée sur l'ancien sujet n° 1 : toujours accessible
-          ancien: !!(r && (Object.keys(r.reponses || {}).length || r.soumis_at)),
+          ancien: !!(r && (Object.keys(r.reponses || {}).length || r.soumis_at)) || challengeAncienOuvert(user, s),
+          ancien_ouvert: challengeAncienOuvert(user, s), ancien_nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0,
           application: entrainementApplication(entrainementBac(meta), CHALLENGE_MATIERE_ENTRAINEMENT[s.cle]),
           niveaux: Object.keys(ENTRAINEMENT_NIVEAUX).map(n => entrainementEtat(entrainementSujet(`ent-${CHALLENGE_MATIERE_ENTRAINEMENT[s.cle]}-${n}`, meta), repTous)) };
       });
@@ -1237,7 +1241,7 @@ app.post('/api/challenge/entrainement/:matiere/:niveau', async (req, res) => {
 app.post('/api/challenge/photo/:id', async (req, res) => {
   try {
     const ok = await challengeSujetAutorise(req, res); if (!ok) return;
-    if (challengeArchive(ok.sujet) || Date.now() > CHALLENGE_REPONSES_FIN.getTime()) return res.status(410).json({ error: 'Les réponses à ce sujet sont closes.' });
+    if (challengeArchive(ok.sujet, ok.user) || Date.now() > CHALLENGE_REPONSES_FIN.getTime()) return res.status(410).json({ error: 'Les réponses à ce sujet sont closes.' });
     const q = (challengeQuestionsDe(ok.sujet) || []).find(x => x.id === req.body?.question);
     if (!q) return res.status(400).json({ error: 'Exercice introuvable.' });
     const { data: dej } = await supabaseAdmin.from('challenge_reponses').select('analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
@@ -1271,7 +1275,7 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
       photos_max: CHALLENGE_PHOTOS_MAX, note_validee: CHALLENGE_NOTE_VALIDEE,
       soumis_at: data?.soumis_at || null, nb_soumissions: data?.nb_soumissions || 0, enregistre_at: data?.updated_at || null,
       analyses: challengeAnalysesPubliques(data?.analyses), max_analyses: CHALLENGE_MAX_ANALYSES,
-      ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime() && !challengeArchive(ok.sujet) && !verrouille, verrouille, archive: challengeArchive(ok.sujet), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,
+      ouvert: Date.now() <= CHALLENGE_REPONSES_FIN.getTime() && !challengeArchive(ok.sujet, ok.user) && !verrouille, verrouille, archive: challengeArchive(ok.sujet, ok.user), bonus: !!ok.sujet.bonus, pdf: !ok.sujet.bonus,
       soumission_debut: ok.sujet.bonus ? CHALLENGE_BONUS_SOUMISSION.toISOString() : null });
   } catch (err) {
     console.error('[challenge réponses]', err.message);
@@ -1286,7 +1290,7 @@ app.get('/api/challenge/reponses/:id', async (req, res) => {
 app.put('/api/challenge/reponses/:id', async (req, res) => {
   try {
     const ok = await challengeSujetAutorise(req, res); if (!ok) return;
-    if (challengeArchive(ok.sujet)) return res.status(410).json({ error: 'Ces anciennes réponses sont en lecture seule : le challenge repart à zéro avec les nouveaux sujets par niveau.' });
+    if (challengeArchive(ok.sujet, ok.user)) return res.status(410).json({ error: 'Ces anciennes réponses sont en lecture seule : le challenge repart à zéro avec les nouveaux sujets par niveau.' });
     if (Date.now() > CHALLENGE_REPONSES_FIN.getTime()) return res.status(410).json({ error: 'Les réponses étaient à rendre avant le 22 décembre à 23 h 59.' });
     const questions = challengeQuestionsDe(ok.sujet);
     if (!questions?.length) return res.status(400).json({ error: 'La saisie des réponses de ce sujet arrive bientôt.' });
