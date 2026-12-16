@@ -465,26 +465,6 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         values: ['oui', 'oui_sans_prenom', 'non'],
         conditional: () => participant() && !!(answers['temoignage'] || '').trim(),
       },
-      {
-        id: 'essai_app', type: 'radio', required: true,
-        label: 'L\'application PassCRPE vous accompagne toute l\'année dans votre préparation au CRPE. L\'avez-vous déjà essayée ?',
-        options: ['Oui', 'Non'],
-        values: ['oui', 'non'],
-      },
-      {
-        id: 'appel', type: 'radio', required: true,
-        label: 'Accepteriez-vous qu\'on vous appelle quelques minutes pour discuter de votre parcours et de vos besoins pour préparer le CRPE ?',
-        options: ['Oui, avec plaisir', 'Non merci'],
-        values: ['oui', 'non'],
-      },
-      {
-        id: 'telephone', type: 'text', inputType: 'tel',
-        label: 'À quel numéro pouvons-nous vous appeler ?',
-        desc: () => (telMasque ? `Numéro donné à l'inscription : <strong>${telMasque}</strong>. Laissez vide pour le garder, ou indiquez-en un autre.<br>` : '')
-          + (RDV_URL ? '📅 Après validation, votre avis est envoyé et notre calendrier s\'affiche pour choisir le jour et l\'heure de l\'appel.' : ''),
-        placeholder: () => telMasque ? 'Laisser vide pour garder ce numéro' : '06 12 34 56 78',
-        conditional: () => answers['appel'] === 'oui',
-      },
     ];
 
     /* ── Questions actives (filtre les conditionnelles) ── */
