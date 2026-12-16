@@ -447,7 +447,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       },
       {
         id: 'pack_prix', type: 'radio', required: true,
-        label: 'Combien seriez-vous prêt(e) à payer pour un pack de 10 sujets blancs d\'une même matière (par exemple 10 sujets de mathématiques), corrigés par l\'IA ?',
+        label: 'Pour un pack de 10 sujets blancs d\'une même matière (par exemple 10 sujets de mathématiques), corrigés par l\'IA, quel prix vous semblerait le plus juste ?',
         options: ['Moins de 10 €', 'Entre 10 et 20 €', 'Entre 20 et 30 €', 'Entre 30 et 50 €', 'Plus de 50 €'],
         values: ['moins_10', '10_20', '20_30', '30_50', 'plus_50'],
         conditional: () => !!answers['pack_sujets'] && answers['pack_sujets'] !== 'non',
