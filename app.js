@@ -1840,7 +1840,8 @@ const CHALLENGE_AVIS_CHOIX = {
   temps_copie: ['moins_1h', '1h_2h', 'plus_2h'],
   format_prochain: ['1_semaine', '2_semaines', '1_mois'],
   correction_type: ['ia', 'humain', 'les_deux'],
-  annee_ecrits: ['2027', '2028', 'ne_sait_pas'],
+  annee_ecrits: ['2027', '2028', '2029', 'ne_sait_pas'],
+  tentatives: ['0', '1', '2', '3_plus'],
 };
 // Choix avec « Autre » (texte libre) : valeur connue, ou « Autre : … » gardé tel quel dans Supabase et « autre » dans Klaviyo
 const CHALLENGE_AVIS_CHOIX_AUTRE = {
@@ -1923,7 +1924,7 @@ app.post('/api/challenge/avis', async (req, res) => {
       essai_app: choix('essai_app'), pack_sujets: choix('pack_sujets'), pack_prix: b.pack_sujets === 'non' ? null : choix('pack_prix'),
       pack_matiere: b.pack_sujets === 'non' ? null : choix('pack_matiere'), decision: choixAutre('decision'),
       correction_juste: choix('correction_juste'), temps_copie: choix('temps_copie'), failli_abandonner: choixAutre('failli_abandonner'),
-      format_prochain: choix('format_prochain'), correction_type: choix('correction_type'), annee_ecrits: choix('annee_ecrits'),
+      format_prochain: choix('format_prochain'), correction_type: choix('correction_type'), annee_ecrits: choix('annee_ecrits'), tentatives: choix('tentatives'),
       mot: texte(b.mot, 100), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
       accepte_appel: accepteAppel, telephone };
     const { error } = await supabaseAdmin.from('challenge_avis').insert(ligne);
@@ -1944,7 +1945,7 @@ app.post('/api/challenge/avis', async (req, res) => {
           [`${px}_pack_matiere`]: ligne.pack_matiere, [`${px}_decision`]: pourKlaviyo(ligne.decision),
           [`${px}_correction_juste`]: ligne.correction_juste, [`${px}_temps_copie`]: ligne.temps_copie,
           [`${px}_failli_abandonner`]: pourKlaviyo(ligne.failli_abandonner), [`${px}_format_prochain`]: ligne.format_prochain,
-          [`${px}_correction_type`]: ligne.correction_type, [`${px}_annee_ecrits`]: ligne.annee_ecrits,
+          [`${px}_correction_type`]: ligne.correction_type, [`${px}_annee_ecrits`]: ligne.annee_ecrits, [`${px}_tentatives`]: ligne.tentatives,
         }, tel ? { phone_number: tel } : {});
         // Événement : le flow « Fin de challenge » ne relance pas ceux qui ont répondu depuis leur entrée dans le flow
         await klaviyoEvenement(email, 'Avis challenge envoyé', { challenge, note_concept: noteConcept, note, accepte_appel: accepteAppel === true }, {});
