@@ -1833,7 +1833,7 @@ const CHALLENGE_AVIS_CHOIX = {
   prochain: ['oui', 'peut_etre', 'non'],
   temoignage_publication: ['oui', 'oui_sans_prenom', 'non'],
   essai_app: ['oui', 'non'],
-  budget: ['moins_20', '20_40', '40_60', 'plus_60', 'ne_sait_pas'],
+  pack_sujets: ['oui_beaucoup', 'plutot_oui', 'plutot_non', 'non'],
 };
 // Choix avec « Autre » (texte libre) : valeur connue, ou « Autre : … » gardé tel quel dans Supabase et « autre » dans Klaviyo
 const CHALLENGE_AVIS_CHOIX_AUTRE = {
@@ -1905,7 +1905,7 @@ app.post('/api/challenge/avis', async (req, res) => {
       frein: texte(b.frein, 500), plus_utile: texte(b.plus_utile, 500), progres: choix('progres'), ameliorer: texte(b.ameliorer),
       prochain: choix('prochain'), idees: texte(b.idees), temoignage: texte(b.temoignage),
       motivation: texte(b.motivation, 1000), difficulte: choixAutre('difficulte'),
-      essai_app: choix('essai_app'), budget: choix('budget'), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
+      essai_app: choix('essai_app'), pack_sujets: choix('pack_sujets'), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
       accepte_appel: accepteAppel, telephone };
     const { error } = await supabaseAdmin.from('challenge_avis').insert(ligne);
     if (error) throw new Error(error.message);
@@ -1921,7 +1921,7 @@ app.post('/api/challenge/avis', async (req, res) => {
           [`${px}_temoignage`]: !!ligne.temoignage, [`${px}_publication`]: ligne.temoignage_publication,
           [`${px}_accepte_appel`]: accepteAppel === true,
           [`${px}_difficulte`]: pourKlaviyo(ligne.difficulte), [`${px}_essai_app`]: ligne.essai_app,
-          [`${px}_budget`]: ligne.budget,
+          [`${px}_pack_sujets`]: ligne.pack_sujets,
         }, tel ? { phone_number: tel } : {});
         // Événement : le flow « Fin de challenge » ne relance pas ceux qui ont répondu depuis leur entrée dans le flow
         await klaviyoEvenement(email, 'Avis challenge envoyé', { challenge, note_concept: noteConcept, note, accepte_appel: accepteAppel === true }, {});
