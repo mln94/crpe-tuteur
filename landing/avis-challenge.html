@@ -379,6 +379,8 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       if (RDV_URL && !f.src) f.src = urlCalendrier();
     }
     const participant = () => answers['participation'] === 'copies_corrigees';
+    // A fait le challenge, même sans faire corriger de copie (réponse A ou B) : avis et témoignage publiable
+    const aFaitLeChallenge = () => ['copies_corrigees', 'redige_sans_soumettre'].includes(answers['participation']);
     const texteDe = v => (typeof v === 'function' ? v() : v);
     const QUESTIONS = [
       {
@@ -478,7 +480,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       },
       {
         id: 'format_prochain', type: 'radio',
-        label: 'Quelle durée idéale pour le prochain challenge ?',
+        label: 'Pour un prochain challenge sur des sujets du CRPE comme celui-ci, quelle durée vous semblerait idéale ?',
         options: ['1 semaine', '2 semaines', '1 mois'],
         values: ['1_semaine', '2_semaines', '1_mois'],
         conditional: () => answers['prochain'] !== 'non',
@@ -528,16 +530,16 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       },
       {
         id: 'temoignage', type: 'textarea',
-        label: 'En quelques mots, que diriez-vous du challenge à un(e) futur(e) candidat(e) ?',
+        label: 'Votre avis sur le challenge : en quelques mots, que diriez-vous à un(e) futur(e) candidat(e) ?',
         placeholder: 'Votre témoignage…',
-        conditional: () => participant(),
+        conditional: () => aFaitLeChallenge(),
       },
       {
         id: 'temoignage_publication', type: 'radio',
         label: 'Acceptez-vous qu\'on publie votre témoignage, avec votre prénom et votre académie ?',
         options: ['Oui', 'Oui, mais sans mon prénom', 'Non'],
         values: ['oui', 'oui_sans_prenom', 'non'],
-        conditional: () => participant() && !!(answers['temoignage'] || '').trim(),
+        conditional: () => aFaitLeChallenge() && !!(answers['temoignage'] || '').trim(),
       },
     ];
 
