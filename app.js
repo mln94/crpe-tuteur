@@ -1835,10 +1835,18 @@ const CHALLENGE_AVIS_CHOIX = {
   essai_app: ['oui', 'non'],
   pack_sujets: ['oui_beaucoup', 'plutot_oui', 'plutot_non', 'non'],
   pack_prix: ['moins_10', '10_20', '20_30', '30_50', 'plus_50'],
+  pack_matiere: ['francais', 'maths', 'histoire_geographie', 'sciences_technologie', 'emc', 'arts', 'anglais'],
+  correction_juste: ['trop_severe', 'juste', 'trop_indulgente', 'ne_sait_pas'],
+  temps_copie: ['moins_1h', '1h_2h', 'plus_2h'],
+  format_prochain: ['1_semaine', '2_semaines', '1_mois'],
+  correction_type: ['ia', 'humain', 'les_deux'],
+  annee_ecrits: ['2027', '2028', 'ne_sait_pas'],
 };
 // Choix avec « Autre » (texte libre) : valeur connue, ou « Autre : … » gardé tel quel dans Supabase et « autre » dans Klaviyo
 const CHALLENGE_AVIS_CHOIX_AUTRE = {
   difficulte: ['maths', 'francais', 'option', 'methode', 'temps', 'oral'],
+  decision: ['gratuit', 'correction_ia', 'defi_noel', 'sujets_adaptes', 'communaute'],
+  failli_abandonner: ['rien', 'temps', 'longueur', 'difficulte', 'note_decevante', 'technique'],
 };
 // Rendez-vous d'appel pris dans le calendrier Google (agenda de prise de rendez-vous « Appel PassCRPE ») : envoyés par le
 // script Google Apps Script du compte Google (scripts/google-apps-script-rdv.gs) à chaque réservation, modification ou
@@ -1912,7 +1920,11 @@ app.post('/api/challenge/avis', async (req, res) => {
       frein: texte(b.frein, 500), plus_utile: texte(b.plus_utile, 500), progres: choix('progres'), ameliorer: texte(b.ameliorer),
       prochain: choix('prochain'), idees: texte(b.idees), temoignage: texte(b.temoignage),
       motivation: texte(b.motivation, 1000), difficulte: choixAutre('difficulte'),
-      essai_app: choix('essai_app'), pack_sujets: choix('pack_sujets'), pack_prix: b.pack_sujets === 'non' ? null : choix('pack_prix'), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
+      essai_app: choix('essai_app'), pack_sujets: choix('pack_sujets'), pack_prix: b.pack_sujets === 'non' ? null : choix('pack_prix'),
+      pack_matiere: b.pack_sujets === 'non' ? null : choix('pack_matiere'), decision: choixAutre('decision'),
+      correction_juste: choix('correction_juste'), temps_copie: choix('temps_copie'), failli_abandonner: choixAutre('failli_abandonner'),
+      format_prochain: choix('format_prochain'), correction_type: choix('correction_type'), annee_ecrits: choix('annee_ecrits'),
+      mot: texte(b.mot, 100), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
       accepte_appel: accepteAppel, telephone };
     const { error } = await supabaseAdmin.from('challenge_avis').insert(ligne);
     if (error) throw new Error(error.message);
@@ -1929,6 +1941,10 @@ app.post('/api/challenge/avis', async (req, res) => {
           [`${px}_accepte_appel`]: accepteAppel === true,
           [`${px}_difficulte`]: pourKlaviyo(ligne.difficulte), [`${px}_essai_app`]: ligne.essai_app,
           [`${px}_pack_sujets`]: ligne.pack_sujets, [`${px}_pack_prix`]: ligne.pack_prix,
+          [`${px}_pack_matiere`]: ligne.pack_matiere, [`${px}_decision`]: pourKlaviyo(ligne.decision),
+          [`${px}_correction_juste`]: ligne.correction_juste, [`${px}_temps_copie`]: ligne.temps_copie,
+          [`${px}_failli_abandonner`]: pourKlaviyo(ligne.failli_abandonner), [`${px}_format_prochain`]: ligne.format_prochain,
+          [`${px}_correction_type`]: ligne.correction_type, [`${px}_annee_ecrits`]: ligne.annee_ecrits,
         }, tel ? { phone_number: tel } : {});
         // Événement : le flow « Fin de challenge » ne relance pas ceux qui ont répondu depuis leur entrée dans le flow
         await klaviyoEvenement(email, 'Avis challenge envoyé', { challenge, note_concept: noteConcept, note, accepte_appel: accepteAppel === true }, {});
