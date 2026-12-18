@@ -8743,8 +8743,10 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
   const [erreur, setErreur] = useState(null);
   const [confirmer, setConfirmer] = useState(null); // sujet à commencer
   const [envoi, setEnvoi] = useState(false);
+  const [offre, setOffre] = useState(null); // packs et prix, toujours affichés en haut de la section
   const charger = () => quizApi('/api/examens/sujets').then(setD, e => setErreur(e.message));
-  useEffect(() => { charger(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { charger(); quizApi('/api/examens/packs').then(setOffre, () => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const eur = v => `${String(v).replace('.', ',')} €`;
   const commencer = async () => {
     setEnvoi(true); setErreur(null);
     try { await quizApi(`/api/examens/commencer/${encodeURIComponent(confirmer.id)}`, { method: 'POST' }); const id = confirmer.id; setConfirmer(null); onOuvrir(id); }
@@ -8762,11 +8764,34 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-lg font-bold text-gray-900 mt-0.5">Vos sujets blancs</h2>
         {d?.ouvert && <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2.5 py-0.5">{d.utilises} / {d.quota} sujets utilisés</span>}
+        <button onClick={() => onPacks()} className="ml-auto text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-full px-3 py-1.5">+ Ajouter des sujets</button>
       </div>
       <p className="text-sm text-gray-500 mt-1 leading-relaxed">
         Un sujet blanc complet {d ? `(Bac + ${d.bac})` : ''}, à télécharger et à rédiger ici, en texte ou en photo de votre copie. L'IA le corrige exercice par exercice,
         avec une note sur 20 : jusqu'à {d?.max_analyses || 4} versions corrigées par sujet. <b className="text-gray-700">2 sujets au choix sont inclus dans l'abonnement</b> ; quand vos sujets sont commencés, les autres se bloquent, et vous pouvez en ajouter avec un pack.
       </p>
+      {offre?.packs?.length > 0 && (
+        <div className={`mt-3 rounded-2xl border px-4 py-3.5 ${d?.ouvert && d.restants === 0 ? 'bg-amber-50 border-amber-200' : 'bg-gradient-to-r from-indigo-50 to-violet-50 border-indigo-100'}`}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+            <p className="text-sm font-bold text-gray-900">Besoin de plus de sujets ? Ajoutez un pack</p>
+            <p className="text-xs text-gray-600">
+              {d?.ouvert ? (d.restants === 0 ? `Vos ${d.quota} sujets sont commencés · ` : `Il vous reste ${d.restants} sujet${d.restants > 1 ? 's' : ''} à commencer · `) : ''}
+              paiement unique, sans abonnement{offre.abonne ? ` · ‑${offre.remise_pct} % abonné` : ''}
+            </p>
+          </div>
+          <div className="grid grid-cols-3 gap-2 mt-2.5">
+            {offre.packs.map(x => (
+              <button key={x.nb} onClick={() => onPacks(x.nb)}
+                className={`relative text-left rounded-xl border-[1.5px] bg-white px-3 py-2 transition-colors ${x.nb === 5 ? 'border-indigo-400' : 'border-indigo-100'} hover:border-indigo-600`}>
+                {x.nb === 10 && <span className="absolute -top-2 right-2 text-[10px] font-bold text-white bg-rose-500 rounded-full px-1.5 py-px">Meilleur prix</span>}
+                <span className="block text-[13px] font-bold text-gray-900">{x.nb} sujet{x.nb > 1 ? 's' : ''}</span>
+                <span className="block text-lg font-black text-indigo-700 leading-tight">{eur(x.prix)}</span>
+                <span className="block text-[11px] text-gray-500">{x.nb > 1 ? `soit ${eur(x.par_sujet)} / sujet` : 'corrigé par l’IA'}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {erreur && <p className="mt-2 text-sm text-red-600">{erreur}</p>}
       {!d && !erreur && <p className="mt-3 text-sm text-gray-400">Chargement des sujets…</p>}
       {d?.concours_manquant && <p className="mt-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Indiquez votre concours dans votre compte pour voir les sujets de votre épreuve.</p>}
@@ -8804,15 +8829,6 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
           </div>
         </div>
       ))}
-      {d?.ouvert && (
-        <div className={`mt-5 rounded-xl px-4 py-3 border flex flex-wrap items-center gap-3 ${d.restants === 0 ? 'bg-amber-50 border-amber-200' : 'bg-gray-50 border-gray-200'}`}>
-          <div className="flex-1 min-w-[220px]">
-            <p className="text-sm font-bold text-gray-900">Besoin de plus de sujets ?</p>
-            <p className="text-[13px] text-gray-600 mt-0.5">{d.restants === 0 ? `Vos ${d.quota} sujets sont commencés. ` : `Il vous reste ${d.restants} sujet${d.restants > 1 ? 's' : ''} à commencer. `}Ajoutez 1, 5 ou 10 sujets corrigés par l'IA, en paiement unique{d.acces === 'abonnement' ? ', avec 20 % de remise abonné' : ''}.</p>
-          </div>
-          <button onClick={onPacks} className="text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl px-4 py-2">Voir les packs</button>
-        </div>
-      )}
       {confirmer && (
         <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center px-4" onClick={() => !envoi && setConfirmer(null)}>
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl" onClick={e => e.stopPropagation()}>
@@ -9019,10 +9035,10 @@ function ExamenSujetView({ id, onRetour }) {
 }
 
 // Page des packs de sujets blancs (onglet Examens blancs) : paiement unique PayPal, prix calculé par le serveur
-function ExamenPacksView({ onRetour }) {
+function ExamenPacksView({ onRetour, initial }) {
   const [d, setD] = useState(null);
   const [erreur, setErreur] = useState(null);
-  const [choix, setChoix] = useState(5);
+  const [choix, setChoix] = useState(initial || 5);
   const [paye, setPaye] = useState(null);
   const [paiement, setPaiement] = useState(false);
   const [sdkPret, setSdkPret] = useState(!!window.paypal?.Buttons);
@@ -9106,7 +9122,7 @@ function ExamenPacksView({ onRetour }) {
 }
 
 function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths, onPaymentConfirmed }) {
-  const [packs, setPacks] = useState(false);
+  const [packs, setPacks] = useState(null); // pack présélectionné (1, 5 ou 10) quand la page des packs est ouverte
   const [examen, setExamen] = useState(null); // sujet blanc ouvert
   const [showPaywall, setShowPaywall] = useState(false);
   const g = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
@@ -9116,7 +9132,7 @@ function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths, onPa
   const eps = epreuvesEcrit(profile?.concours);
   const tout = somme(GROUPES_PARCOURS), pctTout = tout.total ? Math.round(tout.acquises / tout.total * 100) : 0;
   if (examen) return <ExamenSujetView id={examen} onRetour={() => setExamen(null)} />;
-  if (packs) return <ExamenPacksView onRetour={() => setPacks(false)} />;
+  if (packs) return <ExamenPacksView initial={packs} onRetour={() => setPacks(null)} />;
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
       {showPaywall && (
@@ -9125,7 +9141,7 @@ function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths, onPa
       <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Examens blancs</h1>
       <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">Votre préparation organisée par épreuve du concours{profile?.concours ? ` (${profile.concours.replace('Concours externe et externe spécial — ', 'externe ')})` : ''} : les notions de chaque épreuve écrite, puis les épreuves passées et l'admission.</p>
 
-      <ExamensBlancsSection carte={carte} onOuvrir={setExamen} onAbonner={() => setShowPaywall(true)} onPacks={() => setPacks(true)} />
+      <ExamensBlancsSection carte={carte} onOuvrir={setExamen} onAbonner={() => setShowPaywall(true)} onPacks={nb => setPacks(typeof nb === 'number' ? nb : 5)} />
 
       <section className={carte}>
         <span className="text-xs font-extrabold text-rose-600">Étape 1 · Admissibilité</span>

@@ -4,7 +4,7 @@
 #   ('h', texte)                          titre de partie
 #   ('p', texte) / ('intro', texte)       paragraphe / paragraphe en italique (chapeau)
 #   ('texte', paragraphes, source, notes) texte support numéroté ligne par ligne ; notes = [(mot, définition)]
-#   ('doc', cle_image, legende, largeur_cm, description)   image réelle (Ressources/Examens blancs/images) + crédit
+#   ('doc', cle_image, legende, largeur_cm, description)   image réelle (Ressources/Examens blancs/Sources (images et crédits)) + crédit
 #   ('figure', fonction, largeur_cm, hauteur_cm, description)  figure dessinée (ReportLab graphics)
 #   ('q', numero, texte)                  question (retrait suspendu)
 #   ('citation', texte)                   extrait cité dans une question (retrait)
@@ -27,7 +27,8 @@ from PIL import Image as PILImage
 
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DOSSIER = os.path.join(RACINE, 'Ressources', 'Examens blancs')
-IMAGES = os.path.join(DOSSIER, 'images')
+IMAGES = os.path.join(DOSSIER, 'Sources (images et crédits)')
+SUJETS = os.path.join(DOSSIER, 'Sujets examens blancs (intermédiaire et difficile)')  # PDF générés, par concours
 CREDITS = json.load(open(os.path.join(IMAGES, 'credits.json'), encoding='utf-8'))
 
 POLICES = '/System/Library/Fonts/Supplemental/'
