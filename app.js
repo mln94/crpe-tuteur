@@ -1382,7 +1382,7 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
    par l'IA comme dans le challenge : 4 versions par sujet, seuls les exercices modifiés sont recorrigés, réponses en texte ou en photos.
    Sujets proposés : mathématiques et français, plus les 3 domaines choisis (Bac + 3) ou les 4 disciplines de l'épreuve écrite
    d'application (Bac + 5), aux niveaux facile et intermédiaire. EXAMEN_SUJETS_INCLUS sujets pour les abonnés PassCRPE (mois d'essai
-   ou semaine offerte compris), plus les packs payés (examens_achats, PayPal, sans abonnement, ‑20 % pour les abonnés) et
+   compris), plus les packs payés (examens_achats, PayPal, sans abonnement, ‑20 % pour les abonnés) et
    app_metadata.examens_sujets_supplementaires (ajout à la main). Quota : sujets commencés par compte (une ligne dans examens_reponses). Un sujet commencé reste ouvert ; les autres se bloquent
    quand le quota est atteint. Code de saisie et de soumission repris du challenge (tables et règles séparées). */
 const EXAMEN_SUJETS_INCLUS = 2;
@@ -1402,11 +1402,10 @@ function examenSujet(id, meta) {
   return { ...sj, examen: true, cle: `examen-bac${bac}-${sj.matiere.toLowerCase()}-${sj.niveau}` };
 }
 async function examenAcces(userId) {
-  const { data: p, error } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, date_debut_essai, passcrpe_offre7_activee_at').eq('user_id', userId).maybeSingle();
+  const { data: p, error } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, date_debut_essai').eq('user_id', userId).maybeSingle();
   if (error) throw new Error(error.message);
   if (p?.crpe_paid === true) return 'abonnement';
   if ((essaiMoisFin(p?.date_debut_essai) || 0) > Date.now()) return 'essai';
-  if ((passOffre7Fin(p?.passcrpe_offre7_activee_at) || 0) > Date.now()) return 'essai';
   return null;
 }
 // Packs : prix TTC en euros (paiement unique PayPal), ‑20 % pour les abonnés PassCRPE (crpe_paid)
@@ -2085,62 +2084,6 @@ app.post('/api/klaviyo/email-verified', async (req, res) => {
   }
 });
 
-/* ── Route : fin de période d'essai (10 questions atteintes) ── */
-app.post('/api/klaviyo/trial-ended', async (req, res) => {
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  if (!token) return res.status(401).json({ error: 'Token manquant.' });
-  try {
-    const { data, error } = await supabaseAdmin.auth.getUser(token);
-    if (error || !data?.user) return res.status(401).json({ error: 'Token invalide.' });
-    const { id: userId, email } = data.user;
-    if (!email) return res.status(400).json({ error: 'Email introuvable dans le token.' });
-
-    const now = new Date().toISOString();
-
-    // Supabase : passcrpe_trial = false + trial_ended_at
-    await supabaseAdmin
-      .from('profils_utilisateurs')
-      .upsert(
-        { user_id: userId, passcrpe_trial: false, trial_ended_at: now },
-        { onConflict: 'user_id' }
-      );
-
-    // Klaviyo : même mise à jour
-    const searchRes = await fetch(
-      `${KLAVIYO_API_BASE}/profiles/?filter=equals(email,"${encodeURIComponent(email)}")`,
-      { headers: klaviyoHeaders() }
-    );
-    const searchData = await searchRes.json();
-    const profileId  = searchData.data?.[0]?.id;
-    if (!profileId) {
-      console.warn(`[Klaviyo trial-ended] Profil introuvable pour ${email}`);
-      return res.json({ ok: true, skipped: 'profil klaviyo introuvable' });
-    }
-
-    const patchRes = await fetch(`${KLAVIYO_API_BASE}/profiles/${profileId}`, {
-      method: 'PATCH',
-      headers: klaviyoHeaders(),
-      body: JSON.stringify({
-        data: {
-          type: 'profile',
-          id: profileId,
-          attributes: { properties: { passcrpe_trial: false, date_trial_ended: dateKlaviyo(now) } },
-        },
-      }),
-    });
-    if (!patchRes.ok) {
-      const err = await patchRes.json();
-      throw new Error(err.errors?.[0]?.detail || `Erreur PATCH: ${patchRes.status}`);
-    }
-    console.log(`[trial-ended] passcrpe_trial=false pour ${email}`);
-    res.json({ ok: true });
-  } catch (err) {
-    console.error('[Klaviyo trial-ended]', err.message);
-    res.status(500).json({ error: err.message });
-  }
-});
-
 /* ── Avis sur le challenge (questionnaire /avis-challenge, lien des e-mails Klaviyo : ?email=…) ──
    Réponses dans challenge_avis. Si l'e-mail a un profil Klaviyo : propriétés avis_<challenge>_* (dernière réponse)
    pour exclure les répondants des relances et cibler les appels. */
@@ -2281,15 +2224,15 @@ app.post('/api/challenge/avis', async (req, res) => {
    (segments marketing) et événement « Avis essai envoyé ». Appel accepté : numéro gardé et calendrier Google Agenda
    (date du rendez-vous : /api/challenge/rdv → avis_essai_date_rdv). ── */
 const AVIS_ESSAI_CHOIX = {
+  aide_concrete: ['beaucoup', 'un_peu', 'pas_vraiment', 'peu_utilisee'],
   fonction_utile: ['exercices_ia', 'quiz', 'syntheses', 'progression', 'peu_utilisee'],
-  peut_aider: ['oui', 'plutot_oui', 'pas_vraiment'],
   calibrage_questions: ['trop_faciles', 'bien_calibrees', 'trop_difficiles', 'ca_variait'],
-  frein_souscription: ['deja_abonne', 'prix', 'pas_teste', 'doute_efficacite', 'pas_cette_annee', 'autres_outils'],
-  prix_juste: ['moins_15', '15_25', '25_35', '35_45', 'plus_45'],
-  decouverte: ['facebook', 'instagram', 'tiktok', 'google', 'bouche_a_oreille', 'challenge'],
+  continuer: ['deja_abonne', 'oui', 'peut_etre', 'non'],
+  frein_souscription: ['prix', 'pas_teste', 'doute_efficacite', 'pas_cette_annee', 'autres_outils'],
 };
 // Questions avec « Autre » : valeur connue, ou « Autre : … » gardé tel quel dans Supabase et « autre » dans Klaviyo
-const AVIS_ESSAI_AUTRE = new Set(['fonction_utile', 'frein_souscription', 'decouverte']);
+// (prix jugé juste et canal de découverte retirés du questionnaire le 18/12/2026 ; « peut aider » noté de 0 à 10 : peut_aider_note)
+const AVIS_ESSAI_AUTRE = new Set(['fonction_utile', 'frein_souscription']);
 app.post('/api/feedback/trial', async (req, res) => {
   const b = req.body || {};
   const texte = (v, n = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
@@ -2297,17 +2240,19 @@ app.post('/api/feedback/trial', async (req, res) => {
   const pourKlaviyo = v => (v && /^Autre/.test(v) ? 'autre' : v);
   const note010 = v => (v !== null && v !== '' && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 10 ? Number(v) : null);
   const noteGlobale = note010(b.note_globale);
-  if (noteGlobale === null || !choix('peut_aider')) return res.status(400).json({ error: 'Champs obligatoires manquants.' });
+  const peutAider = note010(b.peut_aider);
+  if (noteGlobale === null || peutAider === null) return res.status(400).json({ error: 'Champs obligatoires manquants.' });
   const email = String(b.email || '').trim().toLowerCase();
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const accepteAppel = b.appel === 'oui' ? true : b.appel === 'non' ? false : null;
   const telephone = accepteAppel ? (telephoneE164(b.telephone) || texte(b.telephone, 30)) : null;
   const ligne = {
     email: emailOk ? email : null, note_globale: noteGlobale, avis_app: texte(b.avis_app),
-    fonction_utile: choix('fonction_utile'), peut_aider: choix('peut_aider'), manquait: texte(b.manquait),
-    calibrage_questions: choix('calibrage_questions'), frein_souscription: choix('frein_souscription'),
-    declencheur: b.frein_souscription === 'deja_abonne' ? null : texte(b.declencheur), prix_juste: choix('prix_juste'),
-    decouverte: choix('decouverte'), lesquels_outils: texte(b.lesquels_outils), note_recommandation: note010(b.note_recommandation),
+    aide_concrete: choix('aide_concrete'), fonction_utile: choix('fonction_utile'), peut_aider_note: peutAider, manquait: texte(b.manquait),
+    calibrage_questions: choix('calibrage_questions'), continuer: choix('continuer'),
+    frein_souscription: b.continuer === 'deja_abonne' ? null : choix('frein_souscription'),
+    declencheur: b.continuer === 'deja_abonne' ? null : texte(b.declencheur),
+    lesquels_outils: texte(b.lesquels_outils), note_recommandation: note010(b.note_recommandation),
     suggestions: texte(b.suggestions), accepte_appel: accepteAppel, telephone,
   };
   const { error } = await supabaseAdmin.from('avis_trial_passcrpe').insert(ligne);
@@ -2322,9 +2267,9 @@ app.post('/api/feedback/trial', async (req, res) => {
       await klaviyoSetProperties(email, {
         form_trial: true, avis_essai_date: dateKlaviyo(Date.now()),
         avis_essai_note: noteGlobale, avis_essai_note_recommandation: ligne.note_recommandation,
-        avis_essai_fonction_utile: pourKlaviyo(ligne.fonction_utile), avis_essai_peut_aider: ligne.peut_aider,
-        avis_essai_passcrpe_frein: pourKlaviyo(ligne.frein_souscription), avis_essai_prix_juste: ligne.prix_juste,
-        avis_essai_decouverte: pourKlaviyo(ligne.decouverte), avis_essai_accepte_appel: accepteAppel === true,
+        avis_essai_aide_concrete: ligne.aide_concrete, avis_essai_fonction_utile: pourKlaviyo(ligne.fonction_utile),
+        avis_essai_peut_aider_note: peutAider, avis_essai_continuer: ligne.continuer,
+        avis_essai_passcrpe_frein: pourKlaviyo(ligne.frein_souscription), avis_essai_accepte_appel: accepteAppel === true,
       }, tel ? { phone_number: tel } : {});
       await klaviyoEvenement(email, 'Avis essai envoyé', { note: noteGlobale, note_recommandation: ligne.note_recommandation,
         frein: pourKlaviyo(ligne.frein_souscription), accepte_appel: accepteAppel === true }, {});
@@ -2463,14 +2408,13 @@ async function quizCompte(req, { frais = false } = {}) {
   if (error || !data?.user) return null;
   // Accès payé : profils_utilisateurs.quizcrpe_paye (source de vérité, modifiable à la main dans Supabase)
   const [{ data: ligne, error: e2 }, { data: profil, error: e3 }] = await Promise.all([
-    supabaseAdmin.from('quiz_comptes').select('positionnement, essai_jour, essai_jour_ids, reponses_positionnement, offre7_activee_at, offre7_jours').eq('user_id', data.user.id).maybeSingle(),
+    supabaseAdmin.from('quiz_comptes').select('positionnement, essai_jour, essai_jour_ids, reponses_positionnement').eq('user_id', data.user.id).maybeSingle(),
     supabaseAdmin.from('profils_utilisateurs').select('quizcrpe_paye').eq('user_id', data.user.id).maybeSingle(),
   ]);
   if (e2 || e3) throw new Error((e2 || e3).message);
   const l = ligne || {};
   const compte = { id: data.user.id, email: data.user.email, positionnement: l.positionnement || null, paid: profil?.quizcrpe_paye === true,
-    essaiJour: l.essai_jour || null, essaiJourIds: l.essai_jour_ids || [], reponsesTest: l.reponses_positionnement || [],
-    offre7Debut: l.offre7_activee_at || null, offre7Jours: Array.isArray(l.offre7_jours) ? l.offre7_jours : [] };
+    essaiJour: l.essai_jour || null, essaiJourIds: l.essai_jour_ids || [], reponsesTest: l.reponses_positionnement || [] };
   quizSessions.set(token, { compte, until: Date.now() + 120000 });
   return compte;
 }
@@ -2502,15 +2446,8 @@ function quizEssai(compte) {
   return { parJour: ESSAI_PAR_JOUR, faites, restantes: ESSAI_PAR_JOUR - faites, termine: faites >= ESSAI_PAR_JOUR, conseillees };
 }
 
-// Offre 7 jours (« Profiter de ma semaine offerte ») : accès complet et illimité pendant 7 jours à partir du clic d'activation
-// (lien de l'email ?offre=7jours ou bouton de l'application). Ensuite : retour à l'essai de 10 questions par jour.
-// Klaviyo : 7_days_offer (true au clic), 7_days_offer_debut / _fin.
-const SEMAINE_ESSAI_JOURS = 7;
-function semaineEssaiFin(compte) {
-  const d = Date.parse(compte?.offre7Debut || '');
-  return Number.isFinite(d) ? d + SEMAINE_ESSAI_JOURS * 86400000 : null;
-}
-const quizIllimite = compte => !!compte && (compte.paid || (semaineEssaiFin(compte) || 0) > Date.now());
+// Quiz sans limite de questions : compte payé (sinon essai de 10 questions par jour)
+const quizIllimite = compte => !!compte && compte.paid;
 
 // Accès au quiz : compte payé, ou essai gratuit (test de positionnement fait) ; le nombre de questions du jour est vérifié à chaque réponse
 async function quizAcces(req, res) {
@@ -2687,8 +2624,6 @@ app.get('/api/quiz/compte', async (req, res) => {
     res.json({ email: compte.email, positionnement: compte.positionnement, paid: compte.paid,
       reponses_test: compte.positionnement ? await reponsesTestLisibles(compte.reponsesTest) : [],
       essai: quizIllimite(compte) ? null : await quizEssai(compte),
-      semaine_essai_fin: !compte.paid && quizIllimite(compte) ? new Date(semaineEssaiFin(compte)).toISOString() : null,
-      offre7: compte.paid ? null : { activee: !!compte.offre7Debut, fin: compte.offre7Debut ? new Date(semaineEssaiFin(compte)).toISOString() : null },
       paypal_client_id: process.env.VITE_PAYPAL_CLIENT_ID || process.env.PAYPAL_CLIENT_ID || null, prix: QUIZ_PRICE.value });
   } catch (err) {
     console.error('[quiz/compte]', err.message);
@@ -2949,67 +2884,6 @@ async function quizEssaiCompterLot(compte, idsDemandes) {
   return { essai: { parJour, faites, restantes, termine }, refus };
 }
 
-// Offre 7 jours : un jour d'utilisation de plus (première réponse du jour pendant la semaine), noté en base
-async function offre7Noter(compte) {
-  if (compte.paid || !compte.offre7Debut || !quizIllimite(compte)) return;
-  const jour = jourParis();
-  if (compte.offre7Jours.includes(jour)) return;
-  compte.offre7Jours = [...compte.offre7Jours, jour];
-  const { error } = await supabaseAdmin.from('quiz_comptes').update({ offre7_jours: compte.offre7Jours, updated_at: new Date().toISOString() }).eq('user_id', compte.id);
-  if (error) console.error('[offre7]', error.message);
-}
-// Activation de l'offre 7 jours (clic « Profiter de ma semaine offerte ») : une seule fois par compte
-app.post('/api/quiz/offre-7-jours', async (req, res) => {
-  try {
-    const compte = await quizCompte(req, { frais: true });
-    if (!compte) return res.status(401).json({ error: 'Connexion requise.', code: 'connexion' });
-    if (compte.paid) return res.json({ paye: true });
-    if (compte.offre7Debut) return res.json({ deja: true, fin: new Date(semaineEssaiFin(compte)).toISOString(), active: quizIllimite(compte) });
-    const maintenant = new Date().toISOString();
-    const { error } = await supabaseAdmin.from('quiz_comptes').upsert({ user_id: compte.id, email: compte.email, offre7_activee_at: maintenant, updated_at: maintenant }, { onConflict: 'user_id' });
-    if (error) throw new Error(error.message);
-    compte.offre7Debut = maintenant; quizOublier(compte.id);
-    const fin = new Date(semaineEssaiFin(compte)).toISOString();
-    if (compte.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
-      try { await klaviyoSetProperties(compte.email, { '7_days_offer': true, '7_days_offer_debut': dateKlaviyo(maintenant), '7_days_offer_fin': dateKlaviyo(fin) }); }
-      catch (e) { console.error('[Klaviyo offre7]', e.message); }
-    }
-    res.json({ active: true, fin });
-  } catch (err) { console.error('[quiz/offre-7-jours]', err.message); res.status(500).json({ error: 'L’offre n’a pas pu être activée. Réessayez dans quelques instants.' }); }
-});
-
-/* ── PassCRPE : semaine offerte (comme le Quiz CRPE) ──
-   Accès complet et illimité à PassCRPE pendant 7 jours à partir du clic d'activation (lien de l'email /app?offre=7jours
-   ou bouton « Profiter de ma semaine offerte »), une seule fois par compte. Ensuite : retour aux questions d'essai.
-   Supabase : profils_utilisateurs.passcrpe_offre7_activee_at, passcrpe_offre7_jours (jours avec au moins une réponse).
-   Klaviyo : passcrpe_7_days_offer (true au clic), passcrpe_7_days_offer_debut / _fin. ── */
-const passOffre7Fin = debut => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + SEMAINE_ESSAI_JOURS * 86400000 : null; };
-async function passOffre7Profil(userId) {
-  const { data, error } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, passcrpe_offre7_activee_at, passcrpe_offre7_jours').eq('user_id', userId).maybeSingle();
-  if (error) throw new Error(error.message);
-  return data || {};
-}
-app.post('/api/passcrpe/offre-7-jours', async (req, res) => {
-  try {
-    const user = await getAuthenticatedUser(req);
-    if (!user) return res.status(401).json({ error: 'Connexion requise.', code: 'connexion' });
-    const p = await passOffre7Profil(user.id);
-    if (p.crpe_paid === true) return res.json({ paye: true });
-    if (p.passcrpe_offre7_activee_at) {
-      const fin = passOffre7Fin(p.passcrpe_offre7_activee_at);
-      return res.json({ deja: true, debut: p.passcrpe_offre7_activee_at, fin: new Date(fin).toISOString(), active: fin > Date.now() });
-    }
-    const maintenant = new Date().toISOString();
-    const { error } = await supabaseAdmin.from('profils_utilisateurs').upsert({ user_id: user.id, passcrpe_offre7_activee_at: maintenant }, { onConflict: 'user_id' });
-    if (error) throw new Error(error.message);
-    const fin = new Date(passOffre7Fin(maintenant)).toISOString();
-    if (user.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
-      try { await klaviyoSetProperties(user.email, { passcrpe_7_days_offer: true, passcrpe_7_days_offer_debut: dateKlaviyo(maintenant), passcrpe_7_days_offer_fin: dateKlaviyo(fin) }); }
-      catch (e) { console.error('[Klaviyo passcrpe offre7]', e.message); }
-    }
-    res.json({ active: true, debut: maintenant, fin });
-  } catch (err) { console.error('[passcrpe/offre-7-jours]', err.message); res.status(500).json({ error: 'L’offre n’a pas pu être activée. Réessayez dans quelques instants.' }); }
-});
 /* ── PassCRPE : mois d'essai (offre unique, déc. 2026) ──
    Accès complet pendant ESSAI_MOIS_JOURS jours à partir de profils_utilisateurs.date_debut_essai.
    Nouveaux inscrits : date posée à la création du compte (trigger handle_new_user + webhook Klaviyo).
@@ -3038,26 +2912,8 @@ app.post('/api/passcrpe/mois-essai', async (req, res) => {
     res.json({ active: true, debut: maintenant, fin: new Date(essaiMoisFin(maintenant)).toISOString() });
   } catch (err) { console.error('[passcrpe/mois-essai]', err.message); res.status(500).json({ error: 'Le mois d’essai n’a pas pu être activé. Réessayez dans quelques instants.' }); }
 });
-// Un jour d'utilisation de plus pendant la semaine offerte (appelé après une réponse ; une fois par jour de Paris)
-app.post('/api/passcrpe/offre-7-jours/jour', async (req, res) => {
-  try {
-    const user = await getAuthenticatedUser(req);
-    if (!user) return res.status(401).json({ error: 'Connexion requise.' });
-    const p = await passOffre7Profil(user.id);
-    const fin = passOffre7Fin(p.passcrpe_offre7_activee_at);
-    if (p.crpe_paid === true || !fin || fin <= Date.now()) return res.json({ ok: true, ignore: true });
-    const jours = Array.isArray(p.passcrpe_offre7_jours) ? p.passcrpe_offre7_jours : [];
-    const jour = jourParis();
-    if (jours.includes(jour)) return res.json({ ok: true, jours: jours.length });
-    const nouveaux = [...jours, jour];
-    const { error } = await supabaseAdmin.from('profils_utilisateurs').update({ passcrpe_offre7_jours: nouveaux }).eq('user_id', user.id);
-    if (error) throw new Error(error.message);
-    res.json({ ok: true, jours: nouveaux.length });
-  } catch (err) { console.error('[passcrpe/offre-7-jours/jour]', err.message); res.status(500).json({ error: 'Erreur.' }); }
-});
-
 // Correction d'une réponse : la question (gardée en mémoire) et le compte sont lus en même temps,
-// puis le comptage de l'essai et le jour d'offre 7 jours, en même temps eux aussi
+// puis le comptage de l'essai
 app.post('/api/quiz/reponse', async (req, res) => {
   const id = Number(req.body?.id);
   const reponse = req.body?.reponse ?? req.body?.choix ?? '';
@@ -3067,7 +2923,7 @@ app.post('/api/quiz/reponse', async (req, res) => {
   if (!questions) return res.status(500).json({ error: 'La correction n\'a pas pu être chargée.' });
   const q = questions.get(id);
   if (!q) return res.status(404).json({ error: 'Question inconnue.' });
-  const [r] = await Promise.all([quizIllimite(compte) ? null : quizEssaiCompter(compte, id), offre7Noter(compte)]);
+  const r = quizIllimite(compte) ? null : await quizEssaiCompter(compte, id);
   if (r?.status) return res.status(r.status).json(r.body);
   const c = corrigerQuestion(q, reponse);
   res.json(r?.essai ? { ...c, essai: r.essai } : c);
@@ -3082,7 +2938,7 @@ app.post('/api/quiz/reponses', async (req, res) => {
   if (!compte) return;
   if (!questions) return res.status(500).json({ error: 'La correction n\'a pas pu être chargée.' });
   const connus = ids.filter(id => questions.has(id));
-  const [r] = await Promise.all([quizIllimite(compte) || !connus.length ? null : quizEssaiCompterLot(compte, connus), offre7Noter(compte)]);
+  const r = quizIllimite(compte) || !connus.length ? null : await quizEssaiCompterLot(compte, connus);
   if (r?.status) return res.status(r.status).json(r.body);
   const resultats = liste.map((x, k) => {
     const id = ids[k], q = questions.get(id);
@@ -3120,7 +2976,6 @@ app.post('/api/quiz/sujets/reponse', async (req, res) => {
     if (r.status) return res.status(r.status).json(r.body);
     essai = r.essai;
   }
-  await offre7Noter(compte);
   const c = corrigerQuestion(q, req.body?.reponse ?? '');
   res.json(essai ? { ...c, essai } : c);
 });
@@ -3268,12 +3123,62 @@ function serieJusquA(atteints, fin, joursSemaine, enCours) {
   }
   return { n, manques, jokers };
 }
-async function klaviyoEvenement(email, metrique, proprietes, profil) {
+// uniqueId (facultatif) : Klaviyo ignore un second événement avec le même identifiant
+async function klaviyoEvenement(email, metrique, proprietes, profil, uniqueId) {
   const r = await fetch(`${KLAVIYO_API_BASE}/events/`, { method: 'POST', headers: klaviyoHeaders(), body: JSON.stringify({ data: { type: 'event', attributes: {
-    properties: proprietes, metric: { data: { type: 'metric', attributes: { name: metrique } } },
+    properties: proprietes, metric: { data: { type: 'metric', attributes: { name: metrique } } }, ...(uniqueId ? { unique_id: uniqueId } : {}),
     profile: { data: { type: 'profile', attributes: { email, properties: profil } } } } } }) });
   if (!r.ok) throw new Error(`Klaviyo événement ${r.status} ${(await r.text()).slice(0, 200)}`);
 }
+
+/* ── Fin du mois d'essai : tâche planifiée quotidienne (vercel.json, 8 h UTC). Pour chaque compte dont le mois d'essai
+   (date_debut_essai + ESSAI_MOIS_JOURS) s'est terminé dans les FIN_ESSAI_RATTRAPAGE_JOURS derniers jours et n'a pas encore
+   été signalé : événement Klaviyo « Fin d'essai » (déclencheur du flow de fin d'essai), avec les propriétés de profil
+   essai_termine = true et date_fin_essai. Envoyé aussi aux comptes déjà abonnés (propriété abonne de l'événement ;
+   le flow les exclut). Une seule fois par compte : profils_utilisateurs.fin_essai_notifiee_at, posée avant l'envoi et
+   effacée si Klaviyo échoue (nouvel essai le lendemain). ?test=1 : liste les comptes concernés sans rien envoyer. ── */
+const FIN_ESSAI_RATTRAPAGE_JOURS = 3; // tâche manquée un jour : rattrapée les jours suivants
+app.get('/api/cron/fin-essai', async (req, res) => {
+  if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Non autorisé.' });
+  const essai = req.query.test === '1';
+  try {
+    const maintenant = Date.now(), jour = 86400000;
+    const { data: lignes, error } = await supabaseAdmin.from('profils_utilisateurs').select('user_id, date_debut_essai, crpe_paid')
+      .is('fin_essai_notifiee_at', null)
+      .lte('date_debut_essai', new Date(maintenant - ESSAI_MOIS_JOURS * jour).toISOString())
+      .gt('date_debut_essai', new Date(maintenant - (ESSAI_MOIS_JOURS + FIN_ESSAI_RATTRAPAGE_JOURS) * jour).toISOString())
+      .limit(5000);
+    if (error) throw new Error(error.message);
+    const bilan = { comptes: (lignes || []).length, envoyes: 0, erreurs: 0, liste: [] };
+    for (const l of lignes || []) {
+      try {
+        const { data: u } = await supabaseAdmin.auth.admin.getUserById(l.user_id);
+        const email = u?.user?.email; if (!email) continue;
+        const fin = dateKlaviyo(essaiMoisFin(l.date_debut_essai)), abonne = l.crpe_paid === true;
+        if (essai) { bilan.liste.push({ email, date_fin_essai: fin, abonne }); continue; }
+        if (!process.env.KLAVIYO_PRIVATE_API_KEY) continue;
+        // Réservation du compte (une seule exécution l'obtient, même si la tâche est appelée deux fois)
+        const { data: pris, error: e } = await supabaseAdmin.from('profils_utilisateurs').update({ fin_essai_notifiee_at: new Date().toISOString() })
+          .eq('user_id', l.user_id).is('fin_essai_notifiee_at', null).select('user_id');
+        if (e) throw new Error(e.message);
+        if (!pris?.length) continue;
+        try {
+          await klaviyoEvenement(email, 'Fin d\'essai', { date_debut_essai: dateKlaviyo(l.date_debut_essai), date_fin_essai: fin, abonne },
+            { essai_termine: true, date_fin_essai: fin }, `fin-essai-${l.user_id}`);
+        } catch (err) {
+          await supabaseAdmin.from('profils_utilisateurs').update({ fin_essai_notifiee_at: null }).eq('user_id', l.user_id);
+          throw err;
+        }
+        bilan.envoyes++;
+      } catch (e) { bilan.erreurs++; console.error('[cron fin essai]', l.user_id, e.message); }
+    }
+    res.json({ ok: true, essai, ...bilan, liste: essai ? bilan.liste : undefined });
+  } catch (err) {
+    console.error('[cron fin essai]', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/cron/serie', async (req, res) => {
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Non autorisé.' });
   const heure = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).find(p => p.type === 'hour').value);
