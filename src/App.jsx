@@ -8729,14 +8729,20 @@ function examenCompresser(fichier) {
   });
 }
 
+// Dernière liste des sujets et des packs du compte (session du navigateur) : affichée tout de suite, puis rafraîchie
+const examensCache = {
+  cle: () => `crpe_examens_${storage.get('crpe_user_id') || 'anonyme'}`,
+  lire() { try { return JSON.parse(sessionStorage.getItem(this.cle())) || {}; } catch { return {}; } },
+  ecrire(k, v) { try { sessionStorage.setItem(this.cle(), JSON.stringify({ ...this.lire(), [k]: v })); } catch { /* rien */ } },
+};
 function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
-  const [d, setD] = useState(null);
+  const [d, setD] = useState(() => examensCache.lire().sujets || null);
   const [erreur, setErreur] = useState(null);
   const [confirmer, setConfirmer] = useState(null); // sujet à commencer
   const [envoi, setEnvoi] = useState(false);
-  const [offre, setOffre] = useState(null); // packs et prix, toujours affichés en haut de la section
-  const charger = () => quizApi('/api/examens/sujets').then(setD, e => setErreur(e.message));
-  useEffect(() => { charger(); quizApi('/api/examens/packs').then(setOffre, () => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [offre, setOffre] = useState(() => examensCache.lire().packs || null); // packs et prix
+  const charger = () => quizApi('/api/examens/sujets').then(x => { setD(x); setErreur(null); examensCache.ecrire('sujets', x); }, e => setErreur(e.message));
+  useEffect(() => { charger(); quizApi('/api/examens/packs').then(x => { setOffre(x); examensCache.ecrire('packs', x); }, () => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const eur = v => `${String(v).replace('.', ',')} €`;
   const commencer = async () => {
     setEnvoi(true); setErreur(null);
@@ -8750,60 +8756,68 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
     setConfirmer({ ...s, matiere: m });
   };
   return (
-    <section className={carte}>
-      <span className="text-xs font-extrabold text-rose-600">Sujets blancs · Corrigés par l'IA</span>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-lg font-bold text-gray-900 mt-0.5">Vos sujets blancs</h2>
-        {d?.ouvert && <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2.5 py-0.5">{d.utilises} / {d.quota} sujets utilisés</span>}
-        <button onClick={() => onPacks()} className="ml-auto text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-full px-3 py-1.5">+ Ajouter des sujets</button>
+    <section>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="text-sm text-gray-500 leading-relaxed min-w-0 flex-1 basis-[420px]">
+          Sujet complet{d ? ` Bac + ${d.bac}` : ''}, à rédiger ici en texte ou en photo de votre copie, corrigé par l'IA exercice par exercice
+          avec une note sur 20 : jusqu'à {d?.max_analyses || 4} versions corrigées par sujet.
+        </p>
+        {d?.ouvert && <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2.5 py-1">{d.utilises} / {d.quota} sujets utilisés</span>}
+        <button onClick={() => onPacks()} className="text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-full px-3 py-1.5">+ Ajouter des sujets</button>
       </div>
-      <p className="text-sm text-gray-500 mt-1 leading-relaxed">
-        Un sujet blanc complet {d ? `(Bac + ${d.bac})` : ''}, à télécharger et à rédiger ici, en texte ou en photo de votre copie. L'IA le corrige exercice par exercice,
-        avec une note sur 20 : jusqu'à {d?.max_analyses || 4} versions corrigées par sujet. Choisissez votre épreuve et votre niveau ci-dessous.
-      </p>
       {erreur && <p className="mt-2 text-sm text-red-600">{erreur}</p>}
-      {!d && !erreur && <p className="mt-3 text-sm text-gray-400">Chargement des sujets…</p>}
-      {d?.concours_manquant && <p className="mt-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Indiquez votre concours dans votre compte pour voir les sujets de votre épreuve.</p>}
-      {d && !d.concours_manquant && d.matieres.map(m => (
-        <div key={m.matiere} className="mt-4">
-          <h3 className="text-[15px] font-bold text-gray-900 border-b border-gray-100 pb-1.5 mb-2">{EXAMEN_ICONES[m.matiere] || '📄'} {m.libelle}{m.application ? <span className="text-xs font-semibold text-gray-500"> · épreuve écrite d'application</span> : null}</h3>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {m.sujets.map(s => {
-              const etat = s.commence ? 'commence' : s.bloque ? 'bloque' : 'dispo';
-              return (
-                <button key={s.id} onClick={() => choisir(s, m)}
-                  className={`text-left rounded-xl border-[1.5px] px-3.5 py-2.5 transition-colors ${etat === 'commence' ? 'border-indigo-400 bg-indigo-50/60 hover:bg-indigo-50' : etat === 'dispo' ? 'border-gray-200 bg-white hover:border-indigo-300' : 'border-dashed border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed'}`}>
-                  <span className="flex items-center justify-between gap-2">
-                    <span className={`text-sm font-bold ${etat === 'bloque' ? 'text-gray-400' : 'text-gray-900'}`}>Niveau {s.libelle_niveau.toLowerCase()}</span>
-                    <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${etat === 'commence' ? 'bg-indigo-600 text-white' : etat === 'dispo' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-gray-100 text-gray-500'}`}>
-                      {etat === 'commence' ? 'Commencé' : etat === 'dispo' ? 'Disponible' : '🔒 Bloqué'}
-                    </span>
-                  </span>
-                  <span className="block text-xs text-gray-500 mt-0.5">
-                    {s.commence ? `${s.nb_analyses} / ${d.max_analyses} versions corrigées${s.meilleure_note != null ? ` · meilleure note ${examenNote(s.meilleure_note)} / 20` : ''} · Continuer →`
-                      : `${s.nb_exercices} exercices · ${etat === 'dispo' ? 'Commencer ce sujet →' : d.ouvert ? 'Ajouter un sujet avec un pack →' : 'Inclus dans l’abonnement'}`}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+      {!d && !erreur && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 min-[1300px]:grid-cols-3">
+          {[0, 1, 2, 3, 4].map(i => <div key={i} className={`${carte} !mb-0 h-[118px] animate-pulse`} />)}
         </div>
-      ))}
+      )}
+      {d?.concours_manquant && <p className="mt-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Indiquez votre concours dans votre compte pour voir les sujets de votre épreuve.</p>}
+      {d && !d.concours_manquant && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 min-[1300px]:grid-cols-3">
+          {d.matieres.map(m => (
+            <div key={m.matiere} className={`${carte} !mb-0 !px-4 !py-3.5`}>
+              <h3 className="text-[15px] font-bold text-gray-900 mb-2">{EXAMEN_ICONES[m.matiere] || '📄'} {m.libelle}{m.application ? <span className="text-xs font-semibold text-gray-500"> · application</span> : null}</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {m.sujets.map(s => {
+                  const etat = s.commence ? 'commence' : s.bloque ? 'bloque' : 'dispo';
+                  return (
+                    <button key={s.id} onClick={() => choisir(s, m)} title={etat === 'bloque' ? (d.ouvert ? 'Ajoutez un sujet avec un pack' : 'Inclus dans l’abonnement') : undefined}
+                      className={`text-left rounded-xl border-[1.5px] px-2.5 py-2 transition-colors ${etat === 'commence' ? 'border-indigo-400 bg-indigo-50/60 hover:bg-indigo-50' : etat === 'dispo' ? 'border-gray-200 bg-white hover:border-indigo-300' : 'border-dashed border-gray-200 bg-gray-50 text-gray-400'}`}>
+                      <span className="flex items-center justify-between gap-1.5">
+                        <span className={`text-[13px] font-bold ${etat === 'bloque' ? 'text-gray-400' : 'text-gray-900'}`}>{s.libelle_niveau}</span>
+                        <span className={`text-[10.5px] font-bold rounded-full px-1.5 py-px whitespace-nowrap ${etat === 'commence' ? 'bg-indigo-600 text-white' : etat === 'dispo' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-gray-100 text-gray-500'}`}>
+                          {etat === 'commence' ? 'Commencé' : etat === 'dispo' ? 'Disponible' : '🔒'}
+                        </span>
+                      </span>
+                      <span className="block text-[11.5px] text-gray-500 mt-0.5 leading-snug">
+                        {s.commence ? `${s.nb_analyses} / ${d.max_analyses} corrigées${s.meilleure_note != null ? ` · ${examenNote(s.meilleure_note)} / 20` : ''} · Continuer →`
+                          : etat === 'dispo' ? `${s.nb_exercices} exercices · Commencer →` : d.ouvert ? 'Avec un pack →' : 'Avec l’abonnement'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {d && !d.concours_manquant && (() => {
         const desPrix = offre?.packs?.length ? Math.min(...offre.packs.map(x => Number(x.par_sujet))) : null;
         const prix = desPrix ? ` dès ${eur(desPrix.toFixed(2))} le sujet` : '';
         const [titre, texte] = !d.ouvert
-          ? ['Entraînez-vous sur de vrais sujets d’examen', `Achetez des sujets blancs corrigés par l’IA${prix}, en paiement unique et sans abonnement. Ou abonnez-vous : 2 sujets inclus et 20 % de remise sur les packs.`]
+          ? ['Entraînez-vous sur de vrais sujets d’examen', `Sujets blancs corrigés par l’IA${prix}, en paiement unique. Ou abonnez-vous : 2 sujets inclus et 20 % de remise sur les packs.`]
           : d.restants === 0
-            ? ['Continuez à vous entraîner', `Vos ${d.quota} sujets sont commencés. Ajoutez des sujets corrigés par l’IA${prix} pour débloquer les autres épreuves et niveaux.`]
-            : ['Préparez toutes vos épreuves', `Il vous reste ${d.restants} sujet${d.restants > 1 ? 's' : ''} à commencer. Pour vous entraîner sur chaque épreuve, aux deux niveaux, ajoutez des sujets corrigés${prix}${d.acces === 'abonnement' ? ', avec 20 % de remise abonné' : ''}.`];
+            ? ['Continuez à vous entraîner', `Vos ${d.quota} sujets sont commencés. Ajoutez des sujets corrigés par l’IA${prix}.`]
+            : ['Préparez toutes vos épreuves', `Il vous reste ${d.restants} sujet${d.restants > 1 ? 's' : ''} à commencer. Ajoutez des sujets corrigés${prix}${d.acces === 'abonnement' ? ', avec 20 % de remise abonné' : ''}.`];
         return (
-          <div className="mt-6 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 px-5 py-5 text-white shadow-[0_8px_24px_rgba(79,70,229,.25)]">
-            <p className="text-base font-extrabold">{titre}</p>
-            <p className="text-sm text-indigo-100 mt-1 leading-relaxed max-w-2xl">{texte}</p>
-            <div className="flex flex-wrap gap-2 mt-3.5">
-              <button onClick={() => onPacks()} className="text-[15px] font-extrabold text-indigo-700 bg-white hover:bg-indigo-50 rounded-xl px-5 py-2.5 shadow-sm">Choisir mon pack de sujets →</button>
-              {!d.acces && <button onClick={onAbonner} className="text-sm font-bold text-white border border-white/60 hover:bg-white/10 rounded-xl px-4 py-2.5">M’abonner · 2 sujets inclus</button>}
+          <div className="mt-4 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 px-5 py-3.5 text-white shadow-[0_8px_24px_rgba(79,70,229,.25)] flex flex-wrap items-center gap-x-5 gap-y-3">
+            <div className="min-w-0 flex-1 basis-[320px]">
+              <p className="text-[15px] font-extrabold">{titre}</p>
+              <p className="text-sm text-indigo-100 mt-0.5 leading-snug">{texte}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => onPacks()} className="text-sm font-extrabold text-indigo-700 bg-white hover:bg-indigo-50 rounded-xl px-4 py-2 shadow-sm">Choisir mon pack de sujets →</button>
+              {!d.acces && <button onClick={onAbonner} className="text-sm font-bold text-white border border-white/60 hover:bg-white/10 rounded-xl px-4 py-2">M’abonner · 2 sujets inclus</button>}
             </div>
           </div>
         );
@@ -9108,12 +9122,11 @@ function EpreuvesView({ profile, onPaymentConfirmed }) {
   if (examen) return <ExamenSujetView id={examen} onRetour={() => setExamen(null)} />;
   if (packs) return <ExamenPacksView initial={packs} onRetour={() => setPacks(null)} />;
   return (
-    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+    <div className="flex-1 overflow-y-auto px-4 pt-5 pb-24">
       {showPaywall && (
         <PaywallModal questionsUsed={0} onUnlock={() => { setShowPaywall(false); onPaymentConfirmed?.(); }} onClose={() => setShowPaywall(false)} />
       )}
-      <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Examens blancs</h1>
-      <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">Des sujets blancs complets, aux épreuves de votre concours{profile?.concours ? ` (${profile.concours.replace('Concours externe et externe spécial — ', 'externe ')})` : ''}, corrigés par l'IA comme le jour J.</p>
+      <h1 className="text-[24px] font-bold text-gray-900 tracking-tight mb-1">Examens blancs{profile?.concours ? <span className="text-sm font-semibold text-gray-400"> · {profile.concours.replace('Concours externe et externe spécial — ', 'externe ')}</span> : null}</h1>
 
       <ExamensBlancsSection carte={carte} onOuvrir={setExamen} onAbonner={() => setShowPaywall(true)} onPacks={nb => setPacks(typeof nb === 'number' ? nb : 5)} />
     </div>
@@ -10640,7 +10653,7 @@ function AppContent({ authUser }) {
       <SerieFete serie={serieJours} />
       <TopBar progress={tuteurProgress} serie={serieJours} cibleJour={NOUVELLE_APP && objectif && tuteurProgress ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).tuteurJour : null} />
       <div
-        className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${showMathBanqueView || showBanqueView ? 'min-[1100px]:max-w-[1240px]' : activeTab === 'parcours' && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : 'min-[1100px]:max-w-[900px]'}`}
+        className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${showMathBanqueView || showBanqueView ? 'min-[1100px]:max-w-[1240px]' : activeTab === 'parcours' && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : activeTab === 'epreuves' ? 'min-[1100px]:max-w-[1240px]' : 'min-[1100px]:max-w-[900px]'}`}
       >
         <SeanceBarre progress={tuteurProgress} />
         <SeancePause />
