@@ -3169,6 +3169,56 @@ async function klaviyoEvenement(email, metrique, proprietes, profil, uniqueId) {
    le flow les exclut). Une seule fois par compte : profils_utilisateurs.fin_essai_notifiee_at, posée avant l'envoi et
    effacée si Klaviyo échoue (nouvel essai le lendemain). ?test=1 : liste les comptes concernés sans rien envoyer. ── */
 const FIN_ESSAI_RATTRAPAGE_JOURS = 3; // tâche manquée un jour : rattrapée les jours suivants
+/* ── Utilisation de l'app : propriétés Klaviyo (tâche quotidienne, 4 h UTC) ──
+   Calcul dans Supabase (fonction usage_klaviyo) : pendant le mois d'essai (30 jours depuis date_debut_essai) et hors essai.
+   - essai_jours_actifs : jours différents avec une activité pendant l'essai (quiz, exercice corrigé, tuteur) ;
+   - essai_usage : regulier (8 jours ou plus), occasionnel (2 à 7), inactif (0 ou 1) ; seulement pour les comptes avec essai ;
+   - essai_quiz_questions / hors_essai_quiz_questions : questions de quiz faites (séries terminées) ;
+   - essai_exercices_corriges / hors_essai_exercices_corriges : exercices corrigés par l'IA ;
+   - essai_date_derniere_activite / hors_essai_date_derniere_activite : dernière activité.
+   Envoyé en un import groupé Klaviyo (profils des comptes avec essai ou avec une activité). ?test=1 : calcule sans envoyer. */
+const USAGE_REGULIER = 8, USAGE_OCCASIONNEL = 2;
+app.get('/api/cron/usage', async (req, res) => {
+  if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Non autorisé.' });
+  const essai = req.query.test === '1';
+  try {
+    const { data, error } = await supabaseAdmin.rpc('usage_klaviyo');
+    if (error) throw new Error(error.message);
+    const profils = [];
+    for (const u of data || []) {
+      const email = String(u.email || '').trim().toLowerCase();
+      const actif = u.essai_quiz_questions + u.essai_exercices_corriges + u.hors_essai_quiz_questions + u.hors_essai_exercices_corriges > 0
+        || u.essai_jours_actifs > 0 || u.hors_essai_date_derniere_activite;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (!u.date_debut_essai && !actif)) continue;
+      const p = {
+        essai_quiz_questions: u.essai_quiz_questions, essai_exercices_corriges: u.essai_exercices_corriges,
+        hors_essai_quiz_questions: u.hors_essai_quiz_questions, hors_essai_exercices_corriges: u.hors_essai_exercices_corriges,
+      };
+      if (u.date_debut_essai) {
+        p.essai_jours_actifs = u.essai_jours_actifs;
+        p.essai_usage = u.essai_jours_actifs >= USAGE_REGULIER ? 'regulier' : u.essai_jours_actifs >= USAGE_OCCASIONNEL ? 'occasionnel' : 'inactif';
+      }
+      if (u.essai_date_derniere_activite) p.essai_date_derniere_activite = dateKlaviyo(u.essai_date_derniere_activite);
+      if (u.hors_essai_date_derniere_activite) p.hors_essai_date_derniere_activite = dateKlaviyo(u.hors_essai_date_derniere_activite);
+      profils.push({ email, properties: p });
+    }
+    const bilan = { profils: profils.length, usage: profils.reduce((a, x) => (x.properties.essai_usage ? { ...a, [x.properties.essai_usage]: (a[x.properties.essai_usage] || 0) + 1 } : a), {}) };
+    if (essai || !process.env.KLAVIYO_PRIVATE_API_KEY) return res.json({ ok: true, essai, ...bilan, exemple: essai ? profils.slice(0, 3) : undefined });
+    const jobs = [];
+    for (let i = 0; i < profils.length; i += 5000) {
+      const r = await fetch(`${KLAVIYO_API_BASE}/profile-bulk-import-jobs`, { method: 'POST', headers: klaviyoHeaders(),
+        body: JSON.stringify({ data: { type: 'profile-bulk-import-job', attributes: { profiles: { data: profils.slice(i, i + 5000).map(x => ({ type: 'profile', attributes: x })) } } } }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(`Klaviyo ${r.status} ${JSON.stringify(j.errors || j).slice(0, 300)}`);
+      jobs.push(j.data?.id);
+    }
+    res.json({ ok: true, ...bilan, jobs });
+  } catch (err) {
+    console.error('[cron usage]', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/cron/fin-essai', async (req, res) => {
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Non autorisé.' });
   const essai = req.query.test === '1';
