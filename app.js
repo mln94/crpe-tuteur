@@ -2239,14 +2239,19 @@ app.post('/api/challenge/avis', async (req, res) => {
    (date du rendez-vous : /api/challenge/rdv → avis_essai_date_rdv). ── */
 const AVIS_ESSAI_CHOIX = {
   aide_concrete: ['beaucoup', 'un_peu', 'pas_vraiment', 'peu_utilisee'],
-  fonction_utile: ['exercices_ia', 'quiz', 'syntheses', 'progression', 'peu_utilisee'],
+  fonction_utile: ['exercices_ia', 'quiz', 'syntheses', 'sujets_blancs', 'progression', 'peu_utilisee'],
   calibrage_questions: ['trop_faciles', 'bien_calibrees', 'trop_difficiles', 'ca_variait'],
   continuer: ['deja_abonne', 'oui', 'peut_etre', 'non'],
-  frein_souscription: ['prix', 'pas_teste', 'doute_efficacite', 'pas_cette_annee', 'autres_outils'],
+  frein_souscription: ['prix', 'pas_teste', 'doute_efficacite', 'pas_cette_annee', 'autres_outils', 'rien'],
+  pourquoi_pas_aide: ['pas_adapte_concours', 'niveau', 'contenus_manquants', 'corrections_ia', 'ergonomie'],
+  pourquoi_peu_utilise: ['pas_le_temps', 'par_ou_commencer', 'pas_trouve', 'pas_envie', 'technique', 'autrement'],
+  raison_arret: ['prix', 'pas_assez_aide', 'pas_le_temps', 'pas_cette_annee', 'autres_outils'],
 };
 // Questions avec « Autre » : valeur connue, ou « Autre : … » gardé tel quel dans Supabase et « autre » dans Klaviyo
 // (prix jugé juste et canal de découverte retirés du questionnaire le 18/12/2026 ; « peut aider » noté de 0 à 10 : peut_aider_note)
-const AVIS_ESSAI_AUTRE = new Set(['fonction_utile', 'frein_souscription']);
+// Parcours adaptatif (18/12/2026) : questions posées selon aide_concrete (aidé / pas vraiment / trop peu utilisée) et continuer
+// (abonné / oui ou peut-être / non) ; « non » → raison_arret, gardée dans la colonne frein_continuer
+const AVIS_ESSAI_AUTRE = new Set(['fonction_utile', 'frein_souscription', 'pourquoi_pas_aide', 'pourquoi_peu_utilise', 'raison_arret']);
 app.post('/api/feedback/trial', async (req, res) => {
   const b = req.body || {};
   const texte = (v, n = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
@@ -2266,6 +2271,9 @@ app.post('/api/feedback/trial', async (req, res) => {
     calibrage_questions: choix('calibrage_questions'), continuer: choix('continuer'),
     frein_souscription: b.continuer === 'deja_abonne' ? null : choix('frein_souscription'),
     declencheur: b.continuer === 'deja_abonne' ? null : texte(b.declencheur),
+    pourquoi_pas_aide: choix('pourquoi_pas_aide'), pourquoi_peu_utilise: choix('pourquoi_peu_utilise'), detail_aide: texte(b.detail_aide),
+    raison_abonnement: b.continuer === 'deja_abonne' ? texte(b.raison_abonnement) : null,
+    frein_continuer: b.continuer === 'non' ? choix('raison_arret') : null,
     lesquels_outils: texte(b.lesquels_outils), note_recommandation: note010(b.note_recommandation),
     suggestions: texte(b.suggestions), accepte_appel: accepteAppel, telephone,
   };
@@ -2284,6 +2292,8 @@ app.post('/api/feedback/trial', async (req, res) => {
         avis_essai_aide_concrete: ligne.aide_concrete, avis_essai_fonction_utile: pourKlaviyo(ligne.fonction_utile),
         avis_essai_peut_aider_note: peutAider, avis_essai_continuer: ligne.continuer,
         avis_essai_passcrpe_frein: pourKlaviyo(ligne.frein_souscription), avis_essai_accepte_appel: accepteAppel === true,
+        avis_essai_pourquoi_pas_aide: pourKlaviyo(ligne.pourquoi_pas_aide), avis_essai_pourquoi_peu_utilise: pourKlaviyo(ligne.pourquoi_peu_utilise),
+        avis_essai_raison_arret: pourKlaviyo(ligne.frein_continuer),
       }, tel ? { phone_number: tel } : {});
       await klaviyoEvenement(email, 'Avis essai envoyé', { note: noteGlobale, note_recommandation: ligne.note_recommandation,
         frein: pourKlaviyo(ligne.frein_souscription), accepte_appel: accepteAppel === true }, {});

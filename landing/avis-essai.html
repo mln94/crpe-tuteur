@@ -365,7 +365,19 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       if (RDV_URL && !f.src) f.src = urlCalendrier();
     }
     const texteDe = v => (typeof v === 'function' ? v() : v);
-    const abonne = () => answers['continuer'] === 'deja_abonne';
+    // Parcours adaptatif : la suite dépend de « l'application vous a-t-elle aidé(e) ? » (aide_concrete)
+    // et de « souhaiteriez-vous continuer ? » (continuer)
+    const aide = () => answers['aide_concrete'];
+    const aAide = () => ['beaucoup', 'un_peu'].includes(aide());
+    const pasAide = () => aide() === 'pas_vraiment';
+    const peuUtilisee = () => aide() === 'peu_utilisee';
+    const suite = () => answers['continuer'];
+    const abonne = () => suite() === 'deja_abonne';
+    const hesite = () => ['oui', 'peut_etre'].includes(suite());
+    const arrete = () => suite() === 'non';
+    // Avis négatif (pas aidé, ou arrêt pour une raison liée à l'app) : questions et appel tournés vers ce qui n'a pas fonctionné
+    const negatif = () => pasAide() || (arrete() && !['pas_cette_annee', 'pas_le_temps'].includes(answers['raison_arret']));
+    const outilsCites = () => answers['frein_souscription'] === 'autres_outils' || answers['raison_arret'] === 'autres_outils';
     /* ── Questions : fin des 30 jours d'essai de l'application PassCRPE (Quiz CRPE compris) ── */
     const QUESTIONS = [
       {
@@ -379,63 +391,141 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         label: 'Sur une note de 0 à 10, comment évaluez-vous vos 30 jours d\'essai de PassCRPE ?',
       },
       {
-        id: 'avis_app', type: 'textarea',
-        label: 'Qu\'avez-vous pensé de l\'application PassCRPE ?',
-        placeholder: 'Ce qui vous a plu, ce qui vous a gêné…',
-      },
-      {
         id: 'aide_concrete', type: 'radio', required: true,
-        label: 'Est-ce que l\'application vous a concrètement aidé(e) ?',
+        label: 'Est-ce que l\'application vous a concrètement aidé(e) dans votre préparation ?',
         options: ['Oui, beaucoup', 'Oui, un peu', 'Pas vraiment', 'Je l\'ai trop peu utilisée pour le dire'],
         values: ['beaucoup', 'un_peu', 'pas_vraiment', 'peu_utilisee'],
       },
+
+      /* ── A. Elle a aidé (beaucoup ou un peu) ── */
       {
         id: 'fonction_utile', type: 'radio', required: true,
         label: 'Qu\'est-ce qui vous a été le plus utile ?',
-        options: ['Les exercices corrigés par le tuteur IA', 'Le Quiz CRPE', 'Les synthèses de cours', 'Le suivi de ma progression', 'Je l\'ai trop peu utilisée pour le dire', 'Autre'],
-        values: ['exercices_ia', 'quiz', 'syntheses', 'progression', 'peu_utilisee', '__autre__'],
+        options: ['Les exercices corrigés par le tuteur IA', 'Le Quiz CRPE', 'Les synthèses de cours', 'Les sujets blancs corrigés', 'Le suivi de ma progression', 'Autre'],
+        values: ['exercices_ia', 'quiz', 'syntheses', 'sujets_blancs', 'progression', '__autre__'],
         hasOther: true,
+        conditional: aAide,
       },
       {
-        id: 'peut_aider', type: 'curseur', required: true,
-        label: 'Pensez-vous que l\'application peut vous aider à réussir le CRPE ?',
+        id: 'avis_app', type: 'textarea',
+        label: () => aide() === 'beaucoup' ? 'Qu\'est-ce que l\'application vous a apporté, concrètement ?' : 'Qu\'avez-vous le plus apprécié dans l\'application ?',
+        placeholder: 'Une notion enfin comprise, une méthode, un gain de temps…',
+        conditional: aAide,
       },
       {
         id: 'manquait', type: 'textarea',
-        label: 'Qu\'est-ce qui vous a manqué ou freiné(e) dans l\'application ?',
+        label: () => aide() === 'beaucoup' ? 'Qu\'est-ce qui l\'aurait rendue encore plus utile ?' : 'Qu\'est-ce qui vous a manqué pour qu\'elle vous aide davantage ?',
         placeholder: 'Une matière, une fonctionnalité, un bug…',
+        conditional: aAide,
       },
       {
         id: 'calibrage_questions', type: 'radio',
         label: 'Les exercices vous ont-ils semblé trop faciles, trop difficiles ou au bon niveau pour le CRPE ?',
         options: ['Trop faciles', 'Au bon niveau', 'Trop difficiles', 'Ça variait'],
         values: ['trop_faciles', 'bien_calibrees', 'trop_difficiles', 'ca_variait'],
+        conditional: aAide,
+      },
+
+      /* ── B. Elle n'a pas vraiment aidé ── */
+      {
+        id: 'pourquoi_pas_aide', type: 'radio', required: true,
+        label: 'Qu\'est-ce qui a fait qu\'elle ne vous a pas vraiment aidé(e) ?',
+        options: ['Les exercices ne correspondaient pas assez au concours', 'Le niveau était trop facile ou trop difficile', 'Il manquait des matières ou des contenus', 'Les corrections de l\'IA ne m\'ont pas convaincu(e)', 'L\'application n\'était pas pratique à utiliser', 'Autre'],
+        values: ['pas_adapte_concours', 'niveau', 'contenus_manquants', 'corrections_ia', 'ergonomie', '__autre__'],
+        hasOther: true,
+        conditional: pasAide,
       },
       {
+        id: 'detail_aide', type: 'textarea',
+        label: 'Pouvez-vous nous donner un exemple concret ?',
+        desc: 'Un exercice, une correction, un moment où vous avez décroché : c\'est ce qui nous aide le plus à corriger le tir.',
+        placeholder: 'Par exemple : « en maths, les corrections… »',
+        conditional: pasAide,
+      },
+      {
+        id: 'manquait', type: 'textarea',
+        label: 'Qu\'aurait-il fallu pour qu\'elle vous aide vraiment ?',
+        placeholder: 'Une matière, un type d\'exercice, une autre façon de corriger…',
+        conditional: pasAide,
+      },
+
+      /* ── C. Trop peu utilisée ── */
+      {
+        id: 'pourquoi_peu_utilise', type: 'radio', required: true,
+        label: 'Qu\'est-ce qui vous a empêché(e) de l\'utiliser davantage ?',
+        options: ['Je n\'ai pas eu le temps', 'Je ne savais pas par où commencer', 'Je n\'y ai pas trouvé ce que je cherchais', 'Elle ne m\'a pas donné envie d\'y revenir', 'Un problème technique (connexion, bug…)', 'Je prépare le concours autrement', 'Autre'],
+        values: ['pas_le_temps', 'par_ou_commencer', 'pas_trouve', 'pas_envie', 'technique', 'autrement', '__autre__'],
+        hasOther: true,
+        conditional: peuUtilisee,
+      },
+      {
+        id: 'detail_aide', type: 'textarea',
+        label: () => ({
+          pas_le_temps: 'Qu\'est-ce qui vous aurait permis de l\'utiliser malgré un emploi du temps chargé ?',
+          par_ou_commencer: 'Qu\'est-ce qui vous aurait aidé(e) à démarrer ?',
+          pas_trouve: 'Que cherchiez-vous en vous inscrivant ?',
+          pas_envie: 'Qu\'est-ce qui vous a moins plu en la découvrant ?',
+          technique: 'Quel problème avez-vous rencontré ?',
+          autrement: 'Comment préparez-vous le concours ?',
+        })[answers['pourquoi_peu_utilise']] || 'Quelle a été votre première impression en découvrant l\'application ?',
+        placeholder: 'En quelques mots…',
+        conditional: peuUtilisee,
+      },
+
+      {
+        id: 'peut_aider', type: 'curseur', required: true,
+        label: () => peuUtilisee() ? 'D\'après ce que vous en avez vu, pensez-vous que l\'application peut vous aider à réussir le CRPE ?'
+          : pasAide() ? 'Si elle s\'améliorait sur ces points, pensez-vous qu\'elle pourrait vous aider à réussir le CRPE ?'
+          : 'Pensez-vous que l\'application peut vous aider à réussir le CRPE ?',
+      },
+
+      /* ── Et maintenant ? ── */
+      {
         id: 'continuer', type: 'radio', required: true,
-        label: 'Votre essai se termine. Souhaiteriez-vous continuer à utiliser PassCRPE ?',
+        label: 'Votre essai se termine. Souhaitez-vous continuer à utiliser PassCRPE ?',
         options: ['Oui, je suis déjà abonné(e)', 'Oui', 'Peut-être', 'Non'],
         values: ['deja_abonne', 'oui', 'peut_etre', 'non'],
       },
       {
+        id: 'raison_abonnement', type: 'textarea',
+        label: 'Merci ! Qu\'est-ce qui vous a décidé(e) à vous abonner ?',
+        placeholder: 'Une fonctionnalité, un résultat, le prix…',
+        conditional: abonne,
+      },
+      {
         id: 'frein_souscription', type: 'radio', required: true,
-        label: 'Vous ne vous êtes pas abonné(e) : qu\'est-ce qui vous retient de vous abonner ?',
-        options: ['Le prix', 'Je n\'ai pas eu le temps de bien la tester', 'Je ne suis pas sûr(e) qu\'elle m\'aide vraiment', 'Je ne passe pas le concours cette année', 'J\'utilise déjà d\'autres outils', 'Autre'],
-        values: ['prix', 'pas_teste', 'doute_efficacite', 'pas_cette_annee', 'autres_outils', '__autre__'],
+        label: () => suite() === 'oui' ? 'Vous souhaitez continuer : qu\'est-ce qui vous retient encore de vous abonner ?' : 'Qu\'est-ce qui vous fait hésiter ?',
+        options: ['Le prix', 'Je n\'ai pas eu le temps de bien la tester', 'Je ne suis pas sûr(e) qu\'elle m\'aide vraiment', 'Je ne passe pas le concours cette année', 'J\'utilise déjà d\'autres outils', 'Rien, je vais m\'abonner', 'Autre'],
+        values: ['prix', 'pas_teste', 'doute_efficacite', 'pas_cette_annee', 'autres_outils', 'rien', '__autre__'],
         hasOther: true,
-        conditional: () => !abonne(),
+        conditional: hesite,
       },
       {
         id: 'declencheur', type: 'textarea',
-        label: 'Qu\'est-ce qui vous déciderait à vous abonner ?',
-        placeholder: 'Un prix, une fonctionnalité, une garantie…',
-        conditional: () => !abonne(),
+        label: () => answers['frein_souscription'] === 'prix' ? 'Quel prix vous semblerait juste pour PassCRPE ?' : 'Qu\'est-ce qui vous déciderait à vous abonner ?',
+        placeholder: () => answers['frein_souscription'] === 'prix' ? 'Par mois, ou pour toute la préparation…' : 'Une fonctionnalité, une garantie, un prix…',
+        conditional: () => hesite() && answers['frein_souscription'] !== 'rien',
+      },
+      {
+        id: 'raison_arret', type: 'radio', required: true,
+        label: 'Pourquoi ne souhaitez-vous pas continuer ?',
+        options: ['Le prix', 'L\'application ne m\'a pas assez aidé(e)', 'Je n\'ai pas le temps de m\'en servir', 'Je ne passe pas le concours cette année', 'J\'utilise déjà d\'autres outils', 'Autre'],
+        values: ['prix', 'pas_assez_aide', 'pas_le_temps', 'pas_cette_annee', 'autres_outils', '__autre__'],
+        hasOther: true,
+        conditional: arrete,
+      },
+      {
+        id: 'declencheur', type: 'textarea',
+        label: () => answers['raison_arret'] === 'pas_cette_annee' ? 'Quand pensez-vous passer le concours ?' : answers['raison_arret'] === 'prix' ? 'Quel prix vous aurait semblé juste ?' : 'Qu\'est-ce qui vous aurait donné envie de rester ?',
+        placeholder: 'En quelques mots…',
+        conditional: arrete,
       },
       {
         id: 'lesquels_outils', type: 'textarea',
-        label: 'Quels autres outils utilisez-vous pour préparer le CRPE ?',
+        label: () => outilsCites() ? 'Lesquels ? Qu\'y trouvez-vous que PassCRPE ne vous apporte pas ?' : 'Quels autres outils utilisez-vous pour préparer le CRPE ?',
         placeholder: 'Manuels, annales, prépas, autres applications…',
       },
+
       {
         id: 'note_recommandation', type: 'rating', required: true,
         label: 'Sur une note de 0 à 10, recommanderiez-vous PassCRPE à quelqu\'un qui prépare le CRPE ?',
@@ -444,10 +534,13 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         id: 'suggestions', type: 'textarea',
         label: 'Quel outil ou service aimeriez-vous trouver dans PassCRPE ?',
         placeholder: 'Vos idées sont précieuses…',
+        conditional: () => !negatif(),
       },
       {
         id: 'appel', type: 'radio', required: true,
-        label: 'Accepteriez-vous qu\'on vous appelle une quinzaine de minutes pour discuter de votre préparation et voir comment on pourrait continuer à vous aider avec l\'application ?',
+        label: () => negatif()
+          ? 'Accepteriez-vous un appel d\'une quinzaine de minutes pour nous expliquer ce qui n\'a pas fonctionné pour vous ? Cela nous aiderait énormément.'
+          : 'Accepteriez-vous qu\'on vous appelle une quinzaine de minutes pour discuter de votre préparation et voir comment on pourrait continuer à vous aider avec l\'application ?',
         options: ['Oui, avec plaisir', 'Non merci'],
         values: ['oui', 'non'],
       },
@@ -459,6 +552,17 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         conditional: () => answers['appel'] === 'oui',
       },
     ];
+
+    // Changer d'avis en revenant en arrière : les réponses de l'autre branche sont effacées
+    const DEPENDANTES = {
+      aide_concrete: ['fonction_utile', 'avis_app', 'manquait', 'calibrage_questions', 'pourquoi_pas_aide', 'detail_aide', 'pourquoi_peu_utilise'],
+      continuer: ['raison_abonnement', 'frein_souscription', 'declencheur', 'raison_arret'],
+      frein_souscription: ['declencheur'], raison_arret: ['declencheur'], pourquoi_peu_utilise: ['detail_aide'],
+    };
+    function choisirReponse(id, val) {
+      if (answers[id] !== undefined && answers[id] !== val) (DEPENDANTES[id] || []).forEach(k => { delete answers[k]; });
+      answers[id] = val;
+    }
 
     /* ── Questions actives (filtre les conditionnelles) ── */
     function activeQuestions() {
@@ -611,12 +715,12 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
             pill.classList.add('selected');
 
             if (q.hasOther && val === '__autre__') {
-              answers[q.id] = 'Autre';
+              if (!String(answers[q.id] || '').startsWith('Autre')) choisirReponse(q.id, 'Autre');
               el.querySelector('#other-wrap').style.display = 'block';
               el.querySelector('#autre-actions').style.display = 'flex';
               el.querySelector('#autre-input')?.focus({ preventScroll: true });
             } else {
-              answers[q.id] = val;
+              choisirReponse(q.id, val);
               if (q.id === 'appel' && val === 'oui') prechargerCalendrier();
               if (q.hasOther) {
                 el.querySelector('#other-wrap').style.display = 'none';
