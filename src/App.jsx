@@ -10225,6 +10225,14 @@ function AppContent({ authUser }) {
     if (sec) return SOUS_ONGLETS[o]?.[0].id || sec.ecrans[0];
     return ECRANS_APP.includes(o) && o !== 'chat' ? o : 'accueil';
   });
+  // Onglet courant gardé dans l'adresse (?onglet=…) : une actualisation rouvre le même onglet au lieu de l'accueil
+  useEffect(() => {
+    if (activeTab === 'chat') return;                                   // conversation : non rouvrable telle quelle
+    const url = new URL(window.location.href);
+    const defaut = NOUVELLE_APP ? 'accueil' : 'parcours';
+    if (activeTab === defaut) url.searchParams.delete('onglet'); else url.searchParams.set('onglet', activeTab);
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+  }, [activeTab]);
   const [chatMatiere, setChatMatiere] = useState(null);
   const [sessionKey, setSessionKey] = useState(0);
   const [showTopicPicker, setShowTopicPicker] = useState(false);
