@@ -189,6 +189,8 @@ app.post('/api/webhook/paypal', async (req, res) => {
       const customId = event.resource?.custom_id;
       // Paiements du quiz : custom_id « quiz:<id du compte> » ; sinon compte du tuteur IA
       if (customId?.startsWith('quiz:')) await markQuizPaid(customId.slice(5), event.resource?.id);
+      // Packs de sujets blancs : custom_id « examens:<id du compte>:<nombre de sujets> »
+      else if (customId?.startsWith('examens:')) await examenCrediter(event.resource?.supplementary_data?.related_ids?.order_id, event.resource);
       else if (customId) await markUserPaid(customId, null, event.resource?.id);
     }
     res.status(200).json({ received: true });
@@ -1379,9 +1381,9 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
    Les sujets blancs d'entraînement du challenge (Bac + 3 ou Bac + 5 selon le concours du compte), rédigés dans l'app et corrigés
    par l'IA comme dans le challenge : 4 versions par sujet, seuls les exercices modifiés sont recorrigés, réponses en texte ou en photos.
    Sujets proposés : mathématiques et français, plus les 3 domaines choisis (Bac + 3) ou les 4 disciplines de l'épreuve écrite
-   d'application (Bac + 5), aux niveaux facile et intermédiaire. Accès : abonnés PassCRPE, mois d'essai ou semaine offerte en cours.
-   Quota : EXAMEN_SUJETS_INCLUS sujets commencés par compte (une ligne dans examens_reponses), plus
-   app_metadata.examens_sujets_supplementaires (packs, posé côté serveur). Un sujet commencé reste ouvert ; les autres se bloquent
+   d'application (Bac + 5), aux niveaux facile et intermédiaire. EXAMEN_SUJETS_INCLUS sujets pour les abonnés PassCRPE (mois d'essai
+   ou semaine offerte compris), plus les packs payés (examens_achats, PayPal, sans abonnement, ‑20 % pour les abonnés) et
+   app_metadata.examens_sujets_supplementaires (ajout à la main). Quota : sujets commencés par compte (une ligne dans examens_reponses). Un sujet commencé reste ouvert ; les autres se bloquent
    quand le quota est atteint. Code de saisie et de soumission repris du challenge (tables et règles séparées). */
 const EXAMEN_SUJETS_INCLUS = 2;
 const EXAMEN_SYSTEME_ANALYSE = CHALLENGE_SYSTEME_ANALYSE.replace('Un candidat du challenge PassCRPE « La Copie Parfaite avant Noël » te soumet des exercices de sa copie',
@@ -1407,7 +1409,32 @@ async function examenAcces(userId) {
   if ((passOffre7Fin(p?.passcrpe_offre7_activee_at) || 0) > Date.now()) return 'essai';
   return null;
 }
-const examenQuota = user => EXAMEN_SUJETS_INCLUS + Math.max(0, Number(user?.app_metadata?.examens_sujets_supplementaires) || 0);
+// Packs : prix TTC en euros (paiement unique PayPal), ‑20 % pour les abonnés PassCRPE (crpe_paid)
+const EXAMEN_PACKS = { 1: { prix: '3.99', abonne: '3.19' }, 5: { prix: '17.99', abonne: '14.39' }, 10: { prix: '29.99', abonne: '23.99' } };
+async function examenAchetes(userId) {
+  const { data, error } = await supabaseAdmin.from('examens_achats').select('nb_sujets').eq('user_id', userId).eq('statut', 'paye');
+  if (error) throw new Error(error.message);
+  return (data || []).reduce((t, a) => t + a.nb_sujets, 0);
+}
+// Sujets du compte : EXAMEN_SUJETS_INCLUS avec l'abonnement (ou l'essai), plus ceux ajoutés à la main et les packs payés (sans date limite)
+async function examenDroits(user) {
+  const [acces, achetes] = await Promise.all([examenAcces(user.id), examenAchetes(user.id)]);
+  const ajoutes = Math.max(0, Number(user?.app_metadata?.examens_sujets_supplementaires) || 0);
+  const inclus = acces ? EXAMEN_SUJETS_INCLUS : 0;
+  return { acces, achetes, ajoutes, inclus, quota: inclus + ajoutes + achetes, ouvert: !!acces || achetes + ajoutes > 0 };
+}
+// Paiement capturé (page ou webhook) : la commande en attente passe « paye », une seule fois, si le montant est le bon
+async function examenCrediter(orderId, cap) {
+  if (!orderId || !cap?.id) return;
+  const { data: a, error } = await supabaseAdmin.from('examens_achats').select('id, montant, statut').eq('paypal_order_id', orderId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!a) { console.error('[examens achat] commande inconnue', orderId); return; }
+  if (a.statut === 'paye') return;
+  if (Number(cap.amount?.value) !== Number(a.montant) || cap.amount?.currency_code !== 'EUR') { console.error('[examens achat] montant inattendu', orderId, cap.amount); return; }
+  const { error: e2 } = await supabaseAdmin.from('examens_achats').update({ statut: 'paye', paypal_capture_id: cap.id, paye_at: new Date().toISOString() })
+    .eq('id', a.id).eq('statut', 'en_attente');
+  if (e2 && e2.code !== '23505') throw new Error(e2.message);
+}
 async function examenLignes(userId, colonnes = 'sujet, nb_soumissions, analyses, derniere_note, note_definitive, commence_at') {
   const { data, error } = await supabaseAdmin.from('examens_reponses').select(colonnes).eq('user_id', userId);
   if (error) throw new Error(error.message);
@@ -1420,15 +1447,84 @@ async function examenAutorise(req, res, { commence = true } = {}) {
   if (!CONCOURS_VALIDES.has(user.user_metadata?.concours)) { res.status(403).json({ error: 'Indiquez d’abord votre concours dans votre compte.', code: 'concours' }); return null; }
   const sujet = examenSujet(req.params.id, user.user_metadata);
   if (!sujet) { res.status(404).json({ error: 'Sujet introuvable.' }); return null; }
-  const acces = await examenAcces(user.id);
-  if (!acces) { res.status(402).json({ error: 'Les sujets blancs corrigés sont inclus dans l’abonnement PassCRPE.', code: 'abonnement' }); return null; }
+  const droits = await examenDroits(user);
+  if (!droits.ouvert) { res.status(402).json({ error: 'Les sujets blancs corrigés sont inclus dans l’abonnement PassCRPE, ou disponibles en packs.', code: 'abonnement' }); return null; }
   if (commence) {
     const { data, error } = await supabaseAdmin.from('examens_reponses').select('id').eq('user_id', user.id).eq('sujet', sujet.cle).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) { res.status(403).json({ error: 'Commencez d’abord ce sujet.', code: 'non_commence' }); return null; }
   }
-  return { user, sujet, acces };
+  return { user, sujet, droits };
 }
+
+// Packs proposés au compte (prix abonné si crpe_paid)
+async function examenAbonne(userId) {
+  const { data, error } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid').eq('user_id', userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.crpe_paid === true;
+}
+app.get('/api/examens/packs', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Connexion requise.' });
+    const abonne = await examenAbonne(user.id);
+    res.set('Cache-Control', 'no-store');
+    res.json({ abonne, remise_pct: 20, max_analyses: CHALLENGE_MAX_ANALYSES, packs: Object.entries(EXAMEN_PACKS).map(([nb, p]) => ({ nb: Number(nb),
+      prix: abonne ? p.abonne : p.prix, prix_normal: p.prix, par_sujet: (Number(abonne ? p.abonne : p.prix) / Number(nb)).toFixed(2) })) });
+  } catch (err) {
+    console.error('[examens packs]', err.message);
+    res.status(500).json({ error: 'Les packs n’ont pas pu être chargés. Réessayez.' });
+  }
+});
+// Commande PayPal d'un pack : prix calculé par le serveur, commande gardée « en_attente » dans examens_achats
+app.post('/api/examens/paypal/create-order', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Connexion requise.' });
+    const nb = Number(req.body?.nb), pack = EXAMEN_PACKS[nb];
+    if (!pack) return res.status(400).json({ error: 'Pack inconnu.' });
+    const abonne = await examenAbonne(user.id), montant = abonne ? pack.abonne : pack.prix;
+    const accessToken = await getPaypalAccessToken();
+    const orderRes = await fetch(`${PAYPAL_API_BASE}/v2/checkout/orders`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intent: 'CAPTURE', purchase_units: [{ custom_id: `examens:${user.id}:${nb}`,
+        description: `PassCRPE · ${nb} sujet${nb > 1 ? 's' : ''} blanc${nb > 1 ? 's' : ''} corrigé${nb > 1 ? 's' : ''} par l'IA`, amount: { currency_code: 'EUR', value: montant } }] }),
+    });
+    const order = await orderRes.json();
+    if (!orderRes.ok) throw new Error(order.message || 'Erreur PayPal');
+    const { error } = await supabaseAdmin.from('examens_achats').insert({ user_id: user.id, email: String(user.email || '').toLowerCase(), nb_sujets: nb,
+      montant, remise_abonne: abonne, paypal_order_id: order.id });
+    if (error) throw new Error(error.message);
+    res.json({ id: order.id });
+  } catch (err) {
+    console.error('[examens PayPal create-order]', err.message);
+    res.status(500).json({ error: 'Le paiement n’a pas pu être préparé. Réessayez.' });
+  }
+});
+app.post('/api/examens/paypal/capture-order', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Connexion requise.' });
+    const orderID = String(req.body?.orderID || '');
+    if (!orderID) return res.status(400).json({ error: 'orderID manquant' });
+    const { data: a } = await supabaseAdmin.from('examens_achats').select('user_id').eq('paypal_order_id', orderID).maybeSingle();
+    if (!a || a.user_id !== user.id) return res.status(404).json({ error: 'Commande inconnue.' });
+    const accessToken = await getPaypalAccessToken();
+    const captureRes = await fetch(`${PAYPAL_API_BASE}/v2/checkout/orders/${encodeURIComponent(orderID)}/capture`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    });
+    const capture = await captureRes.json();
+    if (!captureRes.ok) throw new Error(capture.message || 'Erreur de capture PayPal');
+    const cap = capture.purchase_units?.[0]?.payments?.captures?.[0];
+    if (capture.status === 'COMPLETED' && cap?.custom_id?.startsWith(`examens:${user.id}:`)) await examenCrediter(orderID, cap);
+    res.json({ status: capture.status, achetes: await examenAchetes(user.id) });
+  } catch (err) {
+    console.error('[examens PayPal capture-order]', err.message);
+    res.status(500).json({ error: 'Le paiement n’a pas pu être confirmé. Si vous avez été débité, écrivez-nous : contact@passcrpe.fr.' });
+  }
+});
 
 // Liste des sujets du compte, avec leur état et le quota
 app.get('/api/examens/sujets', async (req, res) => {
@@ -1436,8 +1532,8 @@ app.get('/api/examens/sujets', async (req, res) => {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Connexion requise.' });
     const meta = user.user_metadata || {};
-    const [acces, lignes] = await Promise.all([examenAcces(user.id), examenLignes(user.id)]);
-    const quota = examenQuota(user), utilises = lignes.length, bac = examenBac(meta);
+    const [droits, lignes] = await Promise.all([examenDroits(user), examenLignes(user.id)]);
+    const { acces, quota } = droits, utilises = lignes.length, bac = examenBac(meta);
     const libelle = Object.fromEntries(ENTRAINEMENT_MATIERES);
     const matieres = examenMatieres(meta).map(m => ({ matiere: m, libelle: libelle[m], application: entrainementApplication(bac, m),
       sujets: Object.keys(ENTRAINEMENT_NIVEAUX).map(n => {
@@ -1445,10 +1541,10 @@ app.get('/api/examens/sujets', async (req, res) => {
         return { id: sj.id, niveau: n, libelle_niveau: ENTRAINEMENT_LIBELLES_NIVEAU[n], nb_exercices: sj.questions.length,
           commence: !!r, commence_at: r?.commence_at || null, nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0,
           derniere_note: r?.derniere_note ?? null, meilleure_note: challengeMeilleureNote(r?.analyses),
-          bloque: !r && (!acces || utilises >= quota) };
+          bloque: !r && utilises >= quota };
       }) }));
     res.set('Cache-Control', 'no-store');
-    res.json({ acces, concours: meta.concours || null, concours_manquant: !CONCOURS_VALIDES.has(meta.concours), bac,
+    res.json({ acces, ouvert: droits.ouvert, inclus: droits.inclus, achetes: droits.achetes + droits.ajoutes, concours: meta.concours || null, concours_manquant: !CONCOURS_VALIDES.has(meta.concours), bac,
       quota, utilises, restants: Math.max(0, quota - utilises), max_analyses: CHALLENGE_MAX_ANALYSES, note_validee: CHALLENGE_NOTE_VALIDEE, matieres });
   } catch (err) {
     console.error('[examens sujets]', err.message);
@@ -1462,8 +1558,8 @@ app.post('/api/examens/commencer/:id', async (req, res) => {
     const ok = await examenAutorise(req, res, { commence: false }); if (!ok) return;
     const lignes = await examenLignes(ok.user.id, 'sujet');
     if (lignes.some(l => l.sujet === ok.sujet.cle)) return res.json({ ok: true, deja: true });
-    const quota = examenQuota(ok.user);
-    if (lignes.length >= quota) return res.status(402).json({ error: `Vos ${quota} sujets inclus sont déjà commencés.`, code: 'quota' });
+    const quota = ok.droits.quota;
+    if (lignes.length >= quota) return res.status(402).json({ error: `Vos ${quota} sujets sont déjà commencés : ajoutez un pack pour en ouvrir d'autres.`, code: 'quota' });
     const { error } = await supabaseAdmin.from('examens_reponses').insert({ user_id: ok.user.id, email: String(ok.user.email || '').toLowerCase(), sujet: ok.sujet.cle });
     if (error && error.code !== '23505') throw new Error(error.message);
     res.json({ ok: true, utilises: lignes.length + 1, quota });

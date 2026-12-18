@@ -8713,7 +8713,7 @@ function examenCompresser(fichier) {
   });
 }
 
-function ExamensBlancsSection({ onOuvrir, onAbonner, carte }) {
+function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
   const [d, setD] = useState(null);
   const [erreur, setErreur] = useState(null);
   const [confirmer, setConfirmer] = useState(null); // sujet à commencer
@@ -8728,8 +8728,7 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, carte }) {
   };
   const choisir = (s, m) => {
     if (s.commence) return onOuvrir(s.id);
-    if (!d.acces) return onAbonner();
-    if (s.bloque) return;
+    if (s.bloque) return d.ouvert ? onPacks() : onAbonner();
     setConfirmer({ ...s, matiere: m });
   };
   return (
@@ -8737,19 +8736,22 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, carte }) {
       <span className="text-xs font-extrabold text-rose-600">Sujets blancs · Corrigés par l'IA</span>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-lg font-bold text-gray-900 mt-0.5">Vos sujets blancs</h2>
-        {d?.acces && <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2.5 py-0.5">{d.utilises} / {d.quota} sujets utilisés</span>}
+        {d?.ouvert && <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2.5 py-0.5">{d.utilises} / {d.quota} sujets utilisés</span>}
       </div>
       <p className="text-sm text-gray-500 mt-1 leading-relaxed">
         Un sujet blanc complet {d ? `(Bac + ${d.bac})` : ''}, à télécharger et à rédiger ici, en texte ou en photo de votre copie. L'IA le corrige exercice par exercice,
-        avec une note sur 20 : jusqu'à {d?.max_analyses || 4} versions corrigées par sujet. <b className="text-gray-700">{d?.quota || 2} sujets au choix sont inclus dans votre abonnement</b> ; dès qu'ils sont commencés, les autres se bloquent.
+        avec une note sur 20 : jusqu'à {d?.max_analyses || 4} versions corrigées par sujet. <b className="text-gray-700">2 sujets au choix sont inclus dans l'abonnement</b> ; quand vos sujets sont commencés, les autres se bloquent, et vous pouvez en ajouter avec un pack.
       </p>
       {erreur && <p className="mt-2 text-sm text-red-600">{erreur}</p>}
       {!d && !erreur && <p className="mt-3 text-sm text-gray-400">Chargement des sujets…</p>}
       {d?.concours_manquant && <p className="mt-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Indiquez votre concours dans votre compte pour voir les sujets de votre épreuve.</p>}
       {d && !d.acces && (
         <div className="mt-3 rounded-xl bg-indigo-50 border border-indigo-100 px-4 py-3 flex flex-wrap items-center gap-3">
-          <p className="flex-1 min-w-[220px] text-sm text-indigo-900">🔒 Les sujets blancs corrigés par l'IA sont inclus dans l'abonnement PassCRPE : {d.quota} sujets au choix, corrigés jusqu'à {d.max_analyses} fois chacun.</p>
-          <button onClick={onAbonner} className="text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl px-4 py-2">Débloquer mes sujets</button>
+          <p className="flex-1 min-w-[220px] text-sm text-indigo-900">{d.ouvert ? `Vous avez ${d.achetes} sujet${d.achetes > 1 ? 's' : ''} acheté${d.achetes > 1 ? 's' : ''}. ` : '🔒 '}Avec l'abonnement PassCRPE, 2 sujets au choix sont inclus, et les packs sont 20 % moins chers.</p>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={onAbonner} className="text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl px-4 py-2">M'abonner</button>
+            <button onClick={onPacks} className="text-sm font-bold text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-50 rounded-xl px-4 py-2">Acheter des sujets sans abonnement</button>
+          </div>
         </div>
       )}
       {d && !d.concours_manquant && d.matieres.map(m => (
@@ -8757,9 +8759,9 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, carte }) {
           <h3 className="text-[15px] font-bold text-gray-900 border-b border-gray-100 pb-1.5 mb-2">{EXAMEN_ICONES[m.matiere] || '📄'} {m.libelle}{m.application ? <span className="text-xs font-semibold text-gray-500"> · épreuve écrite d'application</span> : null}</h3>
           <div className="grid gap-2 sm:grid-cols-2">
             {m.sujets.map(s => {
-              const etat = s.commence ? 'commence' : !d.acces || s.bloque ? 'bloque' : 'dispo';
+              const etat = s.commence ? 'commence' : s.bloque ? 'bloque' : 'dispo';
               return (
-                <button key={s.id} onClick={() => choisir(s, m)} disabled={etat === 'bloque' && d.acces}
+                <button key={s.id} onClick={() => choisir(s, m)}
                   className={`text-left rounded-xl border-[1.5px] px-3.5 py-2.5 transition-colors ${etat === 'commence' ? 'border-indigo-400 bg-indigo-50/60 hover:bg-indigo-50' : etat === 'dispo' ? 'border-gray-200 bg-white hover:border-indigo-300' : 'border-dashed border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed'}`}>
                   <span className="flex items-center justify-between gap-2">
                     <span className={`text-sm font-bold ${etat === 'bloque' ? 'text-gray-400' : 'text-gray-900'}`}>Niveau {s.libelle_niveau.toLowerCase()}</span>
@@ -8769,7 +8771,7 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, carte }) {
                   </span>
                   <span className="block text-xs text-gray-500 mt-0.5">
                     {s.commence ? `${s.nb_analyses} / ${d.max_analyses} versions corrigées${s.meilleure_note != null ? ` · meilleure note ${examenNote(s.meilleure_note)} / 20` : ''} · Continuer →`
-                      : `${s.nb_exercices} exercices · ${etat === 'dispo' ? 'Commencer ce sujet →' : d.acces ? 'Vos sujets inclus sont utilisés' : 'Inclus dans l’abonnement'}`}
+                      : `${s.nb_exercices} exercices · ${etat === 'dispo' ? 'Commencer ce sujet →' : d.ouvert ? 'Ajouter un sujet avec un pack →' : 'Inclus dans l’abonnement'}`}
                   </span>
                 </button>
               );
@@ -8777,10 +8779,13 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, carte }) {
           </div>
         </div>
       ))}
-      {d?.acces && (
-        <div className={`mt-5 rounded-xl px-4 py-3 border ${d.restants === 0 ? 'bg-amber-50 border-amber-200' : 'bg-gray-50 border-gray-200'}`}>
-          <p className="text-sm font-bold text-gray-900">Besoin de plus de sujets ?</p>
-          <p className="text-[13px] text-gray-600 mt-0.5">{d.restants === 0 ? `Vos ${d.quota} sujets inclus sont commencés. ` : ''}Des packs de sujets blancs corrigés par l'IA arrivent bientôt : vous choisirez combien de sujets ajouter, avec le prix affiché clairement avant tout achat.</p>
+      {d?.ouvert && (
+        <div className={`mt-5 rounded-xl px-4 py-3 border flex flex-wrap items-center gap-3 ${d.restants === 0 ? 'bg-amber-50 border-amber-200' : 'bg-gray-50 border-gray-200'}`}>
+          <div className="flex-1 min-w-[220px]">
+            <p className="text-sm font-bold text-gray-900">Besoin de plus de sujets ?</p>
+            <p className="text-[13px] text-gray-600 mt-0.5">{d.restants === 0 ? `Vos ${d.quota} sujets sont commencés. ` : `Il vous reste ${d.restants} sujet${d.restants > 1 ? 's' : ''} à commencer. `}Ajoutez 1, 5 ou 10 sujets corrigés par l'IA, en paiement unique{d.acces === 'abonnement' ? ', avec 20 % de remise abonné' : ''}.</p>
+          </div>
+          <button onClick={onPacks} className="text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl px-4 py-2">Voir les packs</button>
         </div>
       )}
       {confirmer && (
@@ -8988,7 +8993,95 @@ function ExamenSujetView({ id, onRetour }) {
   );
 }
 
+// Page des packs de sujets blancs (onglet Examens blancs) : paiement unique PayPal, prix calculé par le serveur
+function ExamenPacksView({ onRetour }) {
+  const [d, setD] = useState(null);
+  const [erreur, setErreur] = useState(null);
+  const [choix, setChoix] = useState(5);
+  const [paye, setPaye] = useState(null);
+  const [paiement, setPaiement] = useState(false);
+  const [sdkPret, setSdkPret] = useState(!!window.paypal?.Buttons);
+  const zonePaypal = useRef(null), zoneCarte = useRef(null);
+  useEffect(() => { quizApi('/api/examens/packs').then(setD, e => setErreur(e.message)); }, []);
+  useEffect(() => {
+    if (sdkPret) return;
+    const i = setInterval(() => { if (window.paypal?.Buttons) { setSdkPret(true); clearInterval(i); } }, 200);
+    const t = setTimeout(() => { clearInterval(i); if (!window.paypal?.Buttons) setErreur("Le module de paiement PayPal n'a pas pu se charger. Rechargez la page."); }, 10000);
+    return () => { clearInterval(i); clearTimeout(t); };
+  }, [sdkPret]);
+  useEffect(() => {
+    if (!sdkPret || !d || paye || !zonePaypal.current) return;
+    zonePaypal.current.innerHTML = ''; if (zoneCarte.current) zoneCarte.current.innerHTML = '';
+    const createOrder = async () => { setErreur(null); const x = await quizApi('/api/examens/paypal/create-order', { method: 'POST', body: JSON.stringify({ nb: choix }) }); return x.id; };
+    const onApprove = async (data) => {
+      setPaiement(true);
+      try {
+        const x = await quizApi('/api/examens/paypal/capture-order', { method: 'POST', body: JSON.stringify({ orderID: data.orderID }) });
+        if (x.status !== 'COMPLETED') throw new Error('Paiement non confirmé. Si vous avez été débité, écrivez-nous : contact@passcrpe.fr.');
+        setPaye(choix);
+      } catch (e) { setErreur(e.message); }
+      finally { setPaiement(false); }
+    };
+    const onError = () => setErreur('Une erreur est survenue avec PayPal. Réessayez.');
+    const boutons = [
+      [window.paypal.Buttons({ fundingSource: window.paypal.FUNDING.PAYPAL, style: { layout: 'horizontal', color: 'blue', shape: 'pill', label: 'pay', height: 45 }, createOrder, onApprove, onError }), zonePaypal.current],
+      [window.paypal.Buttons({ fundingSource: window.paypal.FUNDING.CARD, style: { layout: 'horizontal', color: 'black', shape: 'pill', label: 'pay', height: 45 }, createOrder, onApprove, onError }), zoneCarte.current],
+    ];
+    boutons.forEach(([b, z]) => { if (z && b.isEligible()) b.render(z); });
+    return () => boutons.forEach(([b]) => { try { b.close(); } catch { /* déjà fermé */ } });
+  }, [sdkPret, d, choix, paye]);
+  const p = d?.packs.find(x => x.nb === choix);
+  const eur = (v) => `${String(v).replace('.', ',')} €`;
+  const carte = 'bg-white border border-gray-200 rounded-[18px] px-5 py-[18px] mb-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]';
+  return (
+    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+      <button onClick={onRetour} className="text-[13px] font-bold text-indigo-700 hover:text-indigo-900">← Mes sujets blancs</button>
+      <h1 className="text-[24px] font-bold text-gray-900 tracking-tight mt-2">Ajouter des sujets blancs corrigés</h1>
+      <p className="text-sm text-gray-500 mt-1 mb-4 leading-relaxed max-w-2xl">Vous ne payez pas seulement un sujet : vous payez sa <b className="text-gray-700">correction détaillée par l'IA</b>. Chaque sujet comprend le sujet complet en PDF, la rédaction dans l'app (en texte ou en photo de votre copie) et <b className="text-gray-700">jusqu'à {d?.max_analyses || 4} versions corrigées</b>, exercice par exercice, avec une note sur 20.</p>
+      {erreur && <p className="mb-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{erreur}</p>}
+      {!d && !erreur && <p className="text-sm text-gray-400">Chargement des packs…</p>}
+      {paye ? (
+        <section className={`${carte} border-emerald-200`}>
+          <h2 className="text-lg font-bold text-emerald-700">✓ Paiement confirmé</h2>
+          <p className="text-sm text-gray-600 mt-1">{paye} sujet{paye > 1 ? 's' : ''} {paye > 1 ? 'ont été ajoutés' : 'a été ajouté'} à votre compte. Choisissez-les dans la liste de vos sujets blancs.</p>
+          <button onClick={onRetour} className="mt-3 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl px-4 py-2">Choisir mes sujets</button>
+        </section>
+      ) : d && (<>
+        {d.abonne && <p className="mb-3 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 inline-block">🎁 Abonné PassCRPE : ‑{d.remise_pct} % sur tous les packs</p>}
+        <div className="grid gap-3 sm:grid-cols-3 max-w-3xl">
+          {d.packs.map(x => {
+            const on = x.nb === choix;
+            return (
+              <button key={x.nb} onClick={() => setChoix(x.nb)} disabled={paiement}
+                className={`relative text-left rounded-2xl border-2 px-4 py-4 transition-colors ${on ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200 bg-white hover:border-indigo-300'}`}>
+                {x.nb === 10 && <span className="absolute -top-2.5 right-3 text-[11px] font-bold text-white bg-rose-500 rounded-full px-2 py-0.5">Le moins cher par sujet</span>}
+                <span className="block text-sm font-bold text-gray-900">{x.nb} sujet{x.nb > 1 ? 's' : ''}</span>
+                <span className="block mt-1"><b className="text-2xl font-black text-indigo-700">{eur(x.prix)}</b>{d.abonne && <s className="ml-2 text-sm text-gray-400">{eur(x.prix_normal)}</s>}</span>
+                <span className="block text-xs text-gray-500 mt-0.5">soit {eur(x.par_sujet)} par sujet</span>
+              </button>
+            );
+          })}
+        </div>
+        <section className={`${carte} max-w-3xl mt-4`}>
+          <p className="text-sm text-gray-700"><b>Récapitulatif :</b> {p?.nb} sujet{p?.nb > 1 ? 's' : ''} blanc{p?.nb > 1 ? 's' : ''} corrigé{p?.nb > 1 ? 's' : ''} par l'IA · <b>{p && eur(p.prix)} TTC</b>, en une seule fois.</p>
+          <ul className="text-[13px] text-gray-600 mt-2 space-y-0.5 list-disc pl-5">
+            <li>Paiement unique : ce n'est pas un abonnement, rien ne sera prélevé ensuite.</li>
+            <li>Les sujets s'ajoutent à votre compte, sans date limite, et restent utilisables même sans abonnement.</li>
+            <li>Vous choisissez chaque sujet (matière et niveau) au moment de le commencer.</li>
+          </ul>
+          <div className="mt-4 max-w-sm space-y-2">
+            {paiement && <p className="text-sm text-indigo-700">Confirmation du paiement…</p>}
+            <div ref={zonePaypal} />
+            <div ref={zoneCarte} />
+          </div>
+        </section>
+      </>)}
+    </div>
+  );
+}
+
 function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths, onPaymentConfirmed }) {
+  const [packs, setPacks] = useState(false);
   const [examen, setExamen] = useState(null); // sujet blanc ouvert
   const [showPaywall, setShowPaywall] = useState(false);
   const g = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
@@ -8998,6 +9091,7 @@ function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths, onPa
   const eps = epreuvesEcrit(profile?.concours);
   const tout = somme(GROUPES_PARCOURS), pctTout = tout.total ? Math.round(tout.acquises / tout.total * 100) : 0;
   if (examen) return <ExamenSujetView id={examen} onRetour={() => setExamen(null)} />;
+  if (packs) return <ExamenPacksView onRetour={() => setPacks(false)} />;
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
       {showPaywall && (
@@ -9006,7 +9100,7 @@ function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths, onPa
       <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Examens blancs</h1>
       <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">Votre préparation organisée par épreuve du concours{profile?.concours ? ` (${profile.concours.replace('Concours externe et externe spécial — ', 'externe ')})` : ''} : les notions de chaque épreuve écrite, puis les épreuves passées et l'admission.</p>
 
-      <ExamensBlancsSection carte={carte} onOuvrir={setExamen} onAbonner={() => setShowPaywall(true)} />
+      <ExamensBlancsSection carte={carte} onOuvrir={setExamen} onAbonner={() => setShowPaywall(true)} onPacks={() => setPacks(true)} />
 
       <section className={carte}>
         <span className="text-xs font-extrabold text-rose-600">Étape 1 · Admissibilité</span>
