@@ -10,6 +10,7 @@ import { createHash, createHmac, randomBytes } from 'crypto';
 import { registerEntraineurRoutes } from './entraineur/routes.js';
 import QUIZ_SUJETS from './data/quiz-sujets.js';
 import CHALLENGE_ENONCES from './data/challenge-enonces.js';
+import EXAMENS_SUJETS from './data/examens-sujets.js';
 
 config();
 
@@ -1145,7 +1146,7 @@ async function challengeAnalyser(user, sujet, questions, reponses, analysesAvant
     (correction[q.id] ? `\n\nTa correction précédente de cet exercice (signale en une demi-phrase ce qui a progressé ou non) :\n${correction[q.id]}` : '') + '\n</exercice>').join('\n\n');
   const libre = questions.some(q => q.id === 'copie');
   // Texte du sujet plutôt que son PDF : environ 4 fois moins de tokens d'entrée (un PDF est lu page par page, texte + image)
-  const enonce = sujet.entrainement ? CHALLENGE_ENONCES[challengeCheminPdf(sujet).split('/').pop()] : null;
+  const enonce = sujet.enonce || (sujet.entrainement ? CHALLENGE_ENONCES[challengeCheminPdf(sujet).split('/').pop()] : null);
   const consigne = `Sujet : ${challengeTitre(sujet)}. ${sujet.bonus ? "Exercices d'entraînement : l'énoncé complet de chaque exercice figure dans sa consigne."
     : sujet.entrainement ? `Le sujet complet (documents, questions et barème) est ${enonce ? 'entre les balises <sujet> ci-dessus' : 'dans le PDF joint'}. Chaque exercice de la copie correspond à un exercice du sujet : le candidat y répond aux questions de cet exercice en reprenant leur numérotation ; rattache chaque réponse à sa question.`
     : libre ? "Le sujet complet (documents, questions et barème) est dans le PDF joint. Le candidat a rédigé sa copie d'un seul tenant, en reprenant la numérotation du sujet : rattache chaque réponse à sa question."
@@ -1378,10 +1379,11 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
 });
 
 /* ── Examens blancs de l'app PassCRPE (onglet « Examens blancs ») ──
-   Les sujets blancs d'entraînement du challenge (Bac + 3 ou Bac + 5 selon le concours du compte), rédigés dans l'app et corrigés
+   Sujets propres à l'onglet (Bac + 3 ou Bac + 5 selon le concours du compte), générés par scripts/examens_sujets/construire.py
+   (PDF dans le bucket du challenge, dossier examens/bac3|bac5 ; textes et images authentiques), rédigés dans l'app et corrigés
    par l'IA comme dans le challenge : 4 versions par sujet, seuls les exercices modifiés sont recorrigés, réponses en texte ou en photos.
-   Sujets proposés : mathématiques et français, plus les 3 domaines choisis (Bac + 3) ou les 4 disciplines de l'épreuve écrite
-   d'application (Bac + 5), aux niveaux facile et intermédiaire. EXAMEN_SUJETS_INCLUS sujets pour les abonnés PassCRPE (mois d'essai
+   Sujets proposés : Bac + 3, mathématiques et français plus les 3 domaines choisis ; Bac + 5, mathématiques et français pour
+   l'instant ; aux niveaux intermédiaire et difficile. EXAMEN_SUJETS_INCLUS sujets pour les abonnés PassCRPE (mois d'essai
    compris), plus les packs payés (examens_achats, PayPal, sans abonnement, ‑20 % pour les abonnés) et
    app_metadata.examens_sujets_supplementaires (ajout à la main). Quota : sujets commencés par compte (une ligne dans examens_reponses). Un sujet commencé reste ouvert ; les autres se bloquent
    quand le quota est atteint. Code de saisie et de soumission repris du challenge (tables et règles séparées). */
@@ -1389,17 +1391,28 @@ const EXAMEN_SUJETS_INCLUS = 2;
 const EXAMEN_SYSTEME_ANALYSE = CHALLENGE_SYSTEME_ANALYSE.replace('Un candidat du challenge PassCRPE « La Copie Parfaite avant Noël » te soumet des exercices de sa copie',
   "Un candidat qui prépare le CRPE avec PassCRPE te soumet des exercices de sa copie d'un sujet blanc");
 const EXAMEN_DOMAINES = { hg: 'Histoire-Geographie', sciences: 'Sciences-Technologie', arts: 'Arts', lv: 'Anglais' };
-const EXAMEN_APPLICATIONS_BAC5 = ['Histoire-Geographie', 'EMC', 'Sciences-Technologie', 'Arts'];
+const EXAMEN_NIVEAUX = { intermediaire: 'Intermédiaire', difficile: 'Difficile' };
+const EXAMEN_LIBELLES = { 'Histoire-Geographie': 'Histoire-géographie et EMC' };
 // Comme dans l'app : seul le concours externe Bac + 3 passe les épreuves Bac + 3
 const examenBac = meta => /Bac\+3/.test(meta?.concours || '') ? '3' : '5';
 const examenMatieres = meta => examenBac(meta) === '3'
   ? ['Maths', 'Francais', ...(domainesValides(meta?.domaines) ? DOMAINES_ECRIT.filter(d => meta.domaines.includes(d)) : DOMAINES_ECRIT).map(d => EXAMEN_DOMAINES[d])]
-  : ['Maths', 'Francais', ...EXAMEN_APPLICATIONS_BAC5];
-// Sujet « ent-<Matière>-<niveau> » pour le compte, s'il fait partie de ses matières
+  : ['Maths', 'Francais'];
+const examenLibelle = matiere => EXAMEN_LIBELLES[matiere] || Object.fromEntries(ENTRAINEMENT_MATIERES)[matiere] || matiere;
+// Sujet « ent-<Matière>-<niveau> » pour le compte, s'il fait partie de ses matières (data/examens-sujets.js)
 function examenSujet(id, meta) {
-  const bac = examenBac(meta), sj = entrainementSujet(id, { concours: bac === '3' ? CONCOURS_BAC3 : 'Bac+5' });
-  if (!sj || !examenMatieres(meta).includes(sj.matiere)) return null;
-  return { ...sj, examen: true, cle: `examen-bac${bac}-${sj.matiere.toLowerCase()}-${sj.niveau}` };
+  const m = /^ent-([A-Za-z-]+)-(intermediaire|difficile)$/.exec(String(id || '')), bac = examenBac(meta);
+  if (!m || !examenMatieres(meta).includes(m[1])) return null;
+  const d = EXAMENS_SUJETS[`${bac}-${m[1]}-${m[2]}`];
+  if (!d) return null;
+  const libelle = examenLibelle(m[1]);
+  return { id, cle: `examen-bac${bac}-${m[1].toLowerCase()}-${m[2]}`, entrainement: true, examen: true, matiere: m[1], niveau: m[2], bac,
+    titre: `${libelle} · niveau ${EXAMEN_NIVEAUX[m[2]].toLowerCase()} · Bac + ${bac}`, pdf: d.pdf, nomPdf: `PassCRPE-${d.nom}`, enonce: d.enonce,
+    questions: d.exercices.map((e, i) => {
+      const [titre, points] = e.split('|');
+      return { id: `e${i + 1}`, partie: libelle, titre: `${titre} (${points})`, max: 20000,
+        consigne: "Rédigez ici vos réponses à toutes les questions de cette partie, en reprenant leur numérotation (1, 2, 3 a…)." };
+    }) };
 }
 async function examenAcces(userId) {
   const { data: p, error } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, date_debut_essai').eq('user_id', userId).maybeSingle();
@@ -1533,11 +1546,10 @@ app.get('/api/examens/sujets', async (req, res) => {
     const meta = user.user_metadata || {};
     const [droits, lignes] = await Promise.all([examenDroits(user), examenLignes(user.id)]);
     const { acces, quota } = droits, utilises = lignes.length, bac = examenBac(meta);
-    const libelle = Object.fromEntries(ENTRAINEMENT_MATIERES);
-    const matieres = examenMatieres(meta).map(m => ({ matiere: m, libelle: libelle[m], application: entrainementApplication(bac, m),
-      sujets: Object.keys(ENTRAINEMENT_NIVEAUX).map(n => {
-        const sj = examenSujet(`ent-${m}-${n}`, meta), r = lignes.find(l => l.sujet === sj.cle);
-        return { id: sj.id, niveau: n, libelle_niveau: ENTRAINEMENT_LIBELLES_NIVEAU[n], nb_exercices: sj.questions.length,
+    const matieres = examenMatieres(meta).map(m => ({ matiere: m, libelle: examenLibelle(m), application: false,
+      sujets: Object.keys(EXAMEN_NIVEAUX).map(n => examenSujet(`ent-${m}-${n}`, meta)).filter(Boolean).map(sj => {
+        const n = sj.niveau, r = lignes.find(l => l.sujet === sj.cle);
+        return { id: sj.id, niveau: n, libelle_niveau: EXAMEN_NIVEAUX[n], nb_exercices: sj.questions.length,
           commence: !!r, commence_at: r?.commence_at || null, nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0,
           derniere_note: r?.derniere_note ?? null, meilleure_note: challengeMeilleureNote(r?.analyses),
           bloque: !r && utilises >= quota };
