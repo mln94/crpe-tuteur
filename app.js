@@ -3182,12 +3182,15 @@ async function klaviyoEvenement(email, metrique, proprietes, profil, uniqueId) {
    effacée si Klaviyo échoue (nouvel essai le lendemain). ?test=1 : liste les comptes concernés sans rien envoyer. ── */
 const FIN_ESSAI_RATTRAPAGE_JOURS = 3; // tâche manquée un jour : rattrapée les jours suivants
 /* ── Utilisation de l'app : propriétés Klaviyo (tâche quotidienne, 4 h UTC) ──
-   Calcul dans Supabase (fonction usage_klaviyo) : pendant le mois d'essai (30 jours depuis date_debut_essai) et hors essai.
-   - essai_jours_actifs : jours différents avec une activité pendant l'essai (quiz, exercice corrigé, tuteur) ;
-   - essai_usage : regulier (8 jours ou plus), occasionnel (2 à 7), inactif (0 ou 1) ; seulement pour les comptes avec essai ;
-   - essai_quiz_questions / hors_essai_quiz_questions : questions de quiz faites (séries terminées) ;
-   - essai_exercices_corriges / hors_essai_exercices_corriges : exercices corrigés par l'IA ;
-   - essai_date_derniere_activite / hors_essai_date_derniere_activite : dernière activité.
+   Calcul dans Supabase (fonction usage_klaviyo). Pendant le mois d'essai (30 jours depuis date_debut_essai), préfixe essai_,
+   seulement pour les comptes avec essai ; sur toute l'utilisation (essai compris), sans préfixe :
+   - essai_jours_actifs / jours_actifs : jours différents avec une activité (quiz, exercice corrigé, tuteur) ;
+   - essai_usage : regulier (8 jours actifs ou plus), occasionnel (2 à 7), inactif (0 ou 1), sur les 30 jours de l'essai ;
+   - usage : mêmes seuils sur les 30 derniers jours (usage actuel) ;
+   - essai_quiz_questions / quiz_questions : questions de quiz faites (séries terminées) ;
+   - essai_exercices_corriges / exercices_corriges : exercices corrigés par l'IA ;
+   - essai_date_derniere_activite / date_derniere_activite : dernière activité.
+   Les anciennes propriétés hors_essai_* ont été remplacées et effacées des profils le 2026-12-19.
    Envoyé en un import groupé Klaviyo (profils des comptes avec essai ou avec une activité). ?test=1 : calcule sans envoyer. */
 const USAGE_REGULIER = 8, USAGE_OCCASIONNEL = 2;
 app.get('/api/cron/usage', async (req, res) => {
@@ -3199,22 +3202,22 @@ app.get('/api/cron/usage', async (req, res) => {
     const profils = [];
     for (const u of data || []) {
       const email = String(u.email || '').trim().toLowerCase();
-      const actif = u.essai_quiz_questions + u.essai_exercices_corriges + u.hors_essai_quiz_questions + u.hors_essai_exercices_corriges > 0
-        || u.essai_jours_actifs > 0 || u.hors_essai_date_derniere_activite;
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (!u.date_debut_essai && !actif)) continue;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (!u.date_debut_essai && !u.date_derniere_activite)) continue;
+      const niveau = jours => (jours >= USAGE_REGULIER ? 'regulier' : jours >= USAGE_OCCASIONNEL ? 'occasionnel' : 'inactif');
       const p = {
-        essai_quiz_questions: u.essai_quiz_questions, essai_exercices_corriges: u.essai_exercices_corriges,
-        hors_essai_quiz_questions: u.hors_essai_quiz_questions, hors_essai_exercices_corriges: u.hors_essai_exercices_corriges,
+        jours_actifs: u.jours_actifs, usage: niveau(u.jours_actifs_30j),
+        quiz_questions: u.quiz_questions, exercices_corriges: u.exercices_corriges,
       };
+      if (u.date_derniere_activite) p.date_derniere_activite = dateKlaviyo(u.date_derniere_activite);
       if (u.date_debut_essai) {
-        p.essai_jours_actifs = u.essai_jours_actifs;
-        p.essai_usage = u.essai_jours_actifs >= USAGE_REGULIER ? 'regulier' : u.essai_jours_actifs >= USAGE_OCCASIONNEL ? 'occasionnel' : 'inactif';
+        Object.assign(p, { essai_jours_actifs: u.essai_jours_actifs, essai_usage: niveau(u.essai_jours_actifs),
+          essai_quiz_questions: u.essai_quiz_questions, essai_exercices_corriges: u.essai_exercices_corriges });
+        if (u.essai_date_derniere_activite) p.essai_date_derniere_activite = dateKlaviyo(u.essai_date_derniere_activite);
       }
-      if (u.essai_date_derniere_activite) p.essai_date_derniere_activite = dateKlaviyo(u.essai_date_derniere_activite);
-      if (u.hors_essai_date_derniere_activite) p.hors_essai_date_derniere_activite = dateKlaviyo(u.hors_essai_date_derniere_activite);
       profils.push({ email, properties: p });
     }
-    const bilan = { profils: profils.length, usage: profils.reduce((a, x) => (x.properties.essai_usage ? { ...a, [x.properties.essai_usage]: (a[x.properties.essai_usage] || 0) + 1 } : a), {}) };
+    const compte = k => profils.reduce((a, x) => (x.properties[k] ? { ...a, [x.properties[k]]: (a[x.properties[k]] || 0) + 1 } : a), {});
+    const bilan = { profils: profils.length, essai_usage: compte('essai_usage'), usage: compte('usage') };
     if (essai || !process.env.KLAVIYO_PRIVATE_API_KEY) return res.json({ ok: true, essai, ...bilan, exemple: essai ? profils.slice(0, 3).map(x => x.properties) : undefined });
     const jobs = [];
     for (let i = 0; i < profils.length; i += 5000) {
