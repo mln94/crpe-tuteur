@@ -8648,15 +8648,6 @@ function SeancesView({ progress }) {
 // ---------------------------------------------------------------------------
 const GROUPES_FRANCAIS = GROUPES_PARCOURS.filter(x => x.matiere === 'francais');
 const GROUPES_MATHS = GROUPES_PARCOURS.filter(x => x.matiere === 'maths');
-function epreuvesEcrit(concours) {
-  if (concoursAvecDomaines(concours)) return [
-    { nom: 'Épreuve 1 · Français et mathématiques', date: 'Mar. 30 mars 2027 · 13 h-17 h', groupes: [...GROUPES_FRANCAIS, ...GROUPES_MATHS] },
-  ];
-  return [
-    { nom: 'Épreuve de français', date: 'Mar. 30 mars 2027 · 14 h-17 h', groupes: GROUPES_FRANCAIS },
-    { nom: 'Épreuve de mathématiques', date: 'Mer. 31 mars 2027 · 9 h-12 h', groupes: GROUPES_MATHS },
-  ];
-}
 // Écran d'exercice organisé comme le Quiz CRPE : à gauche le sommaire des thèmes de la matière (restantes / total),
 // au milieu l'en-tête du thème puis le bloc où l'on répond.
 function AvecSommaire({ matiere, actif, progress, onChoisir, onBack, niveau, onNiveau, children }) {
@@ -8768,42 +8759,11 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
       </div>
       <p className="text-sm text-gray-500 mt-1 leading-relaxed">
         Un sujet blanc complet {d ? `(Bac + ${d.bac})` : ''}, à télécharger et à rédiger ici, en texte ou en photo de votre copie. L'IA le corrige exercice par exercice,
-        avec une note sur 20 : jusqu'à {d?.max_analyses || 4} versions corrigées par sujet. <b className="text-gray-700">2 sujets au choix sont inclus dans l'abonnement</b> ; quand vos sujets sont commencés, les autres se bloquent, et vous pouvez en ajouter avec un pack.
+        avec une note sur 20 : jusqu'à {d?.max_analyses || 4} versions corrigées par sujet. Choisissez votre épreuve et votre niveau ci-dessous.
       </p>
-      {offre?.packs?.length > 0 && (
-        <div className={`mt-3 rounded-2xl border px-4 py-3.5 ${d?.ouvert && d.restants === 0 ? 'bg-amber-50 border-amber-200' : 'bg-gradient-to-r from-indigo-50 to-violet-50 border-indigo-100'}`}>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-            <p className="text-sm font-bold text-gray-900">Besoin de plus de sujets ? Ajoutez un pack</p>
-            <p className="text-xs text-gray-600">
-              {d?.ouvert ? (d.restants === 0 ? `Vos ${d.quota} sujets sont commencés · ` : `Il vous reste ${d.restants} sujet${d.restants > 1 ? 's' : ''} à commencer · `) : ''}
-              paiement unique, sans abonnement{offre.abonne ? ` · ‑${offre.remise_pct} % abonné` : ''}
-            </p>
-          </div>
-          <div className="grid grid-cols-3 gap-2 mt-2.5">
-            {offre.packs.map(x => (
-              <button key={x.nb} onClick={() => onPacks(x.nb)}
-                className={`relative text-left rounded-xl border-[1.5px] bg-white px-3 py-2 transition-colors ${x.nb === 5 ? 'border-indigo-400' : 'border-indigo-100'} hover:border-indigo-600`}>
-                {x.nb === 10 && <span className="absolute -top-2 right-2 text-[10px] font-bold text-white bg-rose-500 rounded-full px-1.5 py-px">Meilleur prix</span>}
-                <span className="block text-[13px] font-bold text-gray-900">{x.nb} sujet{x.nb > 1 ? 's' : ''}</span>
-                <span className="block text-lg font-black text-indigo-700 leading-tight">{eur(x.prix)}</span>
-                <span className="block text-[11px] text-gray-500">{x.nb > 1 ? `soit ${eur(x.par_sujet)} / sujet` : 'corrigé par l’IA'}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       {erreur && <p className="mt-2 text-sm text-red-600">{erreur}</p>}
       {!d && !erreur && <p className="mt-3 text-sm text-gray-400">Chargement des sujets…</p>}
       {d?.concours_manquant && <p className="mt-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Indiquez votre concours dans votre compte pour voir les sujets de votre épreuve.</p>}
-      {d && !d.acces && (
-        <div className="mt-3 rounded-xl bg-indigo-50 border border-indigo-100 px-4 py-3 flex flex-wrap items-center gap-3">
-          <p className="flex-1 min-w-[220px] text-sm text-indigo-900">{d.ouvert ? `Vous avez ${d.achetes} sujet${d.achetes > 1 ? 's' : ''} acheté${d.achetes > 1 ? 's' : ''}. ` : '🔒 '}Avec l'abonnement PassCRPE, 2 sujets au choix sont inclus, et les packs sont 20 % moins chers.</p>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={onAbonner} className="text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl px-4 py-2">M'abonner</button>
-            <button onClick={onPacks} className="text-sm font-bold text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-50 rounded-xl px-4 py-2">Acheter des sujets sans abonnement</button>
-          </div>
-        </div>
-      )}
       {d && !d.concours_manquant && d.matieres.map(m => (
         <div key={m.matiere} className="mt-4">
           <h3 className="text-[15px] font-bold text-gray-900 border-b border-gray-100 pb-1.5 mb-2">{EXAMEN_ICONES[m.matiere] || '📄'} {m.libelle}{m.application ? <span className="text-xs font-semibold text-gray-500"> · épreuve écrite d'application</span> : null}</h3>
@@ -8829,6 +8789,25 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
           </div>
         </div>
       ))}
+      {d && !d.concours_manquant && (() => {
+        const desPrix = offre?.packs?.length ? Math.min(...offre.packs.map(x => Number(x.par_sujet))) : null;
+        const prix = desPrix ? ` dès ${eur(desPrix.toFixed(2))} le sujet` : '';
+        const [titre, texte] = !d.ouvert
+          ? ['Entraînez-vous sur de vrais sujets d’examen', `Achetez des sujets blancs corrigés par l’IA${prix}, en paiement unique et sans abonnement. Ou abonnez-vous : 2 sujets inclus et 20 % de remise sur les packs.`]
+          : d.restants === 0
+            ? ['Continuez à vous entraîner', `Vos ${d.quota} sujets sont commencés. Ajoutez des sujets corrigés par l’IA${prix} pour débloquer les autres épreuves et niveaux.`]
+            : ['Préparez toutes vos épreuves', `Il vous reste ${d.restants} sujet${d.restants > 1 ? 's' : ''} à commencer. Pour vous entraîner sur chaque épreuve, aux deux niveaux, ajoutez des sujets corrigés${prix}${d.acces === 'abonnement' ? ', avec 20 % de remise abonné' : ''}.`];
+        return (
+          <div className="mt-6 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 px-5 py-5 text-white shadow-[0_8px_24px_rgba(79,70,229,.25)]">
+            <p className="text-base font-extrabold">{titre}</p>
+            <p className="text-sm text-indigo-100 mt-1 leading-relaxed max-w-2xl">{texte}</p>
+            <div className="flex flex-wrap gap-2 mt-3.5">
+              <button onClick={() => onPacks()} className="text-[15px] font-extrabold text-indigo-700 bg-white hover:bg-indigo-50 rounded-xl px-5 py-2.5 shadow-sm">Choisir mon pack de sujets →</button>
+              {!d.acces && <button onClick={onAbonner} className="text-sm font-bold text-white border border-white/60 hover:bg-white/10 rounded-xl px-4 py-2.5">M’abonner · 2 sujets inclus</button>}
+            </div>
+          </div>
+        );
+      })()}
       {confirmer && (
         <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center px-4" onClick={() => !envoi && setConfirmer(null)}>
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl" onClick={e => e.stopPropagation()}>
@@ -9121,16 +9100,11 @@ function ExamenPacksView({ onRetour, initial }) {
   );
 }
 
-function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths, onPaymentConfirmed }) {
+function EpreuvesView({ profile, onPaymentConfirmed }) {
   const [packs, setPacks] = useState(null); // pack présélectionné (1, 5 ou 10) quand la page des packs est ouverte
   const [examen, setExamen] = useState(null); // sujet blanc ouvert
   const [showPaywall, setShowPaywall] = useState(false);
-  const g = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
-  const lancer = (x) => { const [niveauId] = classeConseilleeDe(progress, x); return x.matiere === 'francais' ? onLancerFrancais(x.id, niveauId) : onLancerMaths(x.thematique, niveauId); };
-  const somme = (gs) => gs.reduce((a, x) => { const p = g(x); return { total: a.total + (p?.total || 0), acquises: a.acquises + (p?.acquises || 0) }; }, { total: 0, acquises: 0 });
   const carte = 'bg-white border border-gray-200 rounded-[18px] px-5 py-[18px] mb-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]';
-  const eps = epreuvesEcrit(profile?.concours);
-  const tout = somme(GROUPES_PARCOURS), pctTout = tout.total ? Math.round(tout.acquises / tout.total * 100) : 0;
   if (examen) return <ExamenSujetView id={examen} onRetour={() => setExamen(null)} />;
   if (packs) return <ExamenPacksView initial={packs} onRetour={() => setPacks(null)} />;
   return (
@@ -9139,59 +9113,9 @@ function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths, onPa
         <PaywallModal questionsUsed={0} onUnlock={() => { setShowPaywall(false); onPaymentConfirmed?.(); }} onClose={() => setShowPaywall(false)} />
       )}
       <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Examens blancs</h1>
-      <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">Votre préparation organisée par épreuve du concours{profile?.concours ? ` (${profile.concours.replace('Concours externe et externe spécial — ', 'externe ')})` : ''} : les notions de chaque épreuve écrite, puis les épreuves passées et l'admission.</p>
+      <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">Des sujets blancs complets, aux épreuves de votre concours{profile?.concours ? ` (${profile.concours.replace('Concours externe et externe spécial — ', 'externe ')})` : ''}, corrigés par l'IA comme le jour J.</p>
 
       <ExamensBlancsSection carte={carte} onOuvrir={setExamen} onAbonner={() => setShowPaywall(true)} onPacks={nb => setPacks(typeof nb === 'number' ? nb : 5)} />
-
-      <section className={carte}>
-        <span className="text-xs font-extrabold text-rose-600">Étape 1 · Admissibilité</span>
-        <h2 className="text-lg font-bold text-gray-900 mt-0.5">Les notions de l'écrit</h2>
-        <div className="h-[7px] rounded-full bg-gray-100 overflow-hidden my-2 max-w-md"><i className="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${pctTout}%` }} /></div>
-        <p className="text-[13px] text-gray-500 mb-2"><b className="text-gray-800">{nfr(tout.acquises)} / {nfr(tout.total)}</b> notions acquises · objectif {OBJ_PCT} % d'ici le 28 février</p>
-        {eps.map(ep => {
-          const t = somme(ep.groupes);
-          return (
-            <div key={ep.nom} className="mt-4">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-gray-100 pb-1.5 mb-1">
-                <h3 className="text-[15px] font-bold text-gray-900">{ep.nom}</h3>
-                <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2 py-0.5">📅 {ep.date}</span>
-                <span className="ml-auto text-xs text-gray-500">{nfr(t.acquises)} / {nfr(t.total)} notions</span>
-              </div>
-              <ul>
-                {ep.groupes.map((x, i) => {
-                  const p = g(x), pct = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
-                  const etat = p?.total && p.acquises >= p.total ? 'fini' : p?.acquises || p?.faites ? 'cours' : 'afaire';
-                  return (
-                    <li key={x.id}>
-                      <button onClick={() => lancer(x)} className="w-full flex items-center gap-3 py-2 px-1.5 rounded-lg text-left hover:bg-indigo-50/60">
-                        <span className={`w-7 h-7 rounded-full grid place-items-center text-xs font-black flex-shrink-0 ${etat === 'fini' ? 'bg-emerald-500 text-white' : etat === 'cours' ? 'bg-white text-indigo-700 border-2 border-indigo-500' : 'bg-white text-gray-500 border-2 border-gray-300'}`}>{etat === 'fini' ? '✓' : i + 1}</span>
-                        <span className="flex-1 min-w-0">
-                          <span className="block text-sm font-semibold text-gray-900 truncate">{x.matiere === 'francais' ? '✍️' : '🔢'} {x.label}</span>
-                          <span className="block h-1 rounded-full bg-gray-100 overflow-hidden mt-1 max-w-[220px]"><i className={`block h-full ${etat === 'fini' ? 'bg-emerald-500' : 'bg-indigo-500'}`} style={{ width: `${pct}%` }} /></span>
-                        </span>
-                        <span className="text-xs text-gray-500 whitespace-nowrap">{nfr(p?.acquises || 0)} / {nfr(p?.total || 0)}</span>
-                        <span className="text-xs font-extrabold text-indigo-700 whitespace-nowrap">Commencer l'entraînement →</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
-      </section>
-
-      <section className={`${carte} opacity-80`}>
-        <span className="text-xs font-extrabold text-rose-600">Étape 2 · Épreuves passées · Bientôt</span>
-        <h2 className="text-lg font-bold text-gray-900 mt-0.5">Les sujets officiels</h2>
-        <p className="text-sm text-gray-500 mt-1">Les questions des sujets des sessions précédentes, à rédiger et corrigées comme le jour du concours. En mars, après l'étape 1.</p>
-      </section>
-
-      <section className={`${carte} opacity-80`}>
-        <span className="text-xs font-extrabold text-rose-600">Étape 3 · Admission · À venir</span>
-        <h2 className="text-lg font-bold text-gray-900 mt-0.5">L'oral</h2>
-        <p className="text-sm text-gray-500 mt-1">La préparation de l'épreuve de leçon et de l'entretien avec le jury, d'avril à mi-mai.</p>
-      </section>
     </div>
   );
 }
@@ -10800,11 +10724,8 @@ function AppContent({ authUser }) {
             {activeTab === 'seances' && <SeancesView progress={tuteurProgress} />}
             {activeTab === 'epreuves' && (
               <EpreuvesView
-                progress={tuteurProgress}
                 profile={profile}
                 onPaymentConfirmed={refreshPaidStatus}
-                onLancerFrancais={lancerFrancaisParcours}
-                onLancerMaths={lancerMathsParcours}
               />
             )}
             {activeTab === 'notions' && (
