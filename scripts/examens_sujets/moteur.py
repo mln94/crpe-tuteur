@@ -182,7 +182,9 @@ def en_texte(html):
 def construire(sujet, dossier_sortie):
     bac, niv = sujet['bac'], sujet['niveau']
     Niv, niv_lib = NIVEAUX[niv]
-    nom = f"CRPE_BAC{bac}_Examen_blanc_{Niv}_{sujet['matiere']}.pdf"
+    # Nom de fichier : l'histoire-géographie comprend l'EMC (un seul domaine au concours)
+    fichier = {'Histoire-Geographie': 'Histoire-Geographie-EMC'}.get(sujet['matiere'], sujet['matiere'])
+    nom = f"CRPE_BAC{bac}_Examen_blanc_{Niv}_{fichier}.pdf"
     chemin = os.path.join(dossier_sortie, nom)
     pied = f'Examen blanc by PassCRPE · niveau {niv_lib}'
     entete_g = f'CRPE BAC + {bac} — Examen blanc by PassCRPE'
