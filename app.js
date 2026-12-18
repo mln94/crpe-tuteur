@@ -2253,12 +2253,17 @@ const AVIS_ESSAI_CHOIX = {
   pourquoi_pas_aide: ['pas_adapte_concours', 'niveau', 'contenus_manquants', 'corrections_ia', 'ergonomie'],
   pourquoi_peu_utilise: ['pas_le_temps', 'par_ou_commencer', 'pas_trouve', 'pas_envie', 'technique', 'autrement'],
   raison_arret: ['prix', 'pas_assez_aide', 'pas_le_temps', 'pas_cette_annee', 'autres_outils'],
+  frein_regularite: ['temps', 'oubli', 'quoi_faire', 'contenus', 'autres_supports'],
+  relance: ['prolongation', 'guide', 'programme', 'appel', 'rien'],
+  temoignage_publication: ['oui', 'oui_sans_prenom', 'non'],
 };
+// 3 versions selon l'utilisation pendant l'essai (lien ?usage=… des 3 flows de fin d'essai) : profil_usage
+const AVIS_ESSAI_USAGES = ['regulier', 'occasionnel', 'inactif'];
 // Questions avec « Autre » : valeur connue, ou « Autre : … » gardé tel quel dans Supabase et « autre » dans Klaviyo
 // (prix jugé juste et canal de découverte retirés du questionnaire le 18/12/2026 ; « peut aider » noté de 0 à 10 : peut_aider_note)
 // Parcours adaptatif (18/12/2026) : questions posées selon aide_concrete (aidé / pas vraiment / trop peu utilisée) et continuer
 // (abonné / oui ou peut-être / non) ; « non » → raison_arret, gardée dans la colonne frein_continuer
-const AVIS_ESSAI_AUTRE = new Set(['fonction_utile', 'frein_souscription', 'pourquoi_pas_aide', 'pourquoi_peu_utilise', 'raison_arret']);
+const AVIS_ESSAI_AUTRE = new Set(['fonction_utile', 'frein_souscription', 'pourquoi_pas_aide', 'pourquoi_peu_utilise', 'raison_arret', 'frein_regularite', 'relance']);
 app.post('/api/feedback/trial', async (req, res) => {
   const b = req.body || {};
   const texte = (v, n = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
@@ -2267,7 +2272,9 @@ app.post('/api/feedback/trial', async (req, res) => {
   const note010 = v => (v !== null && v !== '' && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 10 ? Number(v) : null);
   const noteGlobale = note010(b.note_globale);
   const peutAider = note010(b.peut_aider);
-  if (noteGlobale === null || peutAider === null) return res.status(400).json({ error: 'Champs obligatoires manquants.' });
+  const profilUsage = AVIS_ESSAI_USAGES.includes(b.usage) ? b.usage : null;
+  // Version « inactif » : pas de note globale (application presque pas utilisée)
+  if ((noteGlobale === null && profilUsage !== 'inactif') || peutAider === null) return res.status(400).json({ error: 'Champs obligatoires manquants.' });
   const email = String(b.email || '').trim().toLowerCase();
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const accepteAppel = b.appel === 'oui' ? true : b.appel === 'non' ? false : null;
@@ -2283,6 +2290,9 @@ app.post('/api/feedback/trial', async (req, res) => {
     frein_continuer: b.continuer === 'non' ? choix('raison_arret') : null,
     lesquels_outils: texte(b.lesquels_outils), note_recommandation: note010(b.note_recommandation),
     suggestions: texte(b.suggestions), accepte_appel: accepteAppel, telephone,
+    profil_usage: profilUsage, frein_regularite: choix('frein_regularite'), raison_regularite: texte(b.raison_regularite),
+    relance: choix('relance'), temoignage: texte(b.temoignage),
+    temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
   };
   const { error } = await supabaseAdmin.from('avis_trial_passcrpe').insert(ligne);
   if (error) {
@@ -2301,6 +2311,8 @@ app.post('/api/feedback/trial', async (req, res) => {
         avis_essai_passcrpe_frein: pourKlaviyo(ligne.frein_souscription), avis_essai_accepte_appel: accepteAppel === true,
         avis_essai_pourquoi_pas_aide: pourKlaviyo(ligne.pourquoi_pas_aide), avis_essai_pourquoi_peu_utilise: pourKlaviyo(ligne.pourquoi_peu_utilise),
         avis_essai_raison_arret: pourKlaviyo(ligne.frein_continuer),
+        avis_essai_profil_usage: profilUsage, avis_essai_frein_regularite: pourKlaviyo(ligne.frein_regularite),
+        avis_essai_relance: pourKlaviyo(ligne.relance), avis_essai_temoignage: !!ligne.temoignage,
       }, tel ? { phone_number: tel } : {});
       await klaviyoEvenement(email, 'Avis essai envoyé', { note: noteGlobale, note_recommandation: ligne.note_recommandation,
         frein: pourKlaviyo(ligne.frein_souscription), accepte_appel: accepteAppel === true }, {});
@@ -3231,12 +3243,22 @@ app.get('/api/cron/fin-essai', async (req, res) => {
       .limit(5000);
     if (error) throw new Error(error.message);
     const bilan = { comptes: (lignes || []).length, envoyes: 0, erreurs: 0, liste: [] };
+    // Utilisation pendant l'essai : propriété usage de l'événement (filtre des 3 flows régulier / occasionnel / inactif)
+    const usages = new Map();
+    if ((lignes || []).length) {
+      const { data: us, error: eu } = await supabaseAdmin.rpc('usage_klaviyo');
+      if (eu) throw new Error(eu.message);
+      for (const u of us || []) usages.set(u.user_id, u);
+    }
     for (const l of lignes || []) {
       try {
         const { data: u } = await supabaseAdmin.auth.admin.getUserById(l.user_id);
         const email = u?.user?.email; if (!email) continue;
         const fin = dateKlaviyo(essaiMoisFin(l.date_debut_essai)), abonne = l.crpe_paid === true;
-        if (essai) { bilan.liste.push({ email, date_fin_essai: fin, abonne }); continue; }
+        const us = usages.get(l.user_id) || {}, jours = us.essai_jours_actifs || 0;
+        const usage = jours >= USAGE_REGULIER ? 'regulier' : jours >= USAGE_OCCASIONNEL ? 'occasionnel' : 'inactif';
+        const detailUsage = { usage, jours_actifs: jours, quiz_questions: us.essai_quiz_questions || 0, exercices_corriges: us.essai_exercices_corriges || 0 };
+        if (essai) { bilan.liste.push({ email, date_fin_essai: fin, abonne, ...detailUsage }); continue; }
         if (!process.env.KLAVIYO_PRIVATE_API_KEY) continue;
         // Réservation du compte (une seule exécution l'obtient, même si la tâche est appelée deux fois)
         const { data: pris, error: e } = await supabaseAdmin.from('profils_utilisateurs').update({ fin_essai_notifiee_at: new Date().toISOString() })
@@ -3244,8 +3266,8 @@ app.get('/api/cron/fin-essai', async (req, res) => {
         if (e) throw new Error(e.message);
         if (!pris?.length) continue;
         try {
-          await klaviyoEvenement(email, 'Fin d\'essai', { date_debut_essai: dateKlaviyo(l.date_debut_essai), date_fin_essai: fin, abonne },
-            { essai_termine: true, date_fin_essai: fin }, `fin-essai-${l.user_id}`);
+          await klaviyoEvenement(email, 'Fin d\'essai', { date_debut_essai: dateKlaviyo(l.date_debut_essai), date_fin_essai: fin, abonne, ...detailUsage },
+            { essai_termine: true, date_fin_essai: fin, essai_usage: usage, essai_jours_actifs: jours }, `fin-essai-${l.user_id}`);
         } catch (err) {
           await supabaseAdmin.from('profils_utilisateurs').update({ fin_essai_notifiee_at: null }).eq('user_id', l.user_id);
           throw err;

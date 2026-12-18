@@ -352,7 +352,12 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
     // Lien des e-mails Klaviyo : ?email=… (un « + » de l'adresse peut arriver décodé en espace)
     const emailUrl = (new URLSearchParams(window.location.search).get('email') || '').trim().replace(/ /g, '+') || null;
     document.title = 'Votre avis sur votre essai de PassCRPE';
-    const answers = {};
+    // Version du questionnaire selon l'utilisation pendant l'essai (lien des flows Klaviyo : ?usage=regulier|occasionnel|inactif,
+    // propriété essai_usage). Sans paramètre : questionnaire général. Enregistrée dans avis_trial_passcrpe.profil_usage
+    const paramUsage = new URLSearchParams(window.location.search).get('usage') || '';
+    const usage = ['regulier', 'occasionnel', 'inactif'].includes(paramUsage) ? paramUsage : null;
+    const regulier = () => usage === 'regulier', occasionnel = () => usage === 'occasionnel', inactif = () => usage === 'inactif';
+    const answers = inactif() ? { aide_concrete: 'peu_utilisee' } : {}; // inactif : parcours « trop peu utilisée » d'office
     let current = 0;
     let slideEl = null;
     let telMasque = null; // pas de numéro prérempli : la personne l'indique si elle accepte l'appel
@@ -388,13 +393,32 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       },
       {
         id: 'note_globale', type: 'curseur', required: true, bornes: ['Très décevant', 'Excellent'],
-        label: 'Sur une note de 0 à 10, comment évaluez-vous vos 30 jours d\'essai de PassCRPE ?',
+        label: () => regulier() ? 'Vous avez utilisé PassCRPE régulièrement pendant votre essai, merci ! Sur une note de 0 à 10, comment l\'évaluez-vous ?'
+          : 'Sur une note de 0 à 10, comment évaluez-vous vos 30 jours d\'essai de PassCRPE ?',
+        conditional: () => !inactif(), // inactif : pas de note sur une application presque pas utilisée
       },
       {
         id: 'aide_concrete', type: 'radio', required: true,
         label: 'Est-ce que l\'application vous a concrètement aidé(e) dans votre préparation ?',
         options: ['Oui, beaucoup', 'Oui, un peu', 'Pas vraiment', 'Je l\'ai trop peu utilisée pour le dire'],
         values: ['beaucoup', 'un_peu', 'pas_vraiment', 'peu_utilisee'],
+        conditional: () => !inactif(),
+      },
+      /* ── Utilisation occasionnelle (2 à 7 jours) : ce qui a empêché d'y revenir plus souvent ── */
+      {
+        id: 'frein_regularite', type: 'radio', required: true,
+        label: 'Vous avez utilisé l\'application quelques jours pendant votre essai : qu\'est-ce qui vous a empêché(e) de l\'utiliser plus régulièrement ?',
+        options: ['Le manque de temps', 'J\'oubliais d\'y revenir', 'Je ne savais pas quoi faire ensuite', 'Les contenus n\'étaient pas assez adaptés à mes besoins', 'Je préfère d\'autres supports pour réviser', 'Autre'],
+        values: ['temps', 'oubli', 'quoi_faire', 'contenus', 'autres_supports', '__autre__'],
+        hasOther: true,
+        conditional: () => occasionnel() && !!aide() && !peuUtilisee(),
+      },
+      /* ── Utilisation régulière (8 jours ou plus) : ce qui a fait revenir ── */
+      {
+        id: 'raison_regularite', type: 'textarea',
+        label: 'Vous êtes revenu(e) régulièrement : qu\'est-ce qui vous a donné envie de revenir ?',
+        placeholder: 'Les exercices du jour, la série, la progression, les corrections…',
+        conditional: () => regulier() && aAide(),
       },
 
       /* ── A. Elle a aidé (beaucoup ou un peu) ── */
@@ -452,7 +476,8 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       /* ── C. Trop peu utilisée ── */
       {
         id: 'pourquoi_peu_utilise', type: 'radio', required: true,
-        label: 'Qu\'est-ce qui vous a empêché(e) de l\'utiliser davantage ?',
+        label: () => inactif() ? 'Vous n\'avez presque pas utilisé l\'application pendant votre essai : qu\'est-ce qui vous en a empêché(e) ?'
+          : 'Qu\'est-ce qui vous a empêché(e) de l\'utiliser davantage ?',
         options: ['Je n\'ai pas eu le temps', 'Je ne savais pas par où commencer', 'Je n\'y ai pas trouvé ce que je cherchais', 'Elle ne m\'a pas donné envie d\'y revenir', 'Un problème technique (connexion, bug…)', 'Je prépare le concours autrement', 'Autre'],
         values: ['pas_le_temps', 'par_ou_commencer', 'pas_trouve', 'pas_envie', 'technique', 'autrement', '__autre__'],
         hasOther: true,
@@ -470,6 +495,14 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         })[answers['pourquoi_peu_utilise']] || 'Quelle a été votre première impression en découvrant l\'application ?',
         placeholder: 'En quelques mots…',
         conditional: peuUtilisee,
+      },
+      {
+        id: 'relance', type: 'radio', required: true,
+        label: 'Qu\'est-ce qui vous donnerait envie de vraiment l\'essayer ?',
+        options: ['Quelques jours d\'essai en plus', 'Un guide pour bien démarrer', 'Un programme de révision jour par jour', 'Un appel pour m\'aider à démarrer', 'Rien, ce n\'est pas pour moi', 'Autre'],
+        values: ['prolongation', 'guide', 'programme', 'appel', 'rien', '__autre__'],
+        hasOther: true,
+        conditional: inactif,
       },
 
       {
@@ -539,6 +572,19 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         conditional: () => !negatif(),
       },
       {
+        id: 'temoignage', type: 'textarea',
+        label: 'En une ou deux phrases, que diriez-vous de PassCRPE à un(e) autre candidat(e) ?',
+        placeholder: 'Votre témoignage…',
+        conditional: () => regulier() && aAide(),
+      },
+      {
+        id: 'temoignage_publication', type: 'radio',
+        label: 'Acceptez-vous qu\'on publie votre témoignage, avec votre prénom ?',
+        options: ['Oui', 'Oui, mais sans mon prénom', 'Non'],
+        values: ['oui', 'oui_sans_prenom', 'non'],
+        conditional: () => regulier() && aAide() && !!(answers['temoignage'] || '').trim(),
+      },
+      {
         id: 'appel', type: 'radio', required: true,
         label: () => negatif()
           ? 'Accepteriez-vous un appel d\'une quinzaine de minutes pour nous expliquer ce qui n\'a pas fonctionné pour vous ? Cela nous aiderait énormément.'
@@ -557,7 +603,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
 
     // Changer d'avis en revenant en arrière : les réponses de l'autre branche sont effacées
     const DEPENDANTES = {
-      aide_concrete: ['fonction_utile', 'avis_app', 'manquait', 'calibrage_questions', 'pourquoi_pas_aide', 'detail_aide', 'pourquoi_peu_utilise'],
+      aide_concrete: ['fonction_utile', 'avis_app', 'manquait', 'calibrage_questions', 'pourquoi_pas_aide', 'detail_aide', 'pourquoi_peu_utilise', 'frein_regularite', 'raison_regularite', 'temoignage', 'temoignage_publication'],
       continuer: ['raison_abonnement', 'frein_souscription', 'declencheur', 'raison_arret'],
       frein_souscription: ['declencheur'], raison_arret: ['declencheur'], pourquoi_peu_utilise: ['detail_aide'],
     };
@@ -850,6 +896,8 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       const out = {};
       activeQuestions().forEach(q => { out[q.id] = answers[q.id] ?? null; });
       out.email = emailUrl || (answers['email'] || '').trim() || null;
+      out.usage = usage;
+      if (inactif()) out.aide_concrete = 'peu_utilisee';
 
       return out;
     }
