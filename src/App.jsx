@@ -10581,6 +10581,11 @@ function AppContent({ authUser }) {
     setActiveTab(tab);
   };
 
+  // Nouvelle app : la page entière défile (pas seulement la zone centrale), sauf conversation et séries de questions
+  // qui gardent leur hauteur d'écran (zone de saisie / sommaire fixes)
+  const pagePleine = NOUVELLE_APP && activeTab !== 'chat' && !showMathBanqueView && !showBanqueView;
+  useEffect(() => { if (pagePleine) window.scrollTo(0, 0); }, [activeTab, pagePleine]);
+
   // Onglet surligné : pendant une série de questions ou le choix du thème / de la classe, « Exercice »
   const enSerie = showMathBanqueView || showBanqueView || showTopicPicker || showClassPicker;
   const navActive = NOUVELLE_APP
@@ -10617,7 +10622,7 @@ function AppContent({ authUser }) {
   return (
     <EssaiContext.Provider value={essaiCtxValeur}>
     <SeanceContext.Provider value={seanceCtx}>
-    <div className="bg-gray-50 flex flex-col overflow-hidden min-[1100px]:pl-[232px]" style={{ height: '100dvh' }}>
+    <div className={`bg-gray-50 flex flex-col min-[1100px]:pl-[232px] ${pagePleine ? 'page-pleine min-h-[100dvh]' : 'overflow-hidden'}`} style={pagePleine ? undefined : { height: '100dvh' }}>
       <SeanceRapport progress={tuteurProgress} onSuivante={seanceCtx.lancer} />
       {essaiResultat && <EssaiFenetre resultat={essaiResultat} onClose={() => setEssaiResultat(null)} />}
       {demanderObjectif && (
