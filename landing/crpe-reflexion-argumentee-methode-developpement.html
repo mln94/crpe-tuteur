@@ -708,6 +708,27 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             <option>Concours spécifiques à l'académie de Mayotte</option>
           </select>
         </div>
+        <div class="auth-field" id="authDomainesChamp" style="display:none">
+          <span class="auth-label" id="authDomainesLbl">Vos 3 domaines d'application</span>
+          <span style="font-size:12px;color:#6b7280;line-height:1.4">En plus du français et des mathématiques, choisissez 3 domaines parmi ces 4.</span>
+          <div role="group" aria-labelledby="authDomainesLbl" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;border:1px solid #e5e7eb;border-radius:10px;padding:8px;cursor:pointer"><input type="checkbox" name="authDomaine" value="hg" /> 🌍 Histoire-géographie et EMC</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;border:1px solid #e5e7eb;border-radius:10px;padding:8px;cursor:pointer"><input type="checkbox" name="authDomaine" value="sciences" /> 🔬 Sciences et technologie</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;border:1px solid #e5e7eb;border-radius:10px;padding:8px;cursor:pointer"><input type="checkbox" name="authDomaine" value="arts" /> 🎨 Arts</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;border:1px solid #e5e7eb;border-radius:10px;padding:8px;cursor:pointer"><input type="checkbox" name="authDomaine" value="lv" /> 🇬🇧 Langue vivante (anglais)</label>
+          </div>
+        </div>
+        <script>
+        /* Domaines de l'épreuve écrite d'application : 3 parmi 4, demandés pour tous les concours sauf l'externe Bac+5 et le premier concours interne */
+        (function(){
+          var SANS=["Concours externe et externe spécial — Bac+5","Premier concours interne"], sel=document.getElementById('authConcours'), champ=document.getElementById('authDomainesChamp');
+          var cases=function(){return [].slice.call(document.querySelectorAll('input[name="authDomaine"]'));};
+          window.passDomainesRequis=function(c){return !!c&&SANS.indexOf(c)<0;};
+          window.passDomaines=function(c){if(!window.passDomainesRequis(c))return {};return {domaines:cases().filter(function(x){return x.checked;}).map(function(x){return x.value;})};};
+          var maj=function(){champ.style.display=window.passDomainesRequis(sel.value)?'flex':'none';champ.style.flexDirection='column';var n=cases().filter(function(x){return x.checked;}).length;cases().forEach(function(x){x.disabled=!x.checked&&n>=3;x.parentNode.style.opacity=x.disabled?'.45':'1';x.parentNode.style.borderColor=x.checked?'#6366f1':'#e5e7eb';});};
+          if(sel&&champ){sel.addEventListener('change',maj);cases().forEach(function(x){x.addEventListener('change',maj);});maj();}
+        })();
+        </script>
         <div class="auth-field">
           <label class="auth-label" for="authAcademie">Académie</label>
           <select class="auth-input" id="authAcademie">
@@ -812,12 +833,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     const telephone=authMode==='register'?(document.getElementById('authPhone')?.value.trim()||''):'';
     const btn=document.getElementById('authSubmit');
     if (!email||!password) return;
-    if (authMode==='register'&&(!prenom||!concours||!academie||!annee_examen||tentatives===''||!telephone)) { showAuthMessage('Veuillez remplir tous les champs.','error'); return; }
+    if (authMode==='register'&&(!prenom||!nom||!concours||!academie||!annee_examen||tentatives===''||!telephone)) { showAuthMessage('Veuillez remplir tous les champs.','error'); return; }
+    if (authMode==='register'&&window.passDomainesRequis&&window.passDomainesRequis(concours)&&(window.passDomaines(concours).domaines||[]).length!==3) { showAuthMessage("Choisissez 3 domaines d'application parmi les 4.",'error'); return; }
     if (authMode==='register'&&(telephone.replace(/\D/g,'').length<6||telephone.replace(/\D/g,'').length>15)) { showAuthMessage('Veuillez indiquer un numéro de téléphone valide.','error'); return; }
     clearAuthMessage(); btn.disabled=true; btn.textContent='Chargement…';
     const sb=getSB();
     if (authMode==='register') {
-      const {data,error}=await sb.auth.signUp({email,password,options:{data:{prenom,nom,concours,academie,annee_examen,tentatives_crpe:tentatives===''?null:Number(tentatives),telephone,consent_conseils:document.getElementById('authConsentConseils').checked,consent_partenaires:document.getElementById('authConsentPartenaires').checked,consent_version:'2026-10-12',consent_at:new Date().toISOString()}}});
+      const {data,error}=await sb.auth.signUp({email,password,options:{data:{prenom,nom,concours,...(window.passDomaines?window.passDomaines(concours):{}),academie,annee_examen,tentatives_crpe:tentatives===''?null:Number(tentatives),telephone,consent_conseils:document.getElementById('authConsentConseils').checked,consent_partenaires:document.getElementById('authConsentPartenaires').checked,consent_version:'2026-10-12',consent_at:new Date().toISOString()}}});
       if (error) { window.dataLayer.push({event:'sign_up_error',error_reason:error.message}); showAuthMessage(error.message,'error'); }
       else if (data?.user&&Array.isArray(data.user.identities)&&data.user.identities.length===0) { window.dataLayer.push({event:'sign_up_error',error_reason:'compte_existant'}); showAuthMessage('Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre mot de passe, ou cliquez sur « Mot de passe oublié ».','error'); }
       else { window.dataLayer.push({event:'sign_up_'+(window.SIGNUP_PARCOURS||(location.pathname.indexOf('/quiz')===0?'quizcrpe':'passcrpe')),method:'email'}); _lastEmail=email; document.getElementById('authForm').style.display='none'; document.getElementById('authTabs').style.display='none'; document.getElementById('authToggle').style.display='none'; document.getElementById('resendBlock').style.display='block'; showAuthMessage('✓ E-mail de confirmation envoyé à '+email+'. Vérifiez vos spams.','success'); }

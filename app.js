@@ -1394,7 +1394,9 @@ const EXAMEN_DOMAINES = { hg: 'Histoire-Geographie', sciences: 'Sciences-Technol
 const EXAMEN_NIVEAUX = { intermediaire: 'Intermédiaire', difficile: 'Difficile' };
 const EXAMEN_LIBELLES = { 'Histoire-Geographie': 'Histoire-géographie et EMC' };
 // Comme dans l'app : seul le concours externe Bac + 3 passe les épreuves Bac + 3
-const examenBac = meta => /Bac\+3/.test(meta?.concours || '') ? '3' : '5';
+// Épreuves du Bac + 3 (français, maths, 3 domaines parmi 4) : tous les concours sauf l'externe Bac + 5 et le premier concours interne
+const EXAMEN_CONCOURS_BAC5 = new Set(['Concours externe et externe spécial — Bac+5', 'Premier concours interne']);
+const examenBac = meta => meta?.concours && !EXAMEN_CONCOURS_BAC5.has(meta.concours) ? '3' : '5';
 const examenMatieres = meta => examenBac(meta) === '3'
   ? ['Maths', 'Francais', ...(domainesValides(meta?.domaines) ? DOMAINES_ECRIT.filter(d => meta.domaines.includes(d)) : DOMAINES_ECRIT).map(d => EXAMEN_DOMAINES[d])]
   : ['Maths', 'Francais'];
