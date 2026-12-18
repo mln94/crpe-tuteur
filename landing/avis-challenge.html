@@ -408,13 +408,22 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         values: ['gratuit', 'correction_ia', 'defi_noel', 'sujets_adaptes', 'communaute', '__autre__'],
         hasOther: true,
       },
+      // Frein : question différente selon qu'on n'a pas commencé ou qu'on a rédigé sans faire corriger (envoyée comme « frein »)
       {
         id: 'frein', type: 'radio',
-        label: 'Qu\'est-ce qui vous a empêché(e) d\'aller plus loin ?',
-        options: ['Le manque de temps', 'Les sujets étaient trop difficiles', 'Je n\'ai pas compris comment faire', 'Un problème de connexion', 'Autre'],
-        values: ['Le manque de temps', 'Les sujets étaient trop difficiles', 'Je n\'ai pas compris comment faire', 'Un problème de connexion', '__autre__'],
+        label: 'Qu\'est-ce qui vous a empêché(e) de commencer ?',
+        options: ['Le manque de temps', 'Les sujets me paraissaient trop difficiles', 'Je n\'ai pas compris comment faire', 'Un problème de connexion', 'J\'ai oublié le challenge', 'Autre'],
+        values: ['Le manque de temps', 'Les sujets me paraissaient trop difficiles', 'Je n\'ai pas compris comment faire', 'Un problème de connexion', 'J\'ai oublié le challenge', '__autre__'],
         hasOther: true,
-        conditional: () => !participant(),
+        conditional: () => answers['participation'] === 'pas_commence',
+      },
+      {
+        id: 'frein_copie', type: 'radio',
+        label: 'Vous avez commencé à rédiger : qu\'est-ce qui vous a retenu(e) de faire corriger votre copie ?',
+        options: ['Je n\'ai pas eu le temps de la terminer', 'Je n\'osais pas envoyer une copie inachevée ou imparfaite', 'Je n\'ai pas compris comment l\'envoyer', 'Un problème technique (envoi, photo…)', 'Autre'],
+        values: ['Je n\'ai pas eu le temps de la terminer', 'Je n\'osais pas envoyer une copie inachevée ou imparfaite', 'Je n\'ai pas compris comment l\'envoyer', 'Un problème technique (envoi, photo…)', '__autre__'],
+        hasOther: true,
+        conditional: () => answers['participation'] === 'redige_sans_soumettre',
       },
       {
         id: 'note', type: 'rating',
@@ -435,6 +444,12 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         options: ['Trop sévères', 'Justes', 'Trop indulgentes', 'Je ne sais pas'],
         values: ['trop_severe', 'juste', 'trop_indulgente', 'ne_sait_pas'],
         conditional: () => participant(),
+      },
+      {
+        id: 'correction_detail', type: 'textarea',
+        label: () => `Sur quel exercice ou quelle matière la correction vous a-t-elle paru trop ${answers['correction_juste'] === 'trop_severe' ? 'sévère' : 'indulgente'} ?`,
+        placeholder: 'Par exemple : la question 3 de maths, la production d\'écrit…',
+        conditional: () => participant() && ['trop_severe', 'trop_indulgente'].includes(answers['correction_juste']),
       },
       {
         id: 'temps_copie', type: 'radio',
@@ -460,9 +475,11 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       },
       {
         id: 'ameliorer', type: 'textarea',
-        label: () => participant()
-          ? 'Qu\'est-ce qu\'on pourrait améliorer pour le prochain challenge ?'
-          : 'Qu\'est-ce qui vous aiderait à participer au prochain challenge ?',
+        // Selon la note de recommandation et le sentiment de progrès
+        label: () => !participant() ? 'Qu\'est-ce qui vous aiderait à participer au prochain challenge ?'
+          : answers['note'] != null && Number(answers['note']) <= 6 ? 'Qu\'est-ce qui vous a manqué pour mettre une meilleure note au challenge ?'
+          : answers['progres'] === 'pas_vraiment' ? 'Qu\'est-ce qui vous aurait aidé(e) à progresser davantage ?'
+          : 'Qu\'est-ce qu\'on pourrait améliorer pour le prochain challenge ?',
         placeholder: () => participant() ? 'Les sujets, la correction, l\'organisation…' : 'Plus de temps, des sujets plus courts, un rappel…',
       },
       {
@@ -479,6 +496,14 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         values: ['oui', 'peut_etre', 'non'],
       },
       {
+        id: 'prochain_pourquoi', type: 'radio',
+        label: 'Pourquoi ne participeriez-vous pas à un prochain challenge ?',
+        options: ['Le concours approche, je n\'aurai plus le temps', 'Les sujets sont trop longs', 'La correction ne m\'a pas convaincu(e)', 'Je préfère m\'entraîner seul(e), à mon rythme', 'Autre'],
+        values: ['concours_proche', 'sujets_longs', 'correction_pas_convaincante', 'prefere_seul', '__autre__'],
+        hasOther: true,
+        conditional: () => answers['prochain'] === 'non',
+      },
+      {
         id: 'format_prochain', type: 'radio',
         label: 'Pour un prochain challenge sur des sujets du CRPE comme celui-ci, quelle durée vous semblerait idéale ?',
         options: ['1 semaine', '2 semaines', '1 mois'],
@@ -492,11 +517,19 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         values: ['oui_beaucoup', 'plutot_oui', 'plutot_non', 'non'],
       },
       {
+        id: 'pack_pourquoi_pas', type: 'radio',
+        label: 'Qu\'est-ce qui vous retient ?',
+        options: ['Le prix', 'Je préfère les annales officielles', 'Je ne fais pas confiance à une correction par l\'IA', 'J\'ai déjà assez de sujets', 'Autre'],
+        values: ['prix', 'annales_officielles', 'confiance_ia', 'assez_sujets', '__autre__'],
+        hasOther: true,
+        conditional: () => ['plutot_non', 'non'].includes(answers['pack_sujets']),
+      },
+      {
         id: 'pack_matiere', type: 'radio',
         label: 'Pour quelle matière voudriez-vous un pack de sujets en premier ?',
         options: ['Français', 'Mathématiques', 'Histoire-géographie', 'Sciences et technologie', 'EMC', 'Arts', 'Anglais'],
         values: ['francais', 'maths', 'histoire_geographie', 'sciences_technologie', 'emc', 'arts', 'anglais'],
-        conditional: () => !!answers['pack_sujets'] && answers['pack_sujets'] !== 'non',
+        conditional: () => ['oui_beaucoup', 'plutot_oui'].includes(answers['pack_sujets']),
       },
       {
         id: 'pack_prix', type: 'radio', required: true,
@@ -806,6 +839,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       activeQuestions().forEach(q => { out[q.id] = answers[q.id] ?? null; });
       out.email = emailUrl || (answers['email'] || '').trim() || null;
       out.challenge = challenge;
+      if (out.frein_copie) { out.frein = out.frein_copie; delete out.frein_copie; }
 
       return out;
     }

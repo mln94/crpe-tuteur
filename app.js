@@ -2122,6 +2122,8 @@ const CHALLENGE_AVIS_CHOIX_AUTRE = {
   difficulte: ['maths', 'francais', 'option', 'methode', 'temps', 'oral'],
   decision: ['gratuit', 'correction_ia', 'defi_noel', 'sujets_adaptes', 'communaute'],
   failli_abandonner: ['rien', 'temps', 'longueur', 'difficulte', 'note_decevante', 'technique'],
+  prochain_pourquoi: ['concours_proche', 'sujets_longs', 'correction_pas_convaincante', 'prefere_seul'],
+  pack_pourquoi_pas: ['prix', 'annales_officielles', 'confiance_ia', 'assez_sujets'],
 };
 // Rendez-vous d'appel pris dans le calendrier Google (agenda de prise de rendez-vous « Appel PassCRPE ») : envoyés par le
 // script Google Apps Script du compte Google (scripts/google-apps-script-rdv.gs) à chaque réservation, modification ou
@@ -2196,7 +2198,11 @@ app.post('/api/challenge/avis', async (req, res) => {
       prochain: choix('prochain'), idees: texte(b.idees), temoignage: texte(b.temoignage),
       motivation: texte(b.motivation, 1000), difficulte: choixAutre('difficulte'),
       essai_app: choix('essai_app'), pack_sujets: choix('pack_sujets'), pack_prix: b.pack_sujets === 'non' ? null : choix('pack_prix'),
-      pack_matiere: b.pack_sujets === 'non' ? null : choix('pack_matiere'), decision: choixAutre('decision'),
+      pack_matiere: ['oui_beaucoup', 'plutot_oui'].includes(b.pack_sujets) ? choix('pack_matiere') : null, decision: choixAutre('decision'),
+      // Questions de suivi (parcours adaptatif) : posées seulement selon la réponse précédente
+      correction_detail: ['trop_severe', 'trop_indulgente'].includes(b.correction_juste) ? texte(b.correction_detail, 1000) : null,
+      prochain_pourquoi: b.prochain === 'non' ? choixAutre('prochain_pourquoi') : null,
+      pack_pourquoi_pas: ['plutot_non', 'non'].includes(b.pack_sujets) ? choixAutre('pack_pourquoi_pas') : null,
       correction_juste: choix('correction_juste'), temps_copie: choix('temps_copie'), failli_abandonner: choixAutre('failli_abandonner'),
       format_prochain: choix('format_prochain'), correction_type: choix('correction_type'), annee_ecrits: choix('annee_ecrits'), tentatives: choix('tentatives'),
       mot: texte(b.mot, 100), temoignage_publication: texte(b.temoignage) ? choix('temoignage_publication') : null,
@@ -2219,6 +2225,7 @@ app.post('/api/challenge/avis', async (req, res) => {
           [`${px}_pack_matiere`]: ligne.pack_matiere, [`${px}_decision`]: pourKlaviyo(ligne.decision),
           [`${px}_correction_juste`]: ligne.correction_juste, [`${px}_temps_copie`]: ligne.temps_copie,
           [`${px}_failli_abandonner`]: pourKlaviyo(ligne.failli_abandonner), [`${px}_format_prochain`]: ligne.format_prochain,
+          [`${px}_prochain_pourquoi`]: pourKlaviyo(ligne.prochain_pourquoi), [`${px}_pack_pourquoi_pas`]: pourKlaviyo(ligne.pack_pourquoi_pas),
           [`${px}_correction_type`]: ligne.correction_type, [`${px}_annee_ecrits`]: ligne.annee_ecrits, [`${px}_tentatives`]: ligne.tentatives,
         }, tel ? { phone_number: tel } : {});
         // Événement : le flow « Fin de challenge » ne relance pas ceux qui ont répondu depuis leur entrée dans le flow
