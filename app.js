@@ -2208,12 +2208,6 @@ async function quizAcces(req, res) {
   }
 }
 
-// Matière d'une question, à partir des catalogues gardés en mémoire
-async function quizMatiereDe(id) {
-  const cats = await Promise.all(QUIZ_MATIERES.map(quizCatalogue));
-  for (const [i, cat] of cats.entries()) if (cat.some(q => q.id === id)) return QUIZ_MATIERES[i];
-  return null;
-}
 
 // Réponses du test de positionnement, montrées à la fin du test : réponse donnée en clair (mots cliqués), réponse attendue, explication
 async function reponsesTestLisibles(detail) {
@@ -2256,11 +2250,33 @@ const nombre = v => {
   return Number(t);
 };
 const indices = v => String(v ?? '').split(',').map(x => x.trim()).filter(Boolean).map(Number).sort((a, b) => a - b).join(',');
+// Questions corrigées gardées en mémoire 10 minutes (comme les catalogues) : une seule petite requête par question,
+// au lieu de recharger tous les catalogues pour retrouver la matière d'une question
+const quizQuestionsMemo = new Map();
+const QUIZ_QUESTION_MEMO_MS = 600000;
+async function quizQuestions(ids) {
+  const maintenant = Date.now(), res = new Map(), manquants = [];
+  for (const id of new Set(ids)) {
+    const m = quizQuestionsMemo.get(id);
+    if (m && m.until > maintenant) { if (m.q) res.set(id, m.q); } else manquants.push(id);
+  }
+  if (manquants.length) {
+    const { data, error } = await supabaseAdmin.from('quiz_questions')
+      .select('id, matiere, type, choix, reponse, explication, tolerance').in('id', manquants).eq('actif', true);
+    if (error) throw new Error(error.message);
+    const trouves = new Map((data || []).map(q => [q.id, q]));
+    for (const id of manquants) {
+      const q = trouves.get(id) || null;
+      quizQuestionsMemo.set(id, { q, until: maintenant + QUIZ_QUESTION_MEMO_MS });
+      if (q) res.set(id, q);
+    }
+  }
+  return res;
+}
 async function quizCorriger(id, reponse) {
-  const { data, error } = await supabaseAdmin.from('quiz_questions')
-    .select('type, choix, reponse, explication, tolerance').eq('id', id).eq('actif', true).maybeSingle();
-  if (error || !data) return null;
-  return corrigerQuestion(data, reponse);
+  let q;
+  try { q = (await quizQuestions([id])).get(id); } catch { return null; }
+  return q ? corrigerQuestion(q, reponse) : null;
 }
 // Correction d'une question (quiz normal et quiz sujets) : type, choix, réponse attendue, explication, tolérance
 function corrigerQuestion(data, reponse) {
@@ -2580,14 +2596,26 @@ app.post('/api/quiz/serie', async (req, res) => {
 
 // Essai gratuit : compte la question parmi les questions du jour (quiz normal et quiz sujets, identifiants différents).
 // Renvoie { essai } ou une erreur { status, body } (quota atteint, base indisponible).
+const ESSAI_QUOTA = { status: 402, body: { error: `Vos ${ESSAI_PAR_JOUR} questions gratuites du jour sont faites. Revenez demain !`, code: 'quota' } };
 async function quizEssaiCompter(compte, id) {
+  const r = await quizEssaiCompterLot(compte, [id]);
+  if (r.status) return r;
+  return r.refus.has(id) ? ESSAI_QUOTA : { essai: r.essai };
+}
+// Plusieurs questions d'un coup (série de 10 corrigée en une fois), dans l'ordre : celles au-delà du quota du jour sont refusées.
+// Renvoie { essai, refus } (refus : identifiants refusés) ou une erreur { status, body }.
+async function quizEssaiCompterLot(compte, idsDemandes) {
   // Essai : 10 questions différentes par jour. Compteur relu en base (le compte en mémoire peut dater d'avant d'autres réponses)
   const { data: l, error: e1 } = await supabaseAdmin.from('quiz_comptes').select('essai_jour, essai_jour_ids, essai_complet_premiere_fois_at, essai_nb_jours_complets, essai_fait').eq('user_id', compte.id).maybeSingle();
   if (e1) { console.error('[quiz/essai]', e1.message); return { status: 500, body: { error: 'La correction n\'a pas pu être chargée.' } }; }
-  let ids = essaiIdsDuJour(l?.essai_jour, l?.essai_jour_ids);
-  if (!ids.includes(id)) {
-    if (ids.length >= ESSAI_PAR_JOUR) return { status: 402, body: { error: `Vos ${ESSAI_PAR_JOUR} questions gratuites du jour sont faites. Revenez demain !`, code: 'quota' } };
-    ids = [...ids, id];
+  const avant = essaiIdsDuJour(l?.essai_jour, l?.essai_jour_ids);
+  let ids = avant;
+  const refus = new Set();
+  for (const id of idsDemandes) {
+    if (ids.includes(id)) continue;
+    if (ids.length >= ESSAI_PAR_JOUR) refus.add(id); else ids = [...ids, id];
+  }
+  if (ids.length > avant.length) {
     const maintenant = new Date().toISOString();
     // Dernière question gratuite du jour validée (la 10e) : un jour de plus où l'essai du jour a été fait en entier
     const complet = ids.length === ESSAI_PAR_JOUR;
@@ -2601,7 +2629,7 @@ async function quizEssaiCompter(compte, id) {
   }
   compte.essaiJour = jourParis(); compte.essaiJourIds = ids;
   const { parJour, faites, restantes, termine } = quizEssai(compte);
-  return { essai: { parJour, faites, restantes, termine } };
+  return { essai: { parJour, faites, restantes, termine }, refus };
 }
 
 // Offre 7 jours : un jour d'utilisation de plus (première réponse du jour pendant la semaine), noté en base
@@ -2711,24 +2739,42 @@ app.post('/api/passcrpe/offre-7-jours/jour', async (req, res) => {
   } catch (err) { console.error('[passcrpe/offre-7-jours/jour]', err.message); res.status(500).json({ error: 'Erreur.' }); }
 });
 
+// Correction d'une réponse : la question (gardée en mémoire) et le compte sont lus en même temps,
+// puis le comptage de l'essai et le jour d'offre 7 jours, en même temps eux aussi
 app.post('/api/quiz/reponse', async (req, res) => {
   const id = Number(req.body?.id);
   const reponse = req.body?.reponse ?? req.body?.choix ?? '';
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'Question inconnue.' });
-  const matiere = await quizMatiereDe(id);
-  if (!matiere) return res.status(404).json({ error: 'Question inconnue.' });
-  const compte = await quizAcces(req, res);
+  const [questions, compte] = await Promise.all([quizQuestions([id]).catch(() => null), quizAcces(req, res)]);
   if (!compte) return;
-  let essai = null;
-  if (!quizIllimite(compte)) {
-    const r = await quizEssaiCompter(compte, id);
-    if (r.status) return res.status(r.status).json(r.body);
-    essai = r.essai;
-  }
-  await offre7Noter(compte);
-  const c = await quizCorriger(id, reponse);
-  if (!c) return res.status(404).json({ error: 'Question inconnue.' });
-  res.json(essai ? { ...c, essai } : c);
+  if (!questions) return res.status(500).json({ error: 'La correction n\'a pas pu être chargée.' });
+  const q = questions.get(id);
+  if (!q) return res.status(404).json({ error: 'Question inconnue.' });
+  const [r] = await Promise.all([quizIllimite(compte) ? null : quizEssaiCompter(compte, id), offre7Noter(compte)]);
+  if (r?.status) return res.status(r.status).json(r.body);
+  const c = corrigerQuestion(q, reponse);
+  res.json(r?.essai ? { ...c, essai: r.essai } : c);
+});
+// Série corrigée d'un coup (série aléatoire de l'app : 10 questions) : une seule requête au lieu de 10.
+// Réponse : { resultats: [correction | { error, code, status }] } dans l'ordre des réponses envoyées.
+app.post('/api/quiz/reponses', async (req, res) => {
+  const liste = Array.isArray(req.body?.reponses) ? req.body.reponses.slice(0, 30) : null;
+  if (!liste || !liste.length) return res.status(400).json({ error: 'Aucune réponse.' });
+  const ids = liste.map(x => Number(x?.id));
+  const [questions, compte] = await Promise.all([quizQuestions(ids.filter(Number.isInteger)).catch(() => null), quizAcces(req, res)]);
+  if (!compte) return;
+  if (!questions) return res.status(500).json({ error: 'La correction n\'a pas pu être chargée.' });
+  const connus = ids.filter(id => questions.has(id));
+  const [r] = await Promise.all([quizIllimite(compte) || !connus.length ? null : quizEssaiCompterLot(compte, connus), offre7Noter(compte)]);
+  if (r?.status) return res.status(r.status).json(r.body);
+  const resultats = liste.map((x, k) => {
+    const id = ids[k], q = questions.get(id);
+    if (!q) return { error: 'Question inconnue.', status: 404 };
+    if (r?.refus.has(id)) return { ...ESSAI_QUOTA.body, status: 402 };
+    const c = corrigerQuestion(q, x?.reponse ?? '');
+    return r?.essai ? { ...c, essai: r.essai } : c;
+  });
+  res.json({ resultats });
 });
 
 /* ── Quiz sujets : questions tirées des sujets officiels du CRPE (2025, 2026), bac+3 et bac+5.

@@ -7673,8 +7673,11 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
     const vides = session.questions.filter((q, k) => !repDe(q, k)).length;
     if (vides && soumission !== 'confirmer') { setSoumission('confirmer'); return; }
     setSoumission('envoi'); setErreur(null);
-    const res = await Promise.all(session.questions.map((q, k) => quizApi('/api/quiz/reponse', { method: 'POST', body: JSON.stringify({ id: q.id, reponse: repDe(q, k) }) })
-      .then(d => ({ d }), e => ({ e }))));
+    // Toute la série corrigée en une seule requête ; une erreur par question (quota du jour…) reste propre à la question
+    const erreurDe = x => { const e = new Error(x.error || 'Erreur'); e.status = x.status; e.code = x.code; return e; };
+    const res = await quizApi('/api/quiz/reponses', { method: 'POST', body: JSON.stringify({ reponses: session.questions.map((q, k) => ({ id: q.id, reponse: repDe(q, k) })) }) })
+      .then(j => session.questions.map((q, k) => { const x = j.resultats?.[k]; return !x ? { e: new Error('Erreur') } : x.error ? { e: erreurDe(x) } : { d: x }; }),
+        e => session.questions.map(() => ({ e })));
     const prog = { ...session.prog }, recap = [], corrections = {}, lignes = [];
     let score = 0, premiereErreur = null;
     res.forEach(({ d, e }, k) => {
