@@ -3203,7 +3203,7 @@ app.get('/api/cron/usage', async (req, res) => {
       profils.push({ email, properties: p });
     }
     const bilan = { profils: profils.length, usage: profils.reduce((a, x) => (x.properties.essai_usage ? { ...a, [x.properties.essai_usage]: (a[x.properties.essai_usage] || 0) + 1 } : a), {}) };
-    if (essai || !process.env.KLAVIYO_PRIVATE_API_KEY) return res.json({ ok: true, essai, ...bilan, exemple: essai ? profils.slice(0, 3) : undefined });
+    if (essai || !process.env.KLAVIYO_PRIVATE_API_KEY) return res.json({ ok: true, essai, ...bilan, exemple: essai ? profils.slice(0, 3).map(x => x.properties) : undefined });
     const jobs = [];
     for (let i = 0; i < profils.length; i += 5000) {
       const r = await fetch(`${KLAVIYO_API_BASE}/profile-bulk-import-jobs`, { method: 'POST', headers: klaviyoHeaders(),
