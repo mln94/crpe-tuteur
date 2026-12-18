@@ -8675,17 +8675,338 @@ function AvecSommaire({ matiere, actif, progress, onChoisir, onBack, niveau, onN
     </div>
   );
 }
-function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths }) {
+// ── Examens blancs : sujets blancs corrigés par l'IA (comme le challenge Copie Parfaite), dans l'onglet « Examens blancs » ──
+// Serveur : /api/examens/*. 2 sujets inclus dans l'abonnement : commencer un sujet le compte, les autres se bloquent ensuite.
+const EXAMEN_PHOTOS = '[[photos]]';
+const examenPhotosDe = (v) => String(v || '').startsWith(EXAMEN_PHOTOS) ? String(v).slice(EXAMEN_PHOTOS.length).split('\n').map(l => l.trim()).filter(Boolean) : null;
+const examenNote = (n) => String(n).replace('.', ',');
+const examenDate = (iso) => { try { return new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+const EXAMEN_ICONES = { Maths: '🔢', Francais: '✍️', 'Histoire-Geographie': '🌍', EMC: '⚖️', 'Sciences-Technologie': '🔬', Arts: '🎨', Anglais: '🇬🇧' };
+// Corrections de l'IA : **gras** et puces « - » seulement
+function ExamenMarkdown({ texte }) {
+  const blocs = []; let liste = null;
+  String(texte || '').split('\n').forEach((l, k) => {
+    l = l.trim();
+    const li = /^[-*•] +/.test(l);
+    if (liste && !li) { blocs.push(<ul key={`u${k}`} className="list-disc pl-5 space-y-1">{liste}</ul>); liste = null; }
+    if (!l) return;
+    const morceaux = l.replace(/^[-*•] +|^#{1,4} +/, '').split(/\*\*(.+?)\*\*/g).map((m, i) => i % 2 ? <b key={i} className="text-gray-900">{m}</b> : m);
+    if (li) (liste = liste || []).push(<li key={k}>{morceaux}</li>);
+    else blocs.push(<p key={k}>{morceaux}</p>);
+  });
+  if (liste) blocs.push(<ul key="fin" className="list-disc pl-5 space-y-1">{liste}</ul>);
+  return <div className="text-[13.5px] text-gray-700 leading-relaxed space-y-1.5">{blocs}</div>;
+}
+// Photo réduite à 1 568 px au plus, en JPEG (comme dans le challenge)
+function examenCompresser(fichier) {
+  return new Promise((ok, ko) => {
+    const img = new Image(), u = URL.createObjectURL(fichier);
+    img.onload = () => {
+      const k = Math.min(1, 1568 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u);
+      c.toBlob(b => b ? ok(b) : ko(new Error('Image illisible.')), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); ko(new Error("Ce fichier n'est pas une image lisible (JPEG ou PNG).")); };
+    img.src = u;
+  });
+}
+
+function ExamensBlancsSection({ onOuvrir, onAbonner, carte }) {
+  const [d, setD] = useState(null);
+  const [erreur, setErreur] = useState(null);
+  const [confirmer, setConfirmer] = useState(null); // sujet à commencer
+  const [envoi, setEnvoi] = useState(false);
+  const charger = () => quizApi('/api/examens/sujets').then(setD, e => setErreur(e.message));
+  useEffect(() => { charger(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const commencer = async () => {
+    setEnvoi(true); setErreur(null);
+    try { await quizApi(`/api/examens/commencer/${encodeURIComponent(confirmer.id)}`, { method: 'POST' }); const id = confirmer.id; setConfirmer(null); onOuvrir(id); }
+    catch (e) { setErreur(e.message); setConfirmer(null); charger(); }
+    finally { setEnvoi(false); }
+  };
+  const choisir = (s, m) => {
+    if (s.commence) return onOuvrir(s.id);
+    if (!d.acces) return onAbonner();
+    if (s.bloque) return;
+    setConfirmer({ ...s, matiere: m });
+  };
+  return (
+    <section className={carte}>
+      <span className="text-xs font-extrabold text-rose-600">Sujets blancs · Corrigés par l'IA</span>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="text-lg font-bold text-gray-900 mt-0.5">Vos sujets blancs</h2>
+        {d?.acces && <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2.5 py-0.5">{d.utilises} / {d.quota} sujets utilisés</span>}
+      </div>
+      <p className="text-sm text-gray-500 mt-1 leading-relaxed">
+        Un sujet blanc complet {d ? `(Bac + ${d.bac})` : ''}, à télécharger et à rédiger ici, en texte ou en photo de votre copie. L'IA le corrige exercice par exercice,
+        avec une note sur 20 : jusqu'à {d?.max_analyses || 4} versions corrigées par sujet. <b className="text-gray-700">{d?.quota || 2} sujets au choix sont inclus dans votre abonnement</b> ; dès qu'ils sont commencés, les autres se bloquent.
+      </p>
+      {erreur && <p className="mt-2 text-sm text-red-600">{erreur}</p>}
+      {!d && !erreur && <p className="mt-3 text-sm text-gray-400">Chargement des sujets…</p>}
+      {d?.concours_manquant && <p className="mt-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Indiquez votre concours dans votre compte pour voir les sujets de votre épreuve.</p>}
+      {d && !d.acces && (
+        <div className="mt-3 rounded-xl bg-indigo-50 border border-indigo-100 px-4 py-3 flex flex-wrap items-center gap-3">
+          <p className="flex-1 min-w-[220px] text-sm text-indigo-900">🔒 Les sujets blancs corrigés par l'IA sont inclus dans l'abonnement PassCRPE : {d.quota} sujets au choix, corrigés jusqu'à {d.max_analyses} fois chacun.</p>
+          <button onClick={onAbonner} className="text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl px-4 py-2">Débloquer mes sujets</button>
+        </div>
+      )}
+      {d && !d.concours_manquant && d.matieres.map(m => (
+        <div key={m.matiere} className="mt-4">
+          <h3 className="text-[15px] font-bold text-gray-900 border-b border-gray-100 pb-1.5 mb-2">{EXAMEN_ICONES[m.matiere] || '📄'} {m.libelle}{m.application ? <span className="text-xs font-semibold text-gray-500"> · épreuve écrite d'application</span> : null}</h3>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {m.sujets.map(s => {
+              const etat = s.commence ? 'commence' : !d.acces || s.bloque ? 'bloque' : 'dispo';
+              return (
+                <button key={s.id} onClick={() => choisir(s, m)} disabled={etat === 'bloque' && d.acces}
+                  className={`text-left rounded-xl border-[1.5px] px-3.5 py-2.5 transition-colors ${etat === 'commence' ? 'border-indigo-400 bg-indigo-50/60 hover:bg-indigo-50' : etat === 'dispo' ? 'border-gray-200 bg-white hover:border-indigo-300' : 'border-dashed border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed'}`}>
+                  <span className="flex items-center justify-between gap-2">
+                    <span className={`text-sm font-bold ${etat === 'bloque' ? 'text-gray-400' : 'text-gray-900'}`}>Niveau {s.libelle_niveau.toLowerCase()}</span>
+                    <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${etat === 'commence' ? 'bg-indigo-600 text-white' : etat === 'dispo' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-gray-100 text-gray-500'}`}>
+                      {etat === 'commence' ? 'Commencé' : etat === 'dispo' ? 'Disponible' : '🔒 Bloqué'}
+                    </span>
+                  </span>
+                  <span className="block text-xs text-gray-500 mt-0.5">
+                    {s.commence ? `${s.nb_analyses} / ${d.max_analyses} versions corrigées${s.meilleure_note != null ? ` · meilleure note ${examenNote(s.meilleure_note)} / 20` : ''} · Continuer →`
+                      : `${s.nb_exercices} exercices · ${etat === 'dispo' ? 'Commencer ce sujet →' : d.acces ? 'Vos sujets inclus sont utilisés' : 'Inclus dans l’abonnement'}`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      {d?.acces && (
+        <div className={`mt-5 rounded-xl px-4 py-3 border ${d.restants === 0 ? 'bg-amber-50 border-amber-200' : 'bg-gray-50 border-gray-200'}`}>
+          <p className="text-sm font-bold text-gray-900">Besoin de plus de sujets ?</p>
+          <p className="text-[13px] text-gray-600 mt-0.5">{d.restants === 0 ? `Vos ${d.quota} sujets inclus sont commencés. ` : ''}Des packs de sujets blancs corrigés par l'IA arrivent bientôt : vous choisirez combien de sujets ajouter, avec le prix affiché clairement avant tout achat.</p>
+        </div>
+      )}
+      {confirmer && (
+        <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center px-4" onClick={() => !envoi && setConfirmer(null)}>
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl" onClick={e => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-gray-900">Commencer ce sujet ?</h3>
+            <p className="text-sm text-gray-600 mt-2 leading-relaxed">
+              <b>{confirmer.matiere.libelle} · niveau {confirmer.libelle_niveau.toLowerCase()}</b> utilisera 1 de vos {d.restants} sujet{d.restants > 1 ? 's' : ''} restant{d.restants > 1 ? 's' : ''}.
+              Vous pourrez le télécharger, le rédiger et le faire corriger jusqu'à {d.max_analyses} fois.{d.restants === 1 ? ' Ensuite, les autres sujets seront bloqués.' : ''}
+            </p>
+            <div className="flex justify-end gap-2 mt-4">
+              <button onClick={() => setConfirmer(null)} disabled={envoi} className="text-sm font-semibold text-gray-600 px-4 py-2 rounded-xl hover:bg-gray-100">Annuler</button>
+              <button onClick={commencer} disabled={envoi} className="text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-xl px-4 py-2">{envoi ? 'Ouverture…' : 'Commencer ce sujet'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ExamenSujetView({ id, onRetour }) {
+  const [r, setR] = useState(null);
+  const [erreur, setErreur] = useState(null);
+  const [reps, setReps] = useState({});
+  const [sauve, setSauve] = useState({}); // réponses telles qu'enregistrées sur le serveur
+  const [urls, setUrls] = useState({});
+  const [etat, setEtat] = useState(''); // message d'enregistrement
+  const [envoiPhoto, setEnvoiPhoto] = useState(null);
+  const [correction, setCorrection] = useState(false);
+  const [confirmer, setConfirmer] = useState(false);
+  const [telechargement, setTelechargement] = useState(false);
+  const choixPhoto = useRef(null);
+  const url = `/api/examens/reponses/${encodeURIComponent(id)}`;
+  useEffect(() => {
+    quizApi(url).then(x => { setR(x); setReps(x.reponses || {}); setSauve(x.reponses || {}); setUrls(x.photos || {}); }, e => setErreur(e.message));
+  }, [url]);
+  const analyses = r?.analyses || [];
+  const max = r?.max_analyses || 4, restant = Math.max(0, max - analyses.length);
+  // Dernier texte corrigé et dernière note de chaque exercice
+  const dern = useMemo(() => {
+    const t = {}, n = {};
+    analyses.forEach(a => { Object.assign(t, a.textes || {}); Object.assign(n, a.notes || {}); });
+    return { t, n };
+  }, [analyses]);
+  const aCorriger = (r?.questions || []).filter(q => { const v = String(reps[q.id] || '').trim(); return v && (!(q.id in dern.n) || v !== String(dern.t[q.id] || '').trim()); });
+  const vides = (r?.questions || []).filter(q => !String(reps[q.id] || '').trim());
+  const modifie = (r?.questions || []).some(q => String(reps[q.id] || '') !== String(sauve[q.id] || ''));
+
+  const enregistrer = async (valeurs = reps) => {
+    setEtat('Enregistrement…');
+    try {
+      const x = await quizApi(url, { method: 'PUT', body: JSON.stringify({ reponses: valeurs }) });
+      setSauve(valeurs); setEtat(`✓ Enregistré à ${new Date(x.enregistre_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`);
+    } catch (e) { setEtat(e.message); }
+  };
+  // Enregistrement automatique 2 secondes après la dernière frappe
+  useEffect(() => {
+    if (!r || !modifie || correction) return;
+    const t = setTimeout(() => enregistrer(), 2000);
+    return () => clearTimeout(t);
+  }, [reps]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const telecharger = async () => {
+    setTelechargement(true);
+    try { const x = await quizApi(`/api/examens/document/${encodeURIComponent(id)}`, { method: 'POST' }); window.location.href = x.url; }
+    catch (e) { setErreur(e.message); }
+    finally { setTelechargement(false); }
+  };
+  const envoyerPhotos = async (qid, fichiers) => {
+    const deja = examenPhotosDe(reps[qid]) || [], place = (r.photos_max || 4) - deja.length;
+    fichiers = fichiers.filter(f => /^image\//.test(f.type)).slice(0, place);
+    if (!fichiers.length) return;
+    setEnvoiPhoto(qid); setErreur(null);
+    const chemins = [...deja], nouvellesUrls = {};
+    try {
+      for (const f of fichiers) {
+        const [blob, lien] = await Promise.all([examenCompresser(f), quizApi(`/api/examens/photo/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ question: qid }) })]);
+        const u = await sbClient.storage.from(lien.bucket).uploadToSignedUrl(lien.chemin, lien.jeton, blob, { contentType: 'image/jpeg' });
+        if (u.error) throw new Error("L'image n'a pas pu être envoyée. Réessayez.");
+        nouvellesUrls[lien.chemin] = URL.createObjectURL(blob); chemins.push(lien.chemin);
+      }
+    } catch (e) { setErreur(e.message); }
+    setUrls(x => ({ ...x, ...nouvellesUrls }));
+    if (chemins.length > deja.length) { const v = { ...reps, [qid]: `${EXAMEN_PHOTOS}\n${chemins.join('\n')}` }; setReps(v); await enregistrer(v); }
+    setEnvoiPhoto(null);
+  };
+  const retirerPhoto = (qid, chemin) => {
+    const reste = (examenPhotosDe(reps[qid]) || []).filter(c => c !== chemin);
+    const v = { ...reps, [qid]: reste.length ? `${EXAMEN_PHOTOS}\n${reste.join('\n')}` : '' };
+    setReps(v); enregistrer(v);
+  };
+  const corriger = async () => {
+    setConfirmer(false); setCorrection(true); setErreur(null);
+    try {
+      const x = await quizApi(url, { method: 'PUT', body: JSON.stringify({ reponses: reps, soumettre: true }) });
+      setSauve(reps); setR(y => ({ ...y, analyses: x.analyses, nb_soumissions: x.nb_soumissions, soumis_at: x.soumis_at }));
+      setEtat('✓ Copie corrigée');
+      document.querySelector('[data-examen-haut]')?.scrollIntoView({ behavior: 'smooth' });
+    } catch (e) { setErreur(e.message); }
+    finally { setCorrection(false); }
+  };
+
+  const carte = 'bg-white border border-gray-200 rounded-[18px] px-5 py-[18px] mb-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]';
+  const derniere = analyses[analyses.length - 1];
+  return (
+    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+      <div data-examen-haut />
+      <button onClick={onRetour} className="text-[13px] font-bold text-indigo-700 hover:text-indigo-900">← Mes sujets blancs</button>
+      {!r && !erreur && <p className="mt-4 text-sm text-gray-400">Chargement du sujet…</p>}
+      {erreur && <p className="mt-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{erreur}</p>}
+      {r && (<>
+        <h1 className="text-[24px] font-bold text-gray-900 tracking-tight mt-2">{r.titre}</h1>
+        <div className="flex flex-wrap items-center gap-2 mt-2 mb-4">
+          <button onClick={telecharger} disabled={telechargement} className="text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-xl px-4 py-2">{telechargement ? 'Préparation…' : '📄 Télécharger le sujet (PDF)'}</button>
+          <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2.5 py-1">{analyses.length} / {max} versions corrigées</span>
+          {etat && <span className="text-xs text-gray-500">{etat}</span>}
+        </div>
+        <p className="text-sm text-gray-500 mb-4 leading-relaxed">Lisez le sujet en PDF, puis rédigez vos réponses exercice par exercice (elles s'enregistrent automatiquement), ou envoyez une photo de votre copie manuscrite. Quand tout est rédigé, envoyez votre copie à la correction : seuls les exercices nouveaux ou modifiés sont recorrigés, et la {max}e version donne votre note définitive.</p>
+
+        {derniere && (
+          <section className={`${carte} border-indigo-200`}>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-xs font-extrabold text-rose-600">Version {analyses.length}{derniere.definitive ? ' (définitive)' : ''} · {examenDate(derniere.at)}</span>
+              <span className={`text-2xl font-black ${derniere.note_globale >= (r.note_validee || 16) ? 'text-emerald-600' : 'text-indigo-700'}`}>{examenNote(derniere.note_globale)} / 20</span>
+            </div>
+            {derniere.bilan && <p className="text-sm text-gray-700 mt-1.5 leading-relaxed">{derniere.bilan}</p>}
+            {derniere.priorites?.length > 0 && (<>
+              <p className="text-[13px] font-bold text-gray-900 mt-3">Vos priorités pour la prochaine version</p>
+              <ul className="list-disc pl-5 text-[13.5px] text-gray-700 space-y-1 mt-1">{derniere.priorites.map((p, k) => <li key={k}>{p}</li>)}</ul>
+            </>)}
+          </section>
+        )}
+
+        {r.questions.map(q => {
+          const v = reps[q.id] || '', ph = examenPhotosDe(v), corrige = q.id in dern.n;
+          const suivi = !String(v).trim() ? 'Réponse à rédiger' : !corrige ? 'Pas encore corrigée' : String(v).trim() === String(dern.t[q.id] || '').trim() ? 'Déjà corrigée, sans modification depuis' : 'Modifiée : sera recorrigée à la prochaine version';
+          const versions = analyses.map((a, k) => ({ a, k: k + 1 })).filter(x => x.a.par_exercice?.[q.id]);
+          return (
+            <section key={q.id} className={carte}>
+              <h2 className="text-[15px] font-bold text-gray-900">{q.titre}</h2>
+              <p className="text-[13px] text-gray-500 mt-0.5 mb-2">{q.consigne}</p>
+              {ph ? (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2.5 p-3 border-2 border-dashed border-gray-200 rounded-xl">
+                  {ph.map((c, k) => (
+                    <figure key={c} className="m-0">
+                      <img src={urls[c]} alt={`Page ${k + 1}`} className="block w-full aspect-[3/4] object-cover rounded-lg border border-gray-200 bg-white" />
+                      <figcaption className="flex justify-between text-xs text-gray-500 mt-1"><span>Page {k + 1}</span><button onClick={() => retirerPhoto(q.id, c)} className="text-red-600 underline">Retirer</button></figcaption>
+                    </figure>
+                  ))}
+                  {ph.length < (r.photos_max || 4) && <button onClick={() => { choixPhoto.current.dataset.q = q.id; choixPhoto.current.click(); }} disabled={envoiPhoto === q.id} className="aspect-[3/4] rounded-lg border-2 border-dashed border-indigo-300 text-sm font-bold text-indigo-700 hover:bg-indigo-50">{envoiPhoto === q.id ? 'Envoi…' : '＋ Ajouter une page'}</button>}
+                </div>
+              ) : (
+                <textarea value={v} maxLength={q.max} onChange={e => setReps(x => ({ ...x, [q.id]: e.target.value }))}
+                  className={`w-full rounded-xl border-[1.5px] border-gray-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 outline-none px-3 py-2.5 text-sm leading-relaxed ${q.max > 15000 ? 'min-h-[280px]' : 'min-h-[180px]'}`}
+                  placeholder="Rédigez votre réponse en reprenant la numérotation des questions (1, 2, 3 a…)." />
+              )}
+              <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                <span className="text-xs text-gray-500 flex-1">{ph ? `${ph.length} photo${ph.length > 1 ? 's' : ''}` : `${String(v).length.toLocaleString('fr-FR')} / ${q.max.toLocaleString('fr-FR')} caractères`} · {suivi}</span>
+                {!ph && !String(v).trim() && <button onClick={() => { choixPhoto.current.dataset.q = q.id; choixPhoto.current.click(); }} disabled={envoiPhoto === q.id} className="text-xs font-bold text-indigo-700 border border-indigo-200 rounded-lg px-2.5 py-1 hover:bg-indigo-50">{envoiPhoto === q.id ? "Envoi de l'image…" : '🖼️ Envoyer une photo'}</button>}
+              </div>
+              {versions.map(({ a, k }, i) => (
+                <details key={k} open={i === versions.length - 1} className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/40 px-3.5 py-2.5">
+                  <summary className="cursor-pointer flex flex-wrap items-center justify-between gap-2 text-[13px] font-bold text-indigo-900">
+                    <span>🤖 Version {k}{a.definitive ? ' (définitive)' : ''} · {examenDate(a.at)}{a.reprises?.[q.id] ? <span className="font-normal text-gray-500"> · inchangée depuis la version {a.reprises[q.id]}</span> : null}</span>
+                    {a.notes?.[q.id] !== undefined && <span className="text-indigo-700">{examenNote(a.notes[q.id])} / {examenNote(a.points[q.id])}</span>}
+                  </summary>
+                  <div className="mt-2"><ExamenMarkdown texte={a.par_exercice[q.id]} /></div>
+                </details>
+              ))}
+            </section>
+          );
+        })}
+        <input ref={choixPhoto} type="file" accept="image/*" multiple hidden onChange={e => { const f = [...(e.target.files || [])]; e.target.value = ''; envoyerPhotos(choixPhoto.current.dataset.q, f); }} />
+
+        <section className={`${carte} sticky bottom-4`}>
+          {restant === 0 ? (
+            <p className="text-sm text-gray-700">Vous avez utilisé vos {max} versions corrigées pour ce sujet{derniere ? ` : note définitive ${examenNote(derniere.note_globale)} / 20` : ''}.</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="flex-1 min-w-[220px] text-[13px] text-gray-600">
+                {vides.length ? `Encore ${vides.length} exercice${vides.length > 1 ? 's' : ''} à rédiger avant la correction.` : aCorriger.length ? `${aCorriger.length} exercice${aCorriger.length > 1 ? 's' : ''} ser${aCorriger.length > 1 ? 'ont' : 'a'} corrigé${aCorriger.length > 1 ? 's' : ''} · il vous reste ${restant} version${restant > 1 ? 's' : ''}.` : 'Modifiez au moins une réponse pour une nouvelle correction.'}
+              </p>
+              <button onClick={() => setConfirmer(true)} disabled={correction || vides.length > 0 || !aCorriger.length}
+                className="text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-xl px-4 py-2.5">
+                {correction ? 'Correction en cours… (environ 1 minute)' : `Envoyer ma copie à la correction (version ${analyses.length + 1} / ${max})`}
+              </button>
+            </div>
+          )}
+        </section>
+        {confirmer && (
+          <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center px-4" onClick={() => setConfirmer(false)}>
+            <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl" onClick={e => e.stopPropagation()}>
+              <h3 className="text-lg font-bold text-gray-900">Envoyer la version {analyses.length + 1} / {max} ?</h3>
+              <p className="text-sm text-gray-600 mt-2 leading-relaxed">{aCorriger.length} exercice{aCorriger.length > 1 ? 's' : ''} ser{aCorriger.length > 1 ? 'ont' : 'a'} corrigé{aCorriger.length > 1 ? 's' : ''} par l'IA ; les autres gardent leur note.{analyses.length + 1 === max ? ' C’est votre dernière version : elle donne votre note définitive.' : ''}</p>
+              <div className="flex justify-end gap-2 mt-4">
+                <button onClick={() => setConfirmer(false)} className="text-sm font-semibold text-gray-600 px-4 py-2 rounded-xl hover:bg-gray-100">Annuler</button>
+                <button onClick={corriger} className="text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl px-4 py-2">Envoyer à la correction</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>)}
+    </div>
+  );
+}
+
+function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths, onPaymentConfirmed }) {
+  const [examen, setExamen] = useState(null); // sujet blanc ouvert
+  const [showPaywall, setShowPaywall] = useState(false);
   const g = (x) => progress?.groupes?.[`${x.matiere}|${x.thematique}`] || null;
   const lancer = (x) => { const [niveauId] = classeConseilleeDe(progress, x); return x.matiere === 'francais' ? onLancerFrancais(x.id, niveauId) : onLancerMaths(x.thematique, niveauId); };
   const somme = (gs) => gs.reduce((a, x) => { const p = g(x); return { total: a.total + (p?.total || 0), acquises: a.acquises + (p?.acquises || 0) }; }, { total: 0, acquises: 0 });
   const carte = 'bg-white border border-gray-200 rounded-[18px] px-5 py-[18px] mb-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]';
   const eps = epreuvesEcrit(profile?.concours);
   const tout = somme(GROUPES_PARCOURS), pctTout = tout.total ? Math.round(tout.acquises / tout.total * 100) : 0;
+  if (examen) return <ExamenSujetView id={examen} onRetour={() => setExamen(null)} />;
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
+      {showPaywall && (
+        <PaywallModal questionsUsed={0} onUnlock={() => { setShowPaywall(false); onPaymentConfirmed?.(); }} onClose={() => setShowPaywall(false)} />
+      )}
       <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Examens blancs</h1>
       <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">Votre préparation organisée par épreuve du concours{profile?.concours ? ` (${profile.concours.replace('Concours externe et externe spécial — ', 'externe ')})` : ''} : les notions de chaque épreuve écrite, puis les épreuves passées et l'admission.</p>
+
+      <ExamensBlancsSection carte={carte} onOuvrir={setExamen} onAbonner={() => setShowPaywall(true)} />
 
       <section className={carte}>
         <span className="text-xs font-extrabold text-rose-600">Étape 1 · Admissibilité</span>
@@ -10385,6 +10706,7 @@ function AppContent({ authUser }) {
               <EpreuvesView
                 progress={tuteurProgress}
                 profile={profile}
+                onPaymentConfirmed={refreshPaidStatus}
                 onLancerFrancais={lancerFrancaisParcours}
                 onLancerMaths={lancerMathsParcours}
               />

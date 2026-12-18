@@ -1178,7 +1178,7 @@ ${Object.keys(photos).length ? "Certaines réponses sont manuscrites, en photo :
       properties: { id: { type: 'string', enum: ids }, note: { type: 'number' }, analyse: { type: 'string' } } } },
     priorites: { type: 'array', items: { type: 'string' } } } };
   const debut = Date.now();
-  const meta = { user_id: user.id, type_evenement: 'challenge_analyse', matiere: sujet.cle };
+  const meta = { user_id: user.id, type_evenement: sujet.examen ? 'examen_analyse' : 'challenge_analyse', matiere: sujet.cle };
   let msg;
   try {
     msg = await client.beta.messages.create({
@@ -1190,7 +1190,7 @@ ${Object.keys(photos).length ? "Certaines réponses sont manuscrites, en photo :
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default', // en cas de refus du modèle, l'API relance la même demande sur un modèle de repli
       output_config: { effort: 'low', format: { type: 'json_schema', schema } }, // « high » réfléchissait plus de 2 000 tokens avant d'écrire
-      system: CHALLENGE_SYSTEME_ANALYSE,
+      system: sujet.examen ? EXAMEN_SYSTEME_ANALYSE : CHALLENGE_SYSTEME_ANALYSE,
       messages: [{ role: 'user', content: contenu }],
     }, { timeout: 240_000, maxRetries: 1 });
   } catch (e) {
@@ -1371,6 +1371,227 @@ app.put('/api/challenge/reponses/:id', async (req, res) => {
       nb_soumissions: ligne.nb_soumissions, analyses: challengeAnalysesPubliques(analyses), max_analyses: CHALLENGE_MAX_ANALYSES });
   } catch (err) {
     console.error('[challenge réponses enregistrement]', err.message);
+    res.status(500).json({ error: "Vos réponses n'ont pas pu être enregistrées. Réessayez." });
+  }
+});
+
+/* ── Examens blancs de l'app PassCRPE (onglet « Examens blancs ») ──
+   Les sujets blancs d'entraînement du challenge (Bac + 3 ou Bac + 5 selon le concours du compte), rédigés dans l'app et corrigés
+   par l'IA comme dans le challenge : 4 versions par sujet, seuls les exercices modifiés sont recorrigés, réponses en texte ou en photos.
+   Sujets proposés : mathématiques et français, plus les 3 domaines choisis (Bac + 3) ou les 4 disciplines de l'épreuve écrite
+   d'application (Bac + 5), aux niveaux facile et intermédiaire. Accès : abonnés PassCRPE, mois d'essai ou semaine offerte en cours.
+   Quota : EXAMEN_SUJETS_INCLUS sujets commencés par compte (une ligne dans examens_reponses), plus
+   app_metadata.examens_sujets_supplementaires (packs, posé côté serveur). Un sujet commencé reste ouvert ; les autres se bloquent
+   quand le quota est atteint. Code de saisie et de soumission repris du challenge (tables et règles séparées). */
+const EXAMEN_SUJETS_INCLUS = 2;
+const EXAMEN_SYSTEME_ANALYSE = CHALLENGE_SYSTEME_ANALYSE.replace('Un candidat du challenge PassCRPE « La Copie Parfaite avant Noël » te soumet des exercices de sa copie',
+  "Un candidat qui prépare le CRPE avec PassCRPE te soumet des exercices de sa copie d'un sujet blanc");
+const EXAMEN_DOMAINES = { hg: 'Histoire-Geographie', sciences: 'Sciences-Technologie', arts: 'Arts', lv: 'Anglais' };
+const EXAMEN_APPLICATIONS_BAC5 = ['Histoire-Geographie', 'EMC', 'Sciences-Technologie', 'Arts'];
+// Comme dans l'app : seul le concours externe Bac + 3 passe les épreuves Bac + 3
+const examenBac = meta => /Bac\+3/.test(meta?.concours || '') ? '3' : '5';
+const examenMatieres = meta => examenBac(meta) === '3'
+  ? ['Maths', 'Francais', ...(domainesValides(meta?.domaines) ? DOMAINES_ECRIT.filter(d => meta.domaines.includes(d)) : DOMAINES_ECRIT).map(d => EXAMEN_DOMAINES[d])]
+  : ['Maths', 'Francais', ...EXAMEN_APPLICATIONS_BAC5];
+// Sujet « ent-<Matière>-<niveau> » pour le compte, s'il fait partie de ses matières
+function examenSujet(id, meta) {
+  const bac = examenBac(meta), sj = entrainementSujet(id, { concours: bac === '3' ? CONCOURS_BAC3 : 'Bac+5' });
+  if (!sj || !examenMatieres(meta).includes(sj.matiere)) return null;
+  return { ...sj, examen: true, cle: `examen-bac${bac}-${sj.matiere.toLowerCase()}-${sj.niveau}` };
+}
+async function examenAcces(userId) {
+  const { data: p, error } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, date_debut_essai, passcrpe_offre7_activee_at').eq('user_id', userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (p?.crpe_paid === true) return 'abonnement';
+  if ((essaiMoisFin(p?.date_debut_essai) || 0) > Date.now()) return 'essai';
+  if ((passOffre7Fin(p?.passcrpe_offre7_activee_at) || 0) > Date.now()) return 'essai';
+  return null;
+}
+const examenQuota = user => EXAMEN_SUJETS_INCLUS + Math.max(0, Number(user?.app_metadata?.examens_sujets_supplementaires) || 0);
+async function examenLignes(userId, colonnes = 'sujet, nb_soumissions, analyses, derniere_note, note_definitive, commence_at') {
+  const { data, error } = await supabaseAdmin.from('examens_reponses').select(colonnes).eq('user_id', userId);
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+// Compte connecté, abonné (ou en essai), sujet de ses matières ; commence : le sujet doit déjà être commencé
+async function examenAutorise(req, res, { commence = true } = {}) {
+  const user = await getAuthenticatedUser(req);
+  if (!user) { res.status(401).json({ error: 'Connexion requise.' }); return null; }
+  if (!CONCOURS_VALIDES.has(user.user_metadata?.concours)) { res.status(403).json({ error: 'Indiquez d’abord votre concours dans votre compte.', code: 'concours' }); return null; }
+  const sujet = examenSujet(req.params.id, user.user_metadata);
+  if (!sujet) { res.status(404).json({ error: 'Sujet introuvable.' }); return null; }
+  const acces = await examenAcces(user.id);
+  if (!acces) { res.status(402).json({ error: 'Les sujets blancs corrigés sont inclus dans l’abonnement PassCRPE.', code: 'abonnement' }); return null; }
+  if (commence) {
+    const { data, error } = await supabaseAdmin.from('examens_reponses').select('id').eq('user_id', user.id).eq('sujet', sujet.cle).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) { res.status(403).json({ error: 'Commencez d’abord ce sujet.', code: 'non_commence' }); return null; }
+  }
+  return { user, sujet, acces };
+}
+
+// Liste des sujets du compte, avec leur état et le quota
+app.get('/api/examens/sujets', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Connexion requise.' });
+    const meta = user.user_metadata || {};
+    const [acces, lignes] = await Promise.all([examenAcces(user.id), examenLignes(user.id)]);
+    const quota = examenQuota(user), utilises = lignes.length, bac = examenBac(meta);
+    const libelle = Object.fromEntries(ENTRAINEMENT_MATIERES);
+    const matieres = examenMatieres(meta).map(m => ({ matiere: m, libelle: libelle[m], application: entrainementApplication(bac, m),
+      sujets: Object.keys(ENTRAINEMENT_NIVEAUX).map(n => {
+        const sj = examenSujet(`ent-${m}-${n}`, meta), r = lignes.find(l => l.sujet === sj.cle);
+        return { id: sj.id, niveau: n, libelle_niveau: ENTRAINEMENT_LIBELLES_NIVEAU[n], nb_exercices: sj.questions.length,
+          commence: !!r, commence_at: r?.commence_at || null, nb_analyses: Array.isArray(r?.analyses) ? r.analyses.length : 0,
+          derniere_note: r?.derniere_note ?? null, meilleure_note: challengeMeilleureNote(r?.analyses),
+          bloque: !r && (!acces || utilises >= quota) };
+      }) }));
+    res.set('Cache-Control', 'no-store');
+    res.json({ acces, concours: meta.concours || null, concours_manquant: !CONCOURS_VALIDES.has(meta.concours), bac,
+      quota, utilises, restants: Math.max(0, quota - utilises), max_analyses: CHALLENGE_MAX_ANALYSES, note_validee: CHALLENGE_NOTE_VALIDEE, matieres });
+  } catch (err) {
+    console.error('[examens sujets]', err.message);
+    res.status(500).json({ error: 'Les sujets n’ont pas pu être chargés. Réessayez.' });
+  }
+});
+
+// Commencer un sujet : il compte dans le quota (sans effet s'il est déjà commencé)
+app.post('/api/examens/commencer/:id', async (req, res) => {
+  try {
+    const ok = await examenAutorise(req, res, { commence: false }); if (!ok) return;
+    const lignes = await examenLignes(ok.user.id, 'sujet');
+    if (lignes.some(l => l.sujet === ok.sujet.cle)) return res.json({ ok: true, deja: true });
+    const quota = examenQuota(ok.user);
+    if (lignes.length >= quota) return res.status(402).json({ error: `Vos ${quota} sujets inclus sont déjà commencés.`, code: 'quota' });
+    const { error } = await supabaseAdmin.from('examens_reponses').insert({ user_id: ok.user.id, email: String(ok.user.email || '').toLowerCase(), sujet: ok.sujet.cle });
+    if (error && error.code !== '23505') throw new Error(error.message);
+    res.json({ ok: true, utilises: lignes.length + 1, quota });
+  } catch (err) {
+    console.error('[examens commencer]', err.message);
+    res.status(500).json({ error: 'Le sujet n’a pas pu être ouvert. Réessayez.' });
+  }
+});
+
+// Lien de téléchargement du PDF (2 minutes), pour un sujet commencé
+app.post('/api/examens/document/:id', async (req, res) => {
+  try {
+    const ok = await examenAutorise(req, res); if (!ok) return;
+    const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrl(challengeCheminPdf(ok.sujet), 120, { download: ok.sujet.nomPdf });
+    if (error) return res.status(404).json({ error: "Ce sujet n'est pas encore en ligne." });
+    res.json({ url: data.signedUrl });
+  } catch (err) {
+    console.error('[examens document]', err.message);
+    res.status(500).json({ error: 'Téléchargement indisponible. Réessayez.' });
+  }
+});
+
+// Lien d'envoi signé pour une photo de réponse manuscrite (même fonctionnement que le challenge)
+app.post('/api/examens/photo/:id', async (req, res) => {
+  try {
+    const ok = await examenAutorise(req, res); if (!ok) return;
+    const q = ok.sujet.questions.find(x => x.id === req.body?.question);
+    if (!q) return res.status(400).json({ error: 'Exercice introuvable.' });
+    const chemin = challengeDossierPhotos(ok.user.id, ok.sujet, q.id) + `${Date.now()}-${randomBytes(4).toString('hex')}.jpg`;
+    const { data, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUploadUrl(chemin);
+    if (error) throw new Error(error.message);
+    res.json({ chemin, jeton: data.token, bucket: CHALLENGE_BUCKET });
+  } catch (err) {
+    console.error('[examens photo]', err.message);
+    res.status(500).json({ error: "La photo n'a pas pu être envoyée. Réessayez." });
+  }
+});
+
+// Exercices du sujet, réponses enregistrées et corrections
+app.get('/api/examens/reponses/:id', async (req, res) => {
+  try {
+    const ok = await examenAutorise(req, res); if (!ok) return;
+    const { data, error } = await supabaseAdmin.from('examens_reponses').select('reponses, soumis_at, nb_soumissions, updated_at, analyses')
+      .eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle).maybeSingle();
+    if (error) throw new Error(error.message);
+    const chemins = Object.values(data?.reponses || {}).flatMap(t => challengePhotosDe(t) || []);
+    let photos = {};
+    if (chemins.length) {
+      const { data: liens } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrls(chemins, 3600);
+      photos = Object.fromEntries((liens || []).filter(l => l.signedUrl).map(l => [l.path, l.signedUrl]));
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json({ titre: ok.sujet.titre, questions: ok.sujet.questions, reponses: data?.reponses || {}, photos, photos_max: CHALLENGE_PHOTOS_MAX,
+      note_validee: CHALLENGE_NOTE_VALIDEE, soumis_at: data?.soumis_at || null, nb_soumissions: data?.nb_soumissions || 0,
+      enregistre_at: data?.updated_at || null, analyses: challengeAnalysesPubliques(data?.analyses), max_analyses: CHALLENGE_MAX_ANALYSES, bucket: CHALLENGE_BUCKET });
+  } catch (err) {
+    console.error('[examens réponses]', err.message);
+    res.status(500).json({ error: 'Réponses indisponibles. Réessayez.' });
+  }
+});
+
+// Brouillon ou soumission à l'IA : { reponses: { <id>: texte }, soumettre: bool } (mêmes règles que le challenge, sans date de fin)
+app.put('/api/examens/reponses/:id', async (req, res) => {
+  try {
+    const ok = await examenAutorise(req, res); if (!ok) return;
+    const questions = ok.sujet.questions;
+    const b = req.body || {}, src = b.reponses && typeof b.reponses === 'object' ? b.reponses : {};
+    const reponses = {};
+    for (const q of questions) {
+      const t = String(src[q.id] ?? '').replace(/\r\n/g, '\n');
+      const ph = challengePhotosDe(t);
+      if (ph) {
+        const dossier = challengeDossierPhotos(ok.user.id, ok.sujet, q.id);
+        if (!ph.length || ph.length > CHALLENGE_PHOTOS_MAX || ph.some(c => !c.startsWith(dossier) || !/^[\w.-]+\.jpg$/.test(c.slice(dossier.length))))
+          return res.status(400).json({ error: `${q.titre} : photos invalides (${CHALLENGE_PHOTOS_MAX} au maximum).` });
+        reponses[q.id] = CHALLENGE_PHOTOS + '\n' + ph.join('\n');
+        continue;
+      }
+      if (t.length > q.max) return res.status(400).json({ error: `${q.titre} : ${q.max.toLocaleString('fr-FR')} caractères au maximum.` });
+      if (t.trim()) reponses[q.id] = t;
+    }
+    const soumettre = b.soumettre === true;
+    const filtre = q => q.eq('user_id', ok.user.id).eq('sujet', ok.sujet.cle);
+    const { data: avant, error: eA } = await filtre(supabaseAdmin.from('examens_reponses').select('nb_soumissions, soumis_at, analyses')).maybeSingle();
+    if (eA) throw new Error(eA.message);
+    const analysesAvant = Array.isArray(avant?.analyses) ? avant.analyses : [];
+    let maintenant = new Date().toISOString();
+    if (!soumettre) {
+      const { error } = await filtre(supabaseAdmin.from('examens_reponses').update({ reponses, updated_at: maintenant }));
+      if (error) throw new Error(error.message);
+      return res.json({ ok: true, enregistre_at: maintenant, soumis_at: avant?.soumis_at || null, nb_soumissions: avant?.nb_soumissions || 0 });
+    }
+    if (analysesAvant.length >= CHALLENGE_MAX_ANALYSES)
+      return res.status(429).json({ error: `Vous avez utilisé vos ${CHALLENGE_MAX_ANALYSES} corrections pour ce sujet.`, analyses: challengeAnalysesPubliques(analysesAvant) });
+    const vides = questions.filter(q => !reponses[q.id]);
+    if (vides.length) return res.status(400).json({ error: 'Répondez à tous les exercices avant d’envoyer votre copie à la correction.', vides: vides.map(q => q.id) });
+    const prec = challengeDernieresCorrections(analysesAvant);
+    const aAnalyser = questions.filter(q => !(q.id in prec.note) || reponses[q.id].trim() !== String(prec.texte[q.id] ?? '').trim());
+    if (!aAnalyser.length)
+      return res.status(400).json({ error: 'Aucune réponse nouvelle ou modifiée depuis la dernière correction : modifiez au moins une réponse avant de renvoyer votre copie.', analyses: challengeAnalysesPubliques(analysesAvant) });
+    // Réponses enregistrées d'abord : si la correction échoue, rien n'est perdu et la version n'est pas décomptée
+    { const { error } = await filtre(supabaseAdmin.from('examens_reponses').update({ reponses, updated_at: maintenant }));
+      if (error) throw new Error(error.message); }
+    let analyse;
+    try { analyse = await challengeAnalyser(ok.user, ok.sujet, aAnalyser, reponses, analysesAvant); }
+    catch (e) {
+      console.error('[examens analyse IA]', e.status || '', e.message);
+      return res.status(502).json({ error: "La correction n'a pas pu aboutir. Vos réponses sont bien enregistrées et cette version n'est pas décomptée : réessayez dans quelques instants.", enregistre_at: maintenant });
+    }
+    maintenant = new Date().toISOString();
+    const repris = questions.filter(q => !aAnalyser.includes(q));
+    const notes = { ...Object.fromEntries(repris.map(q => [q.id, prec.note[q.id]])), ...analyse.notes };
+    const points = Object.fromEntries(questions.map(q => [q.id, challengePoints(q)]));
+    const total = questions.reduce((t, q) => t + points[q.id], 0);
+    const entree = { at: maintenant, exercices: aAnalyser.map(q => q.id), textes: Object.fromEntries(aAnalyser.map(q => [q.id, reponses[q.id]])), ...analyse,
+      par_exercice: { ...Object.fromEntries(repris.map(q => [q.id, prec.correction[q.id]])), ...analyse.par_exercice }, notes, points,
+      reprises: Object.fromEntries(repris.map(q => [q.id, prec.version[q.id]])),
+      note_globale: auQuart(questions.reduce((t, q) => t + notes[q.id], 0) / total * 20), definitive: analysesAvant.length + 1 === CHALLENGE_MAX_ANALYSES };
+    const analyses = [...analysesAvant, entree];
+    const totaux = analyses.reduce((t, a) => ({ i: t.i + (a.input_tokens || 0), o: t.o + (a.output_tokens || 0), c: t.c + (a.cout_usd || 0) }), { i: 0, o: 0, c: 0 });
+    const nb = (avant?.nb_soumissions || 0) + 1;
+    const { error } = await filtre(supabaseAdmin.from('examens_reponses').update({ reponses, updated_at: maintenant, analyses, nb_soumissions: nb,
+      derniere_note: entree.note_globale, ...(entree.definitive ? { note_definitive: entree.note_globale } : {}), soumis_at: maintenant,
+      input_tokens: totaux.i, output_tokens: totaux.o, cout_usd: Math.round(totaux.c * 1e6) / 1e6 }));
+    if (error) throw new Error(error.message);
+    res.json({ ok: true, enregistre_at: maintenant, soumis_at: maintenant, nb_soumissions: nb, analyses: challengeAnalysesPubliques(analyses), max_analyses: CHALLENGE_MAX_ANALYSES });
+  } catch (err) {
+    console.error('[examens réponses enregistrement]', err.message);
     res.status(500).json({ error: "Vos réponses n'ont pas pu être enregistrées. Réessayez." });
   }
 });
