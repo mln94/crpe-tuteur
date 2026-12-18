@@ -2187,8 +2187,7 @@ function quizEssai(compte) {
 
 // Offre 7 jours (« Profiter de ma semaine offerte ») : accès complet et illimité pendant 7 jours à partir du clic d'activation
 // (lien de l'email ?offre=7jours ou bouton de l'application). Ensuite : retour à l'essai de 10 questions par jour.
-// Klaviyo : 7_days_offer (true au clic), 7_days_offer_debut / _fin, 7_days_offer_jours_utilises (jours où le compte a répondu
-// à au moins une question pendant la semaine), 7_days_offer_derniere_utilisation.
+// Klaviyo : 7_days_offer (true au clic), 7_days_offer_debut / _fin.
 const SEMAINE_ESSAI_JOURS = 7;
 function semaineEssaiFin(compte) {
   const d = Date.parse(compte?.offre7Debut || '');
@@ -2599,33 +2598,20 @@ async function quizEssaiCompter(compte, id) {
       ...(premierEssai ? { essai_fait: true } : {}),
       ...(complet ? { essai_nb_jours_complets: nbJours, essai_complet_premiere_fois_at: premiereFois } : {}) }).eq('user_id', compte.id);
     if (error) { console.error('[quiz/essai]', error.message); return { status: 500, body: { error: 'La correction n\'a pas pu être chargée.' } }; }
-    // Klaviyo : date du dernier jour d'essai, envoyée à la première question gratuite du jour (attendue : sur Vercel,
-    // un envoi lancé après la réponse peut être perdu ; un échec n'empêche pas la correction)
-    // et, à la dernière question gratuite du jour, les jours où l'essai a été fait en entier
-    if ((ids.length === 1 || complet || premierEssai) && compte.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
-      const props = { date_dernier_essai_quizcrpe: dateKlaviyo(maintenant),
-        ...(complet ? { essai_nb_jours_complets_quizcrpe: nbJours, date_premier_essai_complet_quizcrpe: dateKlaviyo(premiereFois) } : {}) };
-      try { await klaviyoSetProperties(compte.email, props); }
-      catch (e) { console.error('[Klaviyo essai]', e.message); }
-    }
   }
   compte.essaiJour = jourParis(); compte.essaiJourIds = ids;
   const { parJour, faites, restantes, termine } = quizEssai(compte);
   return { essai: { parJour, faites, restantes, termine } };
 }
 
-// Offre 7 jours : un jour d'utilisation de plus (première réponse du jour pendant la semaine), noté en base et dans Klaviyo
+// Offre 7 jours : un jour d'utilisation de plus (première réponse du jour pendant la semaine), noté en base
 async function offre7Noter(compte) {
   if (compte.paid || !compte.offre7Debut || !quizIllimite(compte)) return;
   const jour = jourParis();
   if (compte.offre7Jours.includes(jour)) return;
   compte.offre7Jours = [...compte.offre7Jours, jour];
   const { error } = await supabaseAdmin.from('quiz_comptes').update({ offre7_jours: compte.offre7Jours, updated_at: new Date().toISOString() }).eq('user_id', compte.id);
-  if (error) { console.error('[offre7]', error.message); return; }
-  if (compte.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
-    try { await klaviyoSetProperties(compte.email, { '7_days_offer_jours_utilises': compte.offre7Jours.length, '7_days_offer_derniere_utilisation': dateKlaviyo(new Date().toISOString()) }); }
-    catch (e) { console.error('[Klaviyo offre7]', e.message); }
-  }
+  if (error) console.error('[offre7]', error.message);
 }
 // Activation de l'offre 7 jours (clic « Profiter de ma semaine offerte ») : une seule fois par compte
 app.post('/api/quiz/offre-7-jours', async (req, res) => {
@@ -2640,7 +2626,7 @@ app.post('/api/quiz/offre-7-jours', async (req, res) => {
     compte.offre7Debut = maintenant; quizOublier(compte.id);
     const fin = new Date(semaineEssaiFin(compte)).toISOString();
     if (compte.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
-      try { await klaviyoSetProperties(compte.email, { '7_days_offer': true, '7_days_offer_debut': dateKlaviyo(maintenant), '7_days_offer_fin': dateKlaviyo(fin), '7_days_offer_jours_utilises': 0 }); }
+      try { await klaviyoSetProperties(compte.email, { '7_days_offer': true, '7_days_offer_debut': dateKlaviyo(maintenant), '7_days_offer_fin': dateKlaviyo(fin) }); }
       catch (e) { console.error('[Klaviyo offre7]', e.message); }
     }
     res.json({ active: true, fin });
@@ -2651,8 +2637,7 @@ app.post('/api/quiz/offre-7-jours', async (req, res) => {
    Accès complet et illimité à PassCRPE pendant 7 jours à partir du clic d'activation (lien de l'email /app?offre=7jours
    ou bouton « Profiter de ma semaine offerte »), une seule fois par compte. Ensuite : retour aux questions d'essai.
    Supabase : profils_utilisateurs.passcrpe_offre7_activee_at, passcrpe_offre7_jours (jours avec au moins une réponse).
-   Klaviyo : passcrpe_7_days_offer (true au clic), passcrpe_7_days_offer_debut / _fin, passcrpe_7_days_offer_jours_utilises,
-   passcrpe_7_days_offer_derniere_utilisation. ── */
+   Klaviyo : passcrpe_7_days_offer (true au clic), passcrpe_7_days_offer_debut / _fin. ── */
 const passOffre7Fin = debut => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + SEMAINE_ESSAI_JOURS * 86400000 : null; };
 async function passOffre7Profil(userId) {
   const { data, error } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, passcrpe_offre7_activee_at, passcrpe_offre7_jours').eq('user_id', userId).maybeSingle();
@@ -2674,7 +2659,7 @@ app.post('/api/passcrpe/offre-7-jours', async (req, res) => {
     if (error) throw new Error(error.message);
     const fin = new Date(passOffre7Fin(maintenant)).toISOString();
     if (user.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
-      try { await klaviyoSetProperties(user.email, { passcrpe_7_days_offer: true, passcrpe_7_days_offer_debut: dateKlaviyo(maintenant), passcrpe_7_days_offer_fin: dateKlaviyo(fin), passcrpe_7_days_offer_jours_utilises: 0 }); }
+      try { await klaviyoSetProperties(user.email, { passcrpe_7_days_offer: true, passcrpe_7_days_offer_debut: dateKlaviyo(maintenant), passcrpe_7_days_offer_fin: dateKlaviyo(fin) }); }
       catch (e) { console.error('[Klaviyo passcrpe offre7]', e.message); }
     }
     res.json({ active: true, debut: maintenant, fin });
@@ -2722,10 +2707,6 @@ app.post('/api/passcrpe/offre-7-jours/jour', async (req, res) => {
     const nouveaux = [...jours, jour];
     const { error } = await supabaseAdmin.from('profils_utilisateurs').update({ passcrpe_offre7_jours: nouveaux }).eq('user_id', user.id);
     if (error) throw new Error(error.message);
-    if (user.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
-      try { await klaviyoSetProperties(user.email, { passcrpe_7_days_offer_jours_utilises: nouveaux.length, passcrpe_7_days_offer_derniere_utilisation: dateKlaviyo(new Date().toISOString()) }); }
-      catch (e) { console.error('[Klaviyo passcrpe offre7]', e.message); }
-    }
     res.json({ ok: true, jours: nouveaux.length });
   } catch (err) { console.error('[passcrpe/offre-7-jours/jour]', err.message); res.status(500).json({ error: 'Erreur.' }); }
 });
