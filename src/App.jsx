@@ -1263,7 +1263,7 @@ async function fetchPaidStatus() {
       .limit(1)
       .maybeSingle();
     if (error) throw error;
-    return data?.crpe_paid === true; // pas encore de ligne : compte non payé (la semaine offerte reste proposée)
+    return data?.crpe_paid === true; // pas encore de ligne : compte non payé
   } catch {
     return null; // null = non disponible (fallback localStorage)
   }
@@ -2237,38 +2237,24 @@ function SyntheseModal({ content, loading, onClose }) {
 }
 
 // ---------------------------------------------------------------------------
-// Semaine offerte (comme le Quiz CRPE) : accès complet 7 jours à partir du clic d'activation, une fois par compte.
-// Lien de l'email : /app?offre=7jours (mémorisé, puis activé une fois connecté) ou bouton « Profiter de ma semaine offerte ».
-// ---------------------------------------------------------------------------
-const OFFRE7_JOURS = 7;
-const OFFRE7_CLE = 'crpe_offre7';
-const Offre7Context = createContext(null);
-try {
-  if (/[?&]offre=7jours(&|$)/.test(window.location.search)) {
-    localStorage.setItem(OFFRE7_CLE, String(Date.now()));
-    const q = window.location.search.replace(/([?&])offre=7jours(&|$)/, (m, a, b) => (b ? a : ''));
-    window.history.replaceState(null, '', window.location.pathname + (q === '?' ? '' : q) + window.location.hash);
-  }
-} catch { /* navigation privée */ }
-const offre7EnAttente = () => { try { const t = +localStorage.getItem(OFFRE7_CLE); return !!t && Date.now() - t < OFFRE7_JOURS * 864e5; } catch { return false; } };
-const offre7Fin = (debut) => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + OFFRE7_JOURS * 864e5 : null; };
-const offre7DateFin = (fin) => new Date(fin - 1).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 // Mois d'essai (offre unique, déc. 2026) : accès complet pendant ESSAI_MOIS_JOURS jours à partir de date_debut_essai
 // (posée à l'inscription pour les nouveaux comptes, au clic sur « Commencer mon mois d'essai » pour les anciens)
 const ESSAI_MOIS_JOURS = 30;
 const essaiMoisFin = (debut) => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + ESSAI_MOIS_JOURS * 864e5 : null; };
 const ESSAI_INVITATION_CLE = 'crpe_essai_invitation_vue';
+const EssaiContext = createContext(null);
+const essaiDateFin = (fin) => new Date(fin - 1).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-async function fetchOffre7() {
+async function fetchEssai() {
   try {
-    const { data, error } = await sbClient.from('profils_utilisateurs').select('passcrpe_offre7_activee_at, date_debut_essai').limit(1).maybeSingle();
+    const { data, error } = await sbClient.from('profils_utilisateurs').select('date_debut_essai').limit(1).maybeSingle();
     if (error) throw error;
-    return { offre7: data?.passcrpe_offre7_activee_at || null, essai: data?.date_debut_essai || null };
+    return { essai: data?.date_debut_essai || null };
   } catch {
     return undefined; // indisponible
   }
 }
-async function appelOffre7(chemin) {
+async function appelEssai(chemin) {
   const { data } = await sbClient.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw Object.assign(new Error('Connexion requise.'), { status: 401 });
@@ -2278,11 +2264,10 @@ async function appelOffre7(chemin) {
   return json;
 }
 
-function Offre7Fenetre({ resultat, onClose }) {
+function EssaiFenetre({ resultat, onClose }) {
   const fin = resultat.fin ? Date.parse(resultat.fin) : null;
   const terminee = resultat.active === false;
-  const nom = resultat.mois ? 'mois d’essai' : 'semaine offerte';
-  const titre = terminee ? `Votre ${nom} est terminé${resultat.mois ? '' : 'e'}` : resultat.deja ? `Votre ${nom} est déjà activé${resultat.mois ? '' : 'e'}` : `Votre ${nom} commence !`;
+  const titre = terminee ? 'Votre mois d’essai est terminé' : resultat.deja ? 'Votre mois d’essai est déjà activé' : 'Votre mois d’essai commence !';
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" role="dialog" aria-modal="true" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl px-6 py-7 text-center">
@@ -2290,8 +2275,8 @@ function Offre7Fenetre({ resultat, onClose }) {
         <h2 className="text-lg font-bold text-gray-900 mb-2">{titre}</h2>
         <p className="text-sm text-gray-600 leading-relaxed">
           {terminee
-            ? <>{resultat.mois ? 'Il s’est terminé' : 'Elle s’est terminée'} le {fin ? offre7DateFin(fin) : '–'}. Vous gardez vos {FREE_QUESTION_LIMIT} questions d'essai pour continuer.</>
-            : <>Accès complet à PassCRPE, sans limite de questions, en français et en maths, jusqu'au <b>{fin ? offre7DateFin(fin) : '–'}</b> inclus. Suivez votre parcours : chaque jour, votre objectif vous attend.</>}
+            ? <>Il s’est terminé le {fin ? essaiDateFin(fin) : '–'}. Vous gardez vos {FREE_QUESTION_LIMIT} questions d'essai pour continuer.</>
+            : <>Accès complet à PassCRPE, sans limite de questions, en français et en maths, jusqu'au <b>{fin ? essaiDateFin(fin) : '–'}</b> inclus. Suivez votre parcours : chaque jour, votre objectif vous attend.</>}
         </p>
         <button onClick={onClose} autoFocus className="mt-5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-6 py-3 text-sm font-extrabold">
           {terminee ? 'Continuer' : 'C’est parti →'}
@@ -2311,16 +2296,16 @@ function EssaiInvitation({ onClose }) {
         <p className="text-sm text-gray-600 leading-relaxed">
           Accès complet à PassCRPE pendant {ESSAI_MOIS_JOURS} jours, sans limite de questions, en français et en maths. Il démarre au moment où vous cliquez.
         </p>
-        <Offre7Bouton className="mt-5 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-3 text-sm font-extrabold disabled:opacity-60" onActive={onClose} />
+        <EssaiBouton className="mt-5 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-3 text-sm font-extrabold disabled:opacity-60" onActive={onClose} />
         <button onClick={onClose} className="mt-3 text-sm font-semibold text-gray-500 hover:text-gray-700">Plus tard</button>
       </div>
     </div>
   );
 }
 
-// Bouton « Profiter de ma semaine offerte » (affiché seulement si l'offre n'a jamais été activée et que le compte n'a pas payé)
-function Offre7Bouton({ className = '', onActive }) {
-  const o = useContext(Offre7Context);
+// Bouton « Commencer mon mois d'essai » (affiché seulement si le mois d'essai n'a pas commencé et que le compte n'a pas payé)
+function EssaiBouton({ className = '', onActive }) {
+  const o = useContext(EssaiContext);
   const [encours, setEncours] = useState(false);
   if (!o?.dispo) return null;
   return (
@@ -2329,7 +2314,7 @@ function Offre7Bouton({ className = '', onActive }) {
       onClick={async () => { setEncours(true); const ok = await o.activer(); setEncours(false); if (ok) onActive?.(); }}
       className={className || 'w-full rounded-xl bg-amber-500 hover:bg-amber-600 text-white px-4 py-3 text-sm font-extrabold disabled:opacity-60'}
     >
-      {encours ? 'Activation…' : o.mois ? '🎁 Commencer mon mois d’essai →' : '🎁 Profiter de ma semaine offerte →'}
+      {encours ? 'Activation…' : '🎁 Commencer mon mois d’essai →'}
     </button>
   );
 }
@@ -2350,7 +2335,7 @@ const CRPE_PRICE_LABEL    = '360,00 € TTC'; // doit rester aligné avec CRPE_P
 const CRPE_PRICE_LABEL_HT = '299,00 € HT';
 
 function PaywallModal({ questionsUsed, onUnlock, onClose }) {
-  const offre7 = useContext(Offre7Context);
+  const essaiCtx = useContext(EssaiContext);
   const paypalContainerRef = useRef(null);
   const paypalCardContainerRef = useRef(null);
   const [paying, setPaying] = useState(false);
@@ -2478,12 +2463,12 @@ function PaywallModal({ questionsUsed, onUnlock, onClose }) {
 
         <div className="px-5 py-5 space-y-4">
 
-          {/* Mois d'essai (ou semaine offerte), s'il n'a pas encore été utilisé */}
-          {offre7?.dispo && (
+          {/* Mois d'essai, s'il n'a pas encore été utilisé */}
+          {essaiCtx?.dispo && (
             <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3.5">
-              <p className="text-sm font-bold text-amber-800">{offre7.mois ? '🎁 Un mois d’essai vous est offert' : '🎁 Une semaine d\'accès complet vous est offerte'}</p>
-              <p className="text-xs text-amber-900/80 mt-1 mb-3 leading-relaxed">{offre7.mois ? `Accès complet, sans limite de questions, en français et en maths, pendant ${ESSAI_MOIS_JOURS} jours. Il démarre au moment où vous cliquez.` : 'Sans limite de questions, en français et en maths, pendant 7 jours. Elle démarre au moment où vous cliquez.'}</p>
-              <Offre7Bouton onActive={() => (onUnlock ? onUnlock() : onClose?.())} />
+              <p className="text-sm font-bold text-amber-800">🎁 Un mois d’essai vous est offert</p>
+              <p className="text-xs text-amber-900/80 mt-1 mb-3 leading-relaxed">{`Accès complet, sans limite de questions, en français et en maths, pendant ${ESSAI_MOIS_JOURS} jours. Il démarre au moment où vous cliquez.`}</p>
+              <EssaiBouton onActive={() => (onUnlock ? onUnlock() : onClose?.())} />
             </div>
           )}
 
@@ -6129,8 +6114,16 @@ function ProfileView({ profile, authUser, onUpdateProfile, objectif, onModifierO
   const [prenom, setPrenom]     = useState(profile?.prenom   || '');
   const [concours, setConcours] = useState(authUser?.user_metadata?.concours || profile?.concours || '');
   const [academie, setAcademie] = useState(profile?.academie || '');
+  // 3 domaines de l'épreuve écrite d'application parmi 4 (Bac + 3 seulement), dans le compte (user_metadata.domaines)
+  const domainesCompte = domainesValidesApp(authUser?.user_metadata?.domaines) ? authUser.user_metadata.domaines : [];
+  const [domaines, setDomaines] = useState(domainesCompte);
+  const [domainesAffiches, setDomainesAffiches] = useState(domainesCompte); // à jour dès l'enregistrement
+  const bac3 = concours === CONCOURS_BAC3_APP;
+  const basculerDomaine = (k) => setDomaines(x => x.includes(k) ? x.filter(d => d !== k) : x.length < 3 ? [...x, k] : x);
   const handleSave = () => {
-    onUpdateProfile({ ...profile, prenom: prenom.trim(), concours, academie });
+    const ordonnes = DOMAINES_ECRIT_APP.map(x => x[0]).filter(k => domaines.includes(k));
+    onUpdateProfile({ ...profile, prenom: prenom.trim(), concours, academie, ...(bac3 ? { domaines: ordonnes } : {}) });
+    if (bac3) setDomainesAffiches(ordonnes);
     setEditing(false);
   };
 
@@ -6182,14 +6175,14 @@ function ProfileView({ profile, authUser, onUpdateProfile, objectif, onModifierO
           ) : (
             <div className="flex gap-3">
               <button
-                onClick={() => { setEditing(false); setPrenom(profile?.prenom || ''); setConcours(authUser?.user_metadata?.concours || profile?.concours || ''); setAcademie(profile?.academie || ''); }}
+                onClick={() => { setEditing(false); setPrenom(profile?.prenom || ''); setConcours(authUser?.user_metadata?.concours || profile?.concours || ''); setAcademie(profile?.academie || ''); setDomaines(domainesAffiches); }}
                 className="text-xs text-gray-400 font-medium hover:text-gray-600 transition-colors"
               >
                 Annuler
               </button>
               <button
                 onClick={handleSave}
-                disabled={!prenom.trim() || !concours || !academie}
+                disabled={!prenom.trim() || !concours || !academie || (bac3 && domaines.length !== 3)}
                 className="text-xs text-indigo-600 font-semibold hover:text-indigo-700 disabled:opacity-40 transition-colors"
               >
                 Enregistrer
@@ -6236,6 +6229,23 @@ function ProfileView({ profile, authUser, onUpdateProfile, objectif, onModifierO
                 ))}
               </select>
             </div>
+            {bac3 && (
+              <div role="group" aria-labelledby="profil-domaines">
+                <span id="profil-domaines" className="block text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Domaines d'application ({domaines.length} / 3)</span>
+                <p className="text-xs text-gray-500 mb-1.5">En plus du français et des mathématiques, choisissez 3 domaines parmi ces 4.</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {DOMAINES_ECRIT_APP.map(([k, e, lib]) => {
+                    const on = domaines.includes(k), plein = !on && domaines.length >= 3;
+                    return (
+                      <button key={k} type="button" onClick={() => basculerDomaine(k)} disabled={plein} aria-pressed={on}
+                        className={`py-2 px-3 rounded-xl border-2 text-xs font-medium text-left transition-all ${on ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : plein ? 'border-gray-100 text-gray-300' : 'border-gray-100 text-gray-600 hover:border-gray-200'}`}>
+                        {e} {lib}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex flex-col">
@@ -6247,10 +6257,22 @@ function ProfileView({ profile, authUser, onUpdateProfile, objectif, onModifierO
               <span className="block text-xs text-gray-400 font-medium">Type de concours préparé</span>
               <span className="block mt-1 text-sm font-semibold text-gray-800 leading-snug">{concoursComplet || '—'}</span>
             </div>
-            <div className="flex items-center justify-between py-2.5">
+            <div className={`flex items-center justify-between py-2.5 ${concoursComplet === CONCOURS_BAC3_APP ? 'border-b border-gray-50' : ''}`}>
               <span className="text-xs text-gray-400 font-medium">Académie</span>
               <span className="text-sm font-semibold text-gray-800">{profile?.academie || '—'}</span>
             </div>
+            {concoursComplet === CONCOURS_BAC3_APP && (
+              <div className="py-2.5">
+                <span className="block text-xs text-gray-400 font-medium">Domaines d'application (3 parmi 4)</span>
+                {domainesAffiches.length ? (
+                  <span className="flex flex-wrap gap-1.5 mt-1.5">
+                    {DOMAINES_ECRIT_APP.filter(([k]) => domainesAffiches.includes(k)).map(([k, e, lib]) => (
+                      <span key={k} className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2.5 py-1">{e} {lib}</span>
+                    ))}
+                  </span>
+                ) : <span className="block mt-1 text-sm text-gray-500">Non choisis : cliquez sur « Modifier » pour les choisir.</span>}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -7035,7 +7057,7 @@ function SerieFete({ serie }) {
 // ---------------------------------------------------------------------------
 function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAller, objectif, quizNotions, serie, onModifierObjectif }) {
   const sc = useContext(SeanceContext);
-  const offre7 = useContext(Offre7Context);
+  const essaiCtx = useContext(EssaiContext);
   const p = progress, O = objectifJour(p), S = sc?.seance;
   const jEcrits = joursAvant(DATE_ECRITS);
   const prenom = profile?.prenom || '';
@@ -7123,12 +7145,12 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
               {principale.bouton}
             </button>
           </div>
-          {offre7?.active ? (
-            <div className="mt-4 text-orange-200 text-sm">🎁 <b className="text-white">{offre7.mois ? 'Mois d’essai' : 'Semaine offerte'} :</b> accès complet jusqu'au {offre7DateFin(offre7.fin)} inclus</div>
-          ) : offre7?.dispo ? (
+          {essaiCtx?.active ? (
+            <div className="mt-4 text-orange-200 text-sm">🎁 <b className="text-white">Mois d’essai :</b> accès complet jusqu'au {essaiDateFin(essaiCtx.fin)} inclus</div>
+          ) : essaiCtx?.dispo ? (
             <div className="mt-4 px-4 py-3 rounded-xl bg-orange-400/20 border border-orange-400/45 text-orange-200 text-sm">
               🎁 <b className="text-white">Un mois d’essai vous est offert</b>, sans limite de questions.
-              <Offre7Bouton className="block mt-2.5 w-full min-h-[44px] rounded-xl bg-orange-400 hover:bg-orange-300 text-[#1f1147] text-[15px] font-extrabold disabled:opacity-60 disabled:cursor-wait" />
+              <EssaiBouton className="block mt-2.5 w-full min-h-[44px] rounded-xl bg-orange-400 hover:bg-orange-300 text-[#1f1147] text-[15px] font-extrabold disabled:opacity-60 disabled:cursor-wait" />
             </div>
           ) : null}
         </section>
@@ -9156,7 +9178,7 @@ function EpreuvesView({ progress, profile, onLancerFrancais, onLancerMaths, onPa
 }
 
 function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isPaid = true, isLocked = false, freeQsFrancais = 0, freeQsMaths = 0, onPaymentConfirmed }) {
-  const offre7 = useContext(Offre7Context);
+  const essaiCtx = useContext(EssaiContext);
   const [showPaywall, setShowPaywall] = useState(false);
   // Départ du parcours : la date d'inscription, ou le jour où la personne l'a recommencé
   const [debut, setDebut] = useState(() => authUser?.user_metadata?.parcours_passcrpe_debut || (authUser?.created_at ? jourLocal(new Date(authUser.created_at)) : null));
@@ -9270,15 +9292,15 @@ function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isP
                   ? <>Votre parcours vers le CRPE, par quinzaines du {dateCourte(plan.debut)} au 28 février : chaque quinzaine a ses groupes de notions de français et de maths, puis deux sujets blancs (français et maths). Moins il reste de temps, plus une quinzaine contient de notions.</>
                   : <>Votre parcours vers le CRPE, par étapes de {PARCOURS_JOURS} jours : un groupe de notions de français et un groupe de notions de maths, puis deux sujets blancs (français et maths) sur les notions vues.</>}
               </p>
-              {/* Semaine offerte, dans le bandeau (comme le Quiz CRPE) */}
-              {offre7?.active ? (
+              {/* Mois d'essai, dans le bandeau */}
+              {essaiCtx?.active ? (
                 <div className="mt-1 mb-3 px-[13px] py-[9px] rounded-xl bg-orange-400/20 border border-orange-400/45 text-orange-200 text-sm leading-snug">
-                  🎁 <b className="text-white">{offre7.mois ? 'Mois d’essai' : 'Semaine offerte'} :</b> accès complet jusqu'au {offre7DateFin(offre7.fin)} inclus
+                  🎁 <b className="text-white">Mois d’essai :</b> accès complet jusqu'au {essaiDateFin(essaiCtx.fin)} inclus
                 </div>
-              ) : offre7?.dispo ? (
+              ) : essaiCtx?.dispo ? (
                 <div className="mt-1 mb-3 px-[13px] py-[9px] rounded-xl bg-orange-400/20 border border-orange-400/45 text-orange-200 text-sm leading-snug">
-                  🎁 <b className="text-white">{offre7.mois ? 'Un mois d’essai vous est offert' : 'Une semaine d\'accès complet vous est offerte'}</b>, sans limite de questions. {offre7.mois ? 'Il démarre' : 'Elle démarre'} quand vous cliquez :
-                  <Offre7Bouton className="block mt-2.5 w-full min-h-[44px] rounded-xl bg-orange-400 hover:bg-orange-300 text-[#1f1147] text-[15px] font-extrabold disabled:opacity-60 disabled:cursor-wait" />
+                  🎁 <b className="text-white">Un mois d’essai vous est offert</b>, sans limite de questions. Il démarre quand vous cliquez :
+                  <EssaiBouton className="block mt-2.5 w-full min-h-[44px] rounded-xl bg-orange-400 hover:bg-orange-300 text-[#1f1147] text-[15px] font-extrabold disabled:opacity-60 disabled:cursor-wait" />
                 </div>
               ) : null}
               <div className="mb-4"><SeanceHero progress={progress} /></div>
@@ -10282,65 +10304,37 @@ function AppContent({ authUser }) {
 
   // isPaid : DB prioritaire, fallback localStorage si DB indisponible
   const isPaidReel       = dbPaid !== null ? dbPaid : storage.get('crpe_paid') === true;
-  // Semaine offerte : pendant 7 jours, accès complet comme un compte payé
-  const [offre7Debut, setOffre7Debut] = useState(undefined); // undefined = chargement, null = jamais activée
-  const [offre7Resultat, setOffre7Resultat] = useState(null);
-  const offre7FinMs = offre7Fin(offre7Debut);
-  const offre7Active = !isPaidReel && !!offre7FinMs && offre7FinMs > Date.now();
   // Mois d'essai : pendant ESSAI_MOIS_JOURS jours, accès complet comme un compte payé
   const [essaiDebut, setEssaiDebut] = useState(undefined); // undefined = chargement, null = pas encore commencé
   const [essaiInvitation, setEssaiInvitation] = useState(false);
+  const [essaiResultat, setEssaiResultat] = useState(null);
   const essaiFinMs = essaiMoisFin(essaiDebut);
   const essaiActive = !isPaidReel && !!essaiFinMs && essaiFinMs > Date.now();
-  const isPaidApp        = isPaidReel || offre7Active || essaiActive;
+  const isPaidApp        = isPaidReel || essaiActive;
   const activerEssai = async () => {
     try {
-      const d = await appelOffre7('/api/passcrpe/mois-essai');
+      const d = await appelEssai('/api/passcrpe/mois-essai');
       if (d.paye) { refreshPaidStatus(); return true; }
       if (d.debut) setEssaiDebut(d.debut);
-      setOffre7Resultat({ ...d, mois: true });
+      setEssaiResultat(d);
       return d.active !== false;
     } catch {
       return false;
     }
   };
-  const activerOffre7 = async () => {
-    try {
-      const d = await appelOffre7('/api/passcrpe/offre-7-jours');
-      try { localStorage.removeItem(OFFRE7_CLE); } catch { /* rien */ }
-      if (d.paye) { refreshPaidStatus(); return true; }
-      if (d.debut) setOffre7Debut(d.debut);
-      setOffre7Resultat(d);
-      return d.active !== false;
-    } catch {
-      return false;
-    }
-  };
-  // Le mois d'essai remplace la semaine offerte : le bouton propose le mois d'essai tant qu'il n'a pas commencé
-  const offre7Ctx = {
-    mois: !offre7Active,
-    dispo: !isPaidReel && dbPaid !== null && essaiDebut === null && !offre7Active,
-    active: essaiActive || offre7Active,
-    fin: essaiActive ? essaiFinMs : offre7FinMs,
+  // Le bouton propose le mois d'essai tant qu'il n'a pas commencé
+  const essaiCtxValeur = {
+    dispo: !isPaidReel && dbPaid !== null && essaiDebut === null,
+    active: essaiActive,
+    fin: essaiFinMs,
     activer: activerEssai,
   };
-  // Un jour d'utilisation de plus pendant la semaine offerte (une fois par jour, après une réponse)
-  const noterJourOffre7 = () => {
-    if (!offre7Active) return;
-    const cle = `crpe_offre7_jour_${new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' })}`;
-    if (storage.get(cle)) return;
-    storage.set(cle, true);
-    appelOffre7('/api/passcrpe/offre-7-jours/jour').catch(() => storage.set(cle, null));
-  };
   useEffect(() => {
-    fetchOffre7().then(d => {
+    fetchEssai().then(d => {
       if (d === undefined) return;
-      setOffre7Debut(d.offre7);
       setEssaiDebut(d.essai);
       // Ancien compte (mois d'essai pas encore commencé) : invitation à l'ouverture de l'app, une fois par session
       if (!d.essai) { try { if (!sessionStorage.getItem(ESSAI_INVITATION_CLE)) setEssaiInvitation(true); } catch { setEssaiInvitation(true); } }
-      // Lien de l'email (?offre=7jours) : activation (ou rappel de la date de fin) une fois connecté
-      if (offre7EnAttente()) activerOffre7();
     });
   }, []);
   const freeQsFrancais   = dbFreeQsUsed?.francais ?? 0;
@@ -10349,19 +10343,6 @@ function AppContent({ authUser }) {
   const isLockedMaths    = dbFreeQsUsed !== null && !isPaidApp && freeQsMaths    >= FREE_QUESTION_LIMIT;
   const isLockedApp      = isLockedFrancais && isLockedMaths;
 
-  const trialEndedFired = useRef(false);
-  useEffect(() => {
-    if (!isLockedApp || trialEndedFired.current) return;
-    trialEndedFired.current = true;
-    sbClient.auth.getSession().then(({ data }) => {
-      const token = data.session?.access_token;
-      if (!token) return;
-      fetch('/api/klaviyo/trial-ended', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => {});
-    });
-  }, [isLockedApp]);
 
   // Barre du haut (ordinateur) : progression des notions, rechargée après chaque réponse et au retour d'une série
   const [tuteurProgress, setTuteurProgress] = useState(null);
@@ -10444,8 +10425,10 @@ function AppContent({ authUser }) {
   };
   // Profil modifié dans l'onglet Profil : aussi enregistré dans le compte (avant : seulement dans ce navigateur)
   const modifierProfil = (p) => {
-    handleOnboarding(p);
-    enregistrerCompte({ prenom: p.prenom, concours: p.concours, academie: p.academie });
+    const { domaines, ...reste } = p;
+    handleOnboarding(reste);
+    // Domaines d'application (Bac + 3) : recopiés aussi dans profils_utilisateurs.domaines par un trigger Supabase
+    enregistrerCompte({ prenom: p.prenom, concours: p.concours, academie: p.academie, ...(domainesValidesApp(domaines) ? { domaines } : {}) });
   };
 
   const archiveSession = (matiere) => {
@@ -10681,16 +10664,16 @@ function AppContent({ authUser }) {
   );
 
   return (
-    <Offre7Context.Provider value={offre7Ctx}>
+    <EssaiContext.Provider value={essaiCtxValeur}>
     <SeanceContext.Provider value={seanceCtx}>
     <div className="bg-gray-50 flex flex-col overflow-hidden min-[1100px]:pl-[232px]" style={{ height: '100dvh' }}>
       <SeanceRapport progress={tuteurProgress} onSuivante={seanceCtx.lancer} />
-      {offre7Resultat && <Offre7Fenetre resultat={offre7Resultat} onClose={() => setOffre7Resultat(null)} />}
+      {essaiResultat && <EssaiFenetre resultat={essaiResultat} onClose={() => setEssaiResultat(null)} />}
       {demanderObjectif && (
         <ObjectifFenetre initial={objectif} progress={tuteurProgress} quizNotions={quizNotions} obligatoire={!objectif}
           onSave={enregistrerObjectif} onClose={() => setObjectifOuvert(false)} />
       )}
-      {essaiInvitation && offre7Ctx.dispo && !offre7Resultat && !demanderObjectif && (
+      {essaiInvitation && essaiCtxValeur.dispo && !essaiResultat && !demanderObjectif && (
         <EssaiInvitation onClose={() => { setEssaiInvitation(false); try { sessionStorage.setItem(ESSAI_INVITATION_CLE, '1'); } catch { /* rien */ } }} />
       )}
       <SiteHeader authUser={authUser} profile={profile} onSupport={() => handleTabChange('support')} />
@@ -10717,7 +10700,7 @@ function AppContent({ authUser }) {
             onBack={fermerMaths}
             authUser={authUser}
             isLocked={isLockedMaths}
-            onQuestionAnswered={(uid) => { refreshFreeQsCount(uid); noterJourOffre7(); }}
+            onQuestionAnswered={(uid) => { refreshFreeQsCount(uid); }}
             progress={tuteurProgress}
           />
           </AvecSommaire>
@@ -10745,7 +10728,7 @@ function AppContent({ authUser }) {
             niveau={sessionNiveau}
             isLocked={isLockedFrancais}
             progress={tuteurProgress}
-            onQuestionAnswered={(uid) => { refreshFreeQsCount(uid); noterJourOffre7(); }}
+            onQuestionAnswered={(uid) => { refreshFreeQsCount(uid); }}
             onBack={fermerFrancais}
             autoResume={autoResumeBanque}
             resumeRow={autoResumeBanque ? banqueSession : null}
@@ -10833,7 +10816,7 @@ function AppContent({ authUser }) {
         : <AncienneBottomNav active={navActive} onChange={handleTabChange} unreadSupport={unreadSupport} />}
     </div>
     </SeanceContext.Provider>
-    </Offre7Context.Provider>
+    </EssaiContext.Provider>
   );
 }
 
