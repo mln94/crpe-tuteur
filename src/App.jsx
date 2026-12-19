@@ -2331,115 +2331,166 @@ function messageNouvelleTentative(n) {
   return `**Tentative ${n} sur ${MAX_TENTATIVES}** — Encore un effort : appliquez les conseils de la dernière correction pour améliorer votre réponse.`;
 }
 const CONTACT_EMAIL       = 'mohamed.necib94310@gmail.com';
-const CRPE_PRICE_LABEL    = '360,00 € TTC'; // doit rester aligné avec CRPE_PRICE dans app.js
-const CRPE_PRICE_LABEL_HT = '299,00 € HT';
+// ---------------------------------------------------------------------------
+// Abonnements mensuels (PayPal Subscriptions) : PassCRPE 39 € / mois, PassCRPE + Quiz CRPE 49 € / mois, sans engagement.
+// L'essai reste sans carte ; abonné pendant l'essai, le premier prélèvement tombe à sa fin. Serveur : /api/abonnement*.
+// Le SDK PayPal des abonnements (vault + intent=subscription) est chargé à part, sous l'espace de noms paypalAbo :
+// celui d'index.html (intent=capture) sert aux paiements uniques (packs de sujets).
+// ---------------------------------------------------------------------------
+const ABONNEMENT_AVANTAGES = {
+  passcrpe: ['Exercices corrigés par l’IA, en continu, adaptés à votre niveau', 'Sujets blancs corrigés : 2 inclus, packs à ‑20 %', 'Synthèses de cours et suivi de vos progrès'],
+  passcrpe_quiz: ['Tout PassCRPE', 'Le Quiz CRPE complet : toutes les disciplines, 3 niveaux', 'Révision de vos erreurs et test de positionnement'],
+};
+const dateLongue = d => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const prixFr = p => `${String(p).replace('.00', '').replace('.', ',')} €`;
+let sdkAbonnement = null;
+function chargerSdkAbonnement(clientId) {
+  if (window.paypalAbo?.Buttons) return Promise.resolve(window.paypalAbo);
+  if (sdkAbonnement) return sdkAbonnement;
+  sdkAbonnement = new Promise((ok, ko) => {
+    const s = document.createElement('script');
+    s.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&vault=true&intent=subscription&currency=EUR&components=buttons&disable-funding=venmo&locale=fr_FR`;
+    s.setAttribute('data-namespace', 'paypalAbo');
+    s.async = true;
+    s.onload = () => (window.paypalAbo?.Buttons ? ok(window.paypalAbo) : ko(new Error('PayPal indisponible.')));
+    s.onerror = () => { sdkAbonnement = null; ko(new Error("Le module de paiement PayPal n'a pas pu se charger. Rechargez la page.")); };
+    document.head.appendChild(s);
+  });
+  return sdkAbonnement;
+}
+
+// Choix de la formule puis boutons PayPal / carte. info : réponse de /api/abonnement ; onAbonne : abonnement actif
+function AbonnementOffres({ info, onAbonne, compact = false }) {
+  const [choix, setChoix] = useState('passcrpe');
+  const [sdk, setSdk] = useState(null);
+  const [erreur, setErreur] = useState(null);
+  const [envoi, setEnvoi] = useState(false);
+  const zone = useRef(null);
+  useEffect(() => {
+    if (!info?.disponible || !info.client_id) return;
+    chargerSdkAbonnement(info.client_id).then(setSdk, e => setErreur(e.message));
+  }, [info?.disponible, info?.client_id]);
+  useEffect(() => {
+    if (!sdk || !zone.current || envoi) return;
+    zone.current.innerHTML = '';
+    const b = sdk.Buttons({
+      style: { layout: 'vertical', shape: 'pill', color: 'blue', label: 'subscribe', height: 45 },
+      createSubscription: async () => {
+        setErreur(null);
+        const x = await quizApi('/api/abonnement/creer', { method: 'POST', body: JSON.stringify({ formule: choix }) });
+        return x.id;
+      },
+      onApprove: async (data) => {
+        setEnvoi(true);
+        try {
+          const r = await quizApi('/api/abonnement/confirmer', { method: 'POST', body: JSON.stringify({ subscriptionID: data.subscriptionID }) });
+          if (!r.actif) throw new Error("Votre abonnement est enregistré mais pas encore actif chez PayPal. Patientez une minute puis rechargez la page.");
+          storage.set('crpe_paid', true);
+          onAbonne?.();
+        } catch (e) { setErreur(e.message); setEnvoi(false); }
+      },
+      onError: (e) => { console.error('[PayPal abonnement]', e); setErreur("Une erreur est survenue avec PayPal. Réessayez."); },
+    });
+    b.render(zone.current).catch(() => {});
+    return () => { try { b.close(); } catch { /* déjà fermé */ } };
+  }, [sdk, choix, envoi]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!info) return <p className="text-sm text-gray-400">Chargement des formules…</p>;
+  if (!info.disponible) return <p className="text-sm text-gray-600">Les abonnements ouvrent très bientôt. Une question ? <b>contact@passcrpe.fr</b></p>;
+  const o = info.offres.find(x => x.formule === choix);
+  const debut = info.premier_prelevement;
+  return (
+    <div>
+      <div className={`grid gap-2.5 ${compact ? '' : 'sm:grid-cols-2'}`}>
+        {info.offres.map(x => {
+          const on = x.formule === choix;
+          return (
+            <button key={x.formule} type="button" onClick={() => setChoix(x.formule)} disabled={envoi}
+              className={`relative text-left rounded-2xl border-2 px-4 py-3 transition-colors ${on ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200 bg-white hover:border-indigo-300'}`}>
+              {x.quiz && <span className="absolute -top-2.5 right-3 text-[10.5px] font-bold text-white bg-rose-500 rounded-full px-2 py-0.5">Le plus complet</span>}
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="text-sm font-bold text-gray-900">{x.libelle}</span>
+                <span><b className="text-xl font-black text-indigo-700">{prixFr(x.prix)}</b><span className="text-xs text-gray-500"> TTC / mois</span></span>
+              </span>
+              <ul className="mt-1.5 space-y-0.5">
+                {(ABONNEMENT_AVANTAGES[x.formule] || []).map(t => <li key={t} className="text-xs text-gray-600 leading-snug">✓ {t}</li>)}
+              </ul>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-[13px] text-gray-700 mt-3 leading-relaxed">
+        <b>{o?.libelle} · {o && prixFr(o.prix)} TTC par mois</b>, sans engagement.{' '}
+        {debut ? <>Premier prélèvement le <b>{dateLongue(debut)}</b>{info.essai_fin && Math.abs(Date.parse(debut) - info.essai_fin) < 86400000 ? ', à la fin de votre mois d’essai' : ''} : rien n’est prélevé avant.</> : 'Premier prélèvement aujourd’hui, puis chaque mois.'}{' '}
+        Résiliable à tout moment depuis « Mon compte ».
+      </p>
+      <div className="mt-3 max-w-sm">
+        {envoi ? <p className="text-sm text-indigo-700">Activation de votre abonnement…</p> : <div ref={zone} />}
+        {!sdk && !erreur && <p className="text-xs text-gray-400">Chargement du paiement sécurisé PayPal…</p>}
+      </div>
+      {erreur && <p className="mt-2 text-sm text-red-600">{erreur}</p>}
+    </div>
+  );
+}
+
+// Compte : abonnement en cours (échéance, résiliation) ou choix d'une formule
+function MonAbonnement() {
+  const [info, setInfo] = useState(null);
+  const [erreur, setErreur] = useState(null);
+  const [confirmer, setConfirmer] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
+  const charger = () => quizApi('/api/abonnement').then(setInfo, e => setErreur(e.message));
+  useEffect(() => { charger(); }, []);
+  const resilier = async () => {
+    setEnvoi(true); setErreur(null);
+    try { await quizApi('/api/abonnement/resilier', { method: 'POST' }); setConfirmer(false); await charger(); }
+    catch (e) { setErreur(e.message); }
+    finally { setEnvoi(false); }
+  };
+  const a = info?.abonnement;
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm px-4 py-4 mb-4">
+      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Mon abonnement</p>
+      {erreur && <p className="text-sm text-red-600 mb-2">{erreur}</p>}
+      {!info && !erreur && <p className="text-sm text-gray-400">Chargement…</p>}
+      {info && a?.statut === 'actif' && (
+        <div>
+          <p className="text-sm font-bold text-gray-900">{a.libelle} · {a.prix && prixFr(a.prix)} TTC / mois <span className="ml-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5 align-middle">Actif</span></p>
+          {a.prochaine_echeance && <p className="text-[13px] text-gray-600 mt-1">{a.debut_facturation && Date.parse(a.debut_facturation) > Date.now() ? 'Premier prélèvement' : 'Prochain prélèvement'} le {dateLongue(a.prochaine_echeance)}.</p>}
+          {!confirmer ? (
+            <button onClick={() => setConfirmer(true)} className="mt-3 text-xs font-semibold text-gray-500 hover:text-red-600 underline">Résilier mon abonnement</button>
+          ) : (
+            <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-3">
+              <p className="text-[13px] text-red-800">Plus aucun prélèvement ne sera fait. Vous gardez l’accès jusqu’au {a.prochaine_echeance ? dateLongue(a.prochaine_echeance) : 'terme de la période en cours'}.</p>
+              <div className="flex gap-2 mt-2.5">
+                <button onClick={resilier} disabled={envoi} className="text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-lg px-3 py-1.5">{envoi ? 'Résiliation…' : 'Confirmer la résiliation'}</button>
+                <button onClick={() => setConfirmer(false)} disabled={envoi} className="text-xs font-semibold text-gray-600 px-3 py-1.5 rounded-lg hover:bg-white">Garder mon abonnement</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {info && a?.statut === 'resilie' && (
+        <div className="mb-3">
+          <p className="text-sm font-bold text-gray-900">{a.libelle} · résilié</p>
+          <p className="text-[13px] text-gray-600 mt-1">Vous gardez l’accès jusqu’au {dateLongue(a.acces_jusqu_au)}. Vous pouvez reprendre un abonnement : il ne sera prélevé qu’à partir de cette date.</p>
+        </div>
+      )}
+      {info && !a && info.acces_unique && <p className="text-sm text-gray-700">✓ Accès complet PassCRPE (paiement unique) : aucun abonnement n’est nécessaire.</p>}
+      {info && a?.statut !== 'actif' && !info.acces_unique && <AbonnementOffres info={info} onAbonne={charger} />}
+    </div>
+  );
+}
+
 
 function PaywallModal({ questionsUsed, onUnlock, onClose }) {
   const essaiCtx = useContext(EssaiContext);
-  const paypalContainerRef = useRef(null);
-  const paypalCardContainerRef = useRef(null);
-  const [paying, setPaying] = useState(false);
-  const [payError, setPayError] = useState(null);
-  const [sdkReady, setSdkReady] = useState(!!window.paypal?.Buttons);
-  const [checking, setChecking] = useState(false);
-  const [checkMsg, setCheckMsg] = useState(null);
-
-  // Le SDK PayPal est chargé en <script async> dans index.html : il peut ne pas
-  // encore être prêt au montage de la modale, donc on patiente en sondant.
-  useEffect(() => {
-    if (sdkReady) return;
-    const interval = setInterval(() => {
-      if (window.paypal?.Buttons) {
-        setSdkReady(true);
-        clearInterval(interval);
-      }
-    }, 200);
-    const timeout = setTimeout(() => {
-      clearInterval(interval);
-      if (!window.paypal?.Buttons) {
-        setPayError('Le module de paiement PayPal n\'a pas pu se charger. Vérifiez votre connexion et rechargez la page.');
-      }
-    }, 10000);
-    return () => { clearInterval(interval); clearTimeout(timeout); };
-  }, [sdkReady]);
-
-  useEffect(() => {
-    if (!sdkReady || !paypalContainerRef.current) return;
-
-    // Partagé entre le bouton "PayPal" (compte) et le bouton "Carte" (invité) :
-    // les deux passent par la même commande côté serveur, donc le même custom_id
-    // et le même webhook de confirmation, quel que soit le moyen de paiement choisi.
-    const createOrder = async () => {
-      setPayError(null);
-      const { data } = await sbClient.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) throw new Error('Vous devez être connecté pour payer.');
-      const res = await fetch('/api/paypal/create-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Erreur de création de la commande');
-      return json.id;
-    };
-
-    const onApprove = async (data) => {
-      setPaying(true);
-      try {
-        const { data: sess } = await sbClient.auth.getSession();
-        const token = sess.session?.access_token;
-        const res = await fetch('/api/paypal/capture-order', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ orderID: data.orderID }),
-        });
-        const json = await res.json();
-        if (!res.ok || json.status !== 'COMPLETED') throw new Error(json.error || 'Paiement non confirmé');
-        storage.set('crpe_paid', true); // cache local
-        onUnlock();
-      } catch (e) {
-        setPayError(e.message);
-      } finally {
-        setPaying(false);
-      }
-    };
-
-    const onError = (err) => {
-      console.error('[PayPal]', err);
-      setPayError('Une erreur est survenue avec PayPal. Réessayez.');
-    };
-
-    const paypalButton = window.paypal.Buttons({
-      fundingSource: window.paypal.FUNDING.PAYPAL,
-      style: { layout: 'horizontal', color: 'blue', shape: 'pill', label: 'pay', height: 45 },
-      createOrder, onApprove, onError,
-    });
-    const cardButton = window.paypal.Buttons({
-      fundingSource: window.paypal.FUNDING.CARD,
-      style: { layout: 'horizontal', color: 'black', shape: 'pill', label: 'pay', height: 45 },
-      createOrder, onApprove, onError,
-    });
-
-    if (paypalButton.isEligible()) paypalButton.render(paypalContainerRef.current);
-    if (paypalCardContainerRef.current && cardButton.isEligible()) cardButton.render(paypalCardContainerRef.current);
-
-    return () => {
-      try { paypalButton.close(); } catch { /* déjà démonté */ }
-      try { cardButton.close(); } catch { /* déjà démonté */ }
-    };
-  }, [sdkReady]);
-
-  const FEATURES = [
-    { icon: '📚', text: 'Questions illimitées, toutes thématiques (grammaire, lecture, vocabulaire, écriture, culture littéraire)' },
-    { icon: '🎯', text: 'Niveaux facile et intermédiaire débloqués dès que vous êtes prêt' },
-    { icon: '🤖', text: 'Correction IA personnalisée après chaque réponse : note écriture, orthographe et niveau CRPE' },
-    { icon: '📖', text: 'Synthèse de cours et définitions des mots clés pour chaque exercice' },
-    { icon: '📊', text: 'Historique complet et statistiques de progression par thématique' },
-  ];
+  const [info, setInfo] = useState(null);
+  const [erreur, setErreur] = useState(null);
+  useEffect(() => { quizApi('/api/abonnement').then(setInfo, e => setErreur(e.message)); }, []);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto" onClick={onClose ? (e => { if (e.target === e.currentTarget) onClose(); }) : undefined}>
-      <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl mb-2 mt-4 overflow-hidden">
+      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl mb-2 mt-4 overflow-hidden">
 
         {/* Header */}
         <div className="bg-gradient-to-br from-indigo-600 to-indigo-500 px-5 pt-6 pb-5 text-white text-center relative">
@@ -2457,7 +2508,7 @@ function PaywallModal({ questionsUsed, onUnlock, onClose }) {
           </div>
           <h2 className="text-lg font-bold leading-tight">Débloquez l'accès complet</h2>
           <p className="text-indigo-200 text-xs mt-1.5 leading-snug">
-            Vous avez utilisé vos {FREE_QUESTION_LIMIT} questions d'essai gratuites.
+            {questionsUsed > 0 ? `Vous avez utilisé vos ${FREE_QUESTION_LIMIT} questions d'essai gratuites.` : 'Choisissez votre formule : sans engagement, résiliable à tout moment.'}
           </p>
         </div>
 
@@ -2472,75 +2523,11 @@ function PaywallModal({ questionsUsed, onUnlock, onClose }) {
             </div>
           )}
 
-          {/* Ce que vous obtenez */}
-          <div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2.5">
-              Ce que vous obtenez avec l'accès complet
-            </p>
-            <div className="space-y-2">
-              {FEATURES.map((f, i) => (
-                <div key={i} className="flex items-start gap-2.5">
-                  <span className="text-base leading-none mt-0.5 flex-shrink-0">{f.icon}</span>
-                  <p className="text-xs text-gray-700 leading-snug">{f.text}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Séparateur */}
-          <div className="h-px bg-gray-100" />
-
-          {/* Prix */}
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-gray-700">Accès complet, paiement unique</span>
-            <div className="text-right">
-              <span className="text-lg font-bold text-indigo-600 block">{CRPE_PRICE_LABEL}</span>
-              <span className="text-[11px] text-gray-400">{CRPE_PRICE_LABEL_HT}</span>
-            </div>
-          </div>
-
-          {/* PayPal Smart Button (compte) */}
-          <div ref={paypalContainerRef} />
-
-          {/* Séparateur */}
-          <div className="flex items-center gap-2">
-            <div className="flex-1 h-px bg-gray-100" />
-            <span className="text-[10px] text-gray-400 uppercase tracking-wide">ou</span>
-            <div className="flex-1 h-px bg-gray-100" />
-          </div>
-
-          {/* Bouton carte (paiement invité, sans compte PayPal) */}
-          <div ref={paypalCardContainerRef} />
-
-          {paying && (
-            <p className="text-xs text-gray-400 text-center">Confirmation du paiement…</p>
-          )}
-          {payError && (
-            <p className="text-xs text-red-500 text-center">{payError}</p>
-          )}
-
-          {/* Filet de sécurité : vérifier après paiement (si le déblocage automatique a échoué) */}
-          <div className="text-center">
-            <button
-              onClick={async () => {
-                setChecking(true);
-                setCheckMsg(null);
-                const paid = await fetchPaidStatus();
-                if (paid) {
-                  storage.set('crpe_paid', true);
-                  onUnlock();
-                } else {
-                  setCheckMsg('Paiement non encore reçu. Attendez quelques secondes puis réessayez.');
-                  setChecking(false);
-                }
-              }}
-              disabled={checking}
-              className="text-xs text-indigo-600 font-semibold hover:underline disabled:opacity-50"
-            >
-              {checking ? 'Vérification…' : 'J\'ai déjà payé, vérifier mon accès'}
-            </button>
-            {checkMsg && <p className="text-xs text-gray-500 mt-1">{checkMsg}</p>}
-          </div>
+          {/* Formules mensuelles (abonnement PayPal) */}
+          {info?.abonnement?.statut === 'actif' || info?.acces_unique
+            ? <p className="text-sm text-emerald-700 font-semibold">✓ Vous avez déjà l’accès complet. Fermez cette fenêtre et rechargez la page si besoin.</p>
+            : <AbonnementOffres info={info} compact onAbonne={() => onUnlock?.()} />}
+          {erreur && <p className="text-xs text-red-500 text-center">{erreur}</p>}
 
           {/* Zone rassurante */}
           <div className="border border-gray-200 rounded-2xl px-4 py-4">
@@ -6280,6 +6267,8 @@ function ProfileView({ profile, authUser, onUpdateProfile, objectif, onModifierO
           </div>
         )}
       </div>
+
+      <MonAbonnement />
 
       {/* Un seul compte pour PassCRPE et QuizCRPE : la déconnexion vaut pour les deux.
           Sans session, App renvoie vers l'accueil du site. */}

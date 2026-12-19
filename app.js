@@ -94,7 +94,6 @@ async function markQuizPaid(userId, ref, email) {
 // Pour retester en sandbox : remplacer temporairement par 'https://api-m.sandbox.paypal.com'
 // et utiliser les identifiants sandbox (PAYPAL_CLIENT_ID/SECRET) correspondants.
 const PAYPAL_API_BASE = 'https://api-m.paypal.com';
-const CRPE_PRICE = { currency_code: 'EUR', value: '360.00' }; // 360,00 € TTC (299,00 € HT)
 
 async function getPaypalAccessToken() {
   const auth = Buffer.from(`${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`).toString('base64');
@@ -108,33 +107,8 @@ async function getPaypalAccessToken() {
   return json.access_token;
 }
 
-app.post('/api/paypal/create-order', async (req, res) => {
-  try {
-    const user = await getAuthenticatedUser(req);
-    if (!user) return res.status(401).json({ error: 'Non authentifié' });
-
-    const accessToken = await getPaypalAccessToken();
-    const orderRes = await fetch(`${PAYPAL_API_BASE}/v2/checkout/orders`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        intent: 'CAPTURE',
-        purchase_units: [{
-          custom_id: user.id,
-          description: 'Accès complet PassCRPE',
-          amount: CRPE_PRICE,
-        }],
-      }),
-    });
-    const order = await orderRes.json();
-    if (!orderRes.ok) throw new Error(order.message || 'Erreur PayPal');
-    res.json({ id: order.id });
-  } catch (err) {
-    console.error('[PayPal create-order]', err.message);
-    res.status(500).json({ error: err.message });
-  }
-});
-
+// Accès unique à 360 € retiré le 19/12/2026 au profit des abonnements mensuels (39 € / 49 €) : plus de création de commande.
+// La capture et le webhook restent pour les commandes déjà ouvertes ; les comptes ayant payé gardent leur accès.
 app.post('/api/paypal/capture-order', async (req, res) => {
   try {
     const user = await getAuthenticatedUser(req);
@@ -194,9 +168,241 @@ app.post('/api/webhook/paypal', async (req, res) => {
       else if (customId?.startsWith('examens:')) await examenCrediter(event.resource?.supplementary_data?.related_ids?.order_id, event.resource);
       else if (customId) await markUserPaid(customId, null, event.resource?.id);
     }
+    // Abonnements mensuels : état relu chez PayPal (activation, résiliation, suspension, paiement mensuel)
+    else if (event.event_type?.startsWith('BILLING.SUBSCRIPTION.') && event.resource?.id) await abonnementSynchroniser(event.resource.id);
+    else if (event.event_type === 'PAYMENT.SALE.COMPLETED' && event.resource?.billing_agreement_id) await abonnementSynchroniser(event.resource.billing_agreement_id);
     res.status(200).json({ received: true });
   } catch (err) {
     console.error('[PayPal webhook]', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* ── Abonnements mensuels PassCRPE (PayPal Subscriptions), comme sur la page d'accueil ──
+   Deux formules sans engagement : PassCRPE 39 € TTC / mois (crpe_paid) et PassCRPE + Quiz CRPE 49 € TTC / mois
+   (crpe_paid + quizcrpe_paye). L'essai d'un mois reste sans carte : on s'abonne quand on veut ; pendant l'essai, le
+   premier prélèvement tombe à la fin de l'essai (start_time PayPal), sans perdre de jour gratuit ; après, il est immédiat.
+   Formules PayPal (produit + 2 plans) créées une fois par /api/admin/abonnements/installer (identifiants dans
+   abonnement_plans) ; abonnements dans la table abonnements, synchronisés depuis PayPal (confirmation dans l'app,
+   webhook BILLING.SUBSCRIPTION.* et PAYMENT.SALE.COMPLETED, cron quotidien). Accès : abonnement ACTIVE, ou résilié
+   jusqu'à la fin de la période payée (acces_jusqu_au) ; les paiements uniques déjà faits (360 €, quiz 89 €) gardent l'accès. */
+const ABONNEMENT_OFFRES = {
+  passcrpe: { prix: '39.00', libelle: 'PassCRPE', nom: 'PassCRPE – abonnement mensuel', quiz: false },
+  passcrpe_quiz: { prix: '49.00', libelle: 'PassCRPE + Quiz CRPE', nom: 'PassCRPE + Quiz CRPE – abonnement mensuel', quiz: true },
+};
+const ABONNEMENT_EVENEMENTS = ['BILLING.SUBSCRIPTION.ACTIVATED', 'BILLING.SUBSCRIPTION.UPDATED', 'BILLING.SUBSCRIPTION.CANCELLED',
+  'BILLING.SUBSCRIPTION.SUSPENDED', 'BILLING.SUBSCRIPTION.EXPIRED', 'BILLING.SUBSCRIPTION.PAYMENT.FAILED', 'PAYMENT.SALE.COMPLETED'];
+async function paypalApi(chemin, { method = 'GET', body } = {}) {
+  const token = await getPaypalAccessToken();
+  const r = await fetch(`${PAYPAL_API_BASE}${chemin}`, { method, body: body ? JSON.stringify(body) : undefined,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', Prefer: 'return=representation' } });
+  const texte = await r.text();
+  let j = {}; try { j = texte ? JSON.parse(texte) : {}; } catch { j = { message: texte.slice(0, 200) }; }
+  if (!r.ok) throw new Error(j.details?.[0]?.description || j.message || `PayPal ${r.status}`);
+  return j;
+}
+let abonnementPlansCache = null;
+async function abonnementPlans() {
+  if (abonnementPlansCache) return abonnementPlansCache;
+  const { data, error } = await supabaseAdmin.from('abonnement_plans').select('formule, plan_id, prix');
+  if (error) throw new Error(error.message);
+  const plans = Object.fromEntries((data || []).filter(p => ABONNEMENT_OFFRES[p.formule]?.prix === p.prix).map(p => [p.formule, p.plan_id]));
+  if (!Object.keys(ABONNEMENT_OFFRES).every(f => plans[f])) return null;
+  return (abonnementPlansCache = plans);
+}
+const ABONNEMENT_ACTIF = new Set(['ACTIVE']);
+const abonnementDonneAcces = a => a && (ABONNEMENT_ACTIF.has(a.statut) || (a.statut === 'CANCELLED' && Date.parse(a.acces_jusqu_au || '') > Date.now()));
+// Recalcule crpe_paid et quizcrpe_paye d'un compte abonné, puis la formule Klaviyo
+async function abonnementAppliquerAcces(userId) {
+  const [{ data: abos, error }, { data: p, error: e2 }] = await Promise.all([
+    supabaseAdmin.from('abonnements').select('formule, statut, acces_jusqu_au, prochaine_echeance').eq('user_id', userId),
+    supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, quizcrpe_paye, paypal_ref_passcrpe, paypal_ref_quizcrpe, email').eq('user_id', userId).maybeSingle(),
+  ]);
+  if (error || e2) throw new Error((error || e2).message);
+  const actifs = (abos || []).filter(abonnementDonneAcces);
+  const crpe = actifs.length > 0 || !!p?.paypal_ref_passcrpe;        // paiement unique (360 €) déjà fait : accès gardé
+  const quiz = actifs.some(a => ABONNEMENT_OFFRES[a.formule]?.quiz) || !!p?.paypal_ref_quizcrpe;
+  if (p?.crpe_paid !== crpe || p?.quizcrpe_paye !== quiz) {
+    const { error: e3 } = await supabaseAdmin.from('profils_utilisateurs').upsert({ user_id: userId, crpe_paid: crpe, quizcrpe_paye: quiz,
+      ...(crpe && !p?.crpe_paid ? { paid_at: new Date().toISOString() } : {}) }, { onConflict: 'user_id' });
+    if (e3) throw new Error(e3.message);
+    quizOublier(userId);
+  }
+  try {
+    let email = p?.email;
+    if (!email) { const { data } = await supabaseAdmin.auth.admin.getUserById(userId); email = data?.user?.email; }
+    const actif = actifs.find(a => ABONNEMENT_ACTIF.has(a.statut)) || actifs[0];
+    if (email) await klaviyoSetProperties(email, { formule: actif ? actif.formule : crpe ? (quiz ? 'passcrpe_quiz' : 'passcrpe') : 'aucune',
+      abonnement_statut: actif ? (ABONNEMENT_ACTIF.has(actif.statut) ? 'actif' : 'resilie') : 'aucun',
+      abonnement_prochaine_echeance: actif?.statut === 'ACTIVE' && actif.prochaine_echeance ? dateKlaviyo(actif.prochaine_echeance) : null,
+      ...(actif ? { quiz_paid: quiz } : {}) });
+  } catch (err) { console.warn('[abonnement] Klaviyo :', err.message); }
+}
+// État d'un abonnement lu chez PayPal, enregistré dans abonnements, puis accès recalculé
+async function abonnementSynchroniser(subId, userAttendu) {
+  const s = await paypalApi(`/v1/billing/subscriptions/${encodeURIComponent(subId)}`);
+  const userId = s.custom_id;
+  if (!userId || (userAttendu && userId !== userAttendu)) throw new Error('Abonnement d’un autre compte.');
+  const plans = await abonnementPlans() || {};
+  const { data: avant } = await supabaseAdmin.from('abonnements').select('formule').eq('paypal_subscription_id', subId).maybeSingle();
+  const formule = Object.keys(plans).find(f => plans[f] === s.plan_id) || avant?.formule || null;
+  const prochaine = s.billing_info?.next_billing_time || null, dernier = s.billing_info?.last_payment?.time || null;
+  const unMoisApres = t => { const d = new Date(t); d.setMonth(d.getMonth() + 1); return d.toISOString(); };
+  const accesJusquau = prochaine || (dernier ? unMoisApres(dernier) : null) || s.start_time || null;
+  const { error } = await supabaseAdmin.from('abonnements').upsert({ paypal_subscription_id: subId, user_id: userId, formule, statut: s.status,
+    prochaine_echeance: prochaine, acces_jusqu_au: accesJusquau, dernier_paiement_at: dernier, debut_facturation: s.start_time || null,
+    updated_at: new Date().toISOString(), ...(s.status === 'CANCELLED' ? { resilie_at: s.status_update_time || new Date().toISOString() } : {}) },
+    { onConflict: 'paypal_subscription_id' });
+  if (error) throw new Error(error.message);
+  await abonnementAppliquerAcces(userId);
+  return s.status;
+}
+// Abonnement à afficher : l'actif, sinon le dernier résilié encore en cours, sinon rien
+async function abonnementDuCompte(userId) {
+  const { data, error } = await supabaseAdmin.from('abonnements').select('paypal_subscription_id, formule, statut, prochaine_echeance, acces_jusqu_au, debut_facturation, created_at')
+    .eq('user_id', userId).order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data || []).find(a => ABONNEMENT_ACTIF.has(a.statut)) || (data || []).find(abonnementDonneAcces) || null;
+}
+// Début de facturation : fin de l'essai ou de la période déjà payée (si dans le futur), sinon tout de suite
+async function abonnementDebut(userId) {
+  const [{ data: p }, abo] = await Promise.all([
+    supabaseAdmin.from('profils_utilisateurs').select('date_debut_essai').eq('user_id', userId).maybeSingle(), abonnementDuCompte(userId)]);
+  const fin = Math.max(essaiMoisFin(p?.date_debut_essai) || 0, abo?.statut === 'CANCELLED' ? Date.parse(abo.acces_jusqu_au || '') || 0 : 0);
+  return fin > Date.now() + 10 * 60000 ? new Date(fin).toISOString() : null;
+}
+
+app.get('/api/abonnement', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Connexion requise.' });
+    const [abo, debut, { data: p }, plans] = await Promise.all([abonnementDuCompte(user.id), abonnementDebut(user.id),
+      supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, quizcrpe_paye, date_debut_essai').eq('user_id', user.id).maybeSingle(), abonnementPlans()]);
+    res.set('Cache-Control', 'no-store');
+    res.json({ disponible: !!plans, client_id: process.env.VITE_PAYPAL_CLIENT_ID || process.env.PAYPAL_CLIENT_ID || null,
+      offres: Object.entries(ABONNEMENT_OFFRES).map(([formule, o]) => ({ formule, prix: o.prix, libelle: o.libelle, quiz: o.quiz })),
+      abonnement: abo ? { formule: abo.formule, libelle: ABONNEMENT_OFFRES[abo.formule]?.libelle || 'PassCRPE', prix: ABONNEMENT_OFFRES[abo.formule]?.prix || null,
+        statut: ABONNEMENT_ACTIF.has(abo.statut) ? 'actif' : 'resilie', prochaine_echeance: abo.prochaine_echeance, acces_jusqu_au: abo.acces_jusqu_au,
+        debut_facturation: abo.debut_facturation } : null,
+      acces_unique: !abo && p?.crpe_paid === true, premier_prelevement: debut, essai_fin: essaiMoisFin(p?.date_debut_essai) });
+  } catch (err) {
+    console.error('[abonnement]', err.message);
+    res.status(500).json({ error: 'Votre abonnement n’a pas pu être chargé. Réessayez.' });
+  }
+});
+// Création de l'abonnement PayPal (le bouton PayPal l'ouvre pour validation)
+app.post('/api/abonnement/creer', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Connexion requise.' });
+    const formule = req.body?.formule;
+    if (!ABONNEMENT_OFFRES[formule]) return res.status(400).json({ error: 'Formule inconnue.' });
+    const plans = await abonnementPlans();
+    if (!plans) return res.status(503).json({ error: 'Les abonnements ne sont pas encore ouverts. Réessayez plus tard.' });
+    const abo = await abonnementDuCompte(user.id);
+    if (abo && ABONNEMENT_ACTIF.has(abo.statut)) return res.status(409).json({ error: 'Vous avez déjà un abonnement en cours.' });
+    const debut = await abonnementDebut(user.id);
+    const s = await paypalApi('/v1/billing/subscriptions', { method: 'POST', body: { plan_id: plans[formule], custom_id: user.id,
+      ...(debut ? { start_time: debut } : {}), subscriber: { email_address: user.email },
+      application_context: { brand_name: 'PassCRPE', locale: 'fr-FR', shipping_preference: 'NO_SHIPPING', user_action: 'SUBSCRIBE_NOW' } } });
+    const { error } = await supabaseAdmin.from('abonnements').upsert({ paypal_subscription_id: s.id, user_id: user.id, formule, statut: s.status || 'APPROVAL_PENDING',
+      debut_facturation: debut, updated_at: new Date().toISOString() }, { onConflict: 'paypal_subscription_id' });
+    if (error) throw new Error(error.message);
+    res.json({ id: s.id });
+  } catch (err) {
+    console.error('[abonnement creer]', err.message);
+    res.status(500).json({ error: 'L’abonnement n’a pas pu être préparé. Réessayez.' });
+  }
+});
+// Retour de PayPal après validation : état relu chez PayPal, accès ouvert si l'abonnement est actif
+app.post('/api/abonnement/confirmer', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Connexion requise.' });
+    const id = String(req.body?.subscriptionID || '');
+    if (!/^I-[A-Z0-9]+$/.test(id)) return res.status(400).json({ error: 'Abonnement inconnu.' });
+    const statut = await abonnementSynchroniser(id, user.id);
+    res.json({ statut, actif: statut === 'ACTIVE' });
+  } catch (err) {
+    console.error('[abonnement confirmer]', err.message);
+    res.status(500).json({ error: 'L’abonnement n’a pas pu être confirmé. S’il apparaît dans votre compte PayPal, écrivez-nous : contact@passcrpe.fr.' });
+  }
+});
+// Résiliation : plus de prélèvement ; l'accès reste ouvert jusqu'à la fin de la période déjà payée (ou de l'essai)
+app.post('/api/abonnement/resilier', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Connexion requise.' });
+    const abo = await abonnementDuCompte(user.id);
+    if (!abo || !ABONNEMENT_ACTIF.has(abo.statut)) return res.status(404).json({ error: 'Aucun abonnement en cours.' });
+    await paypalApi(`/v1/billing/subscriptions/${abo.paypal_subscription_id}/cancel`, { method: 'POST', body: { reason: 'Résiliation depuis le compte PassCRPE' } });
+    await abonnementSynchroniser(abo.paypal_subscription_id, user.id);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[abonnement resilier]', err.message);
+    res.status(500).json({ error: 'La résiliation n’a pas abouti. Réessayez ou écrivez-nous : contact@passcrpe.fr.' });
+  }
+});
+// Installation (admin, une fois) : produit et 2 plans PayPal mensuels, notifications d'abonnement ajoutées au webhook
+app.post('/api/admin/abonnements/installer', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!challengeAdmin(user)) return res.status(403).json({ error: 'Réservé à l’admin.' });
+    const { data: lignes, error } = await supabaseAdmin.from('abonnement_plans').select('formule, plan_id, prix, produit_id');
+    if (error) throw new Error(error.message);
+    let produit = (lignes || []).find(l => l.produit_id)?.produit_id;
+    if (!produit) produit = (await paypalApi('/v1/catalogs/products', { method: 'POST', body: { name: 'PassCRPE', type: 'SERVICE',
+      description: 'Abonnement mensuel à PassCRPE, préparation au CRPE corrigée par l’IA' } })).id;
+    const faits = {};
+    for (const [formule, o] of Object.entries(ABONNEMENT_OFFRES)) {
+      const ligne = (lignes || []).find(l => l.formule === formule && l.prix === o.prix);
+      if (ligne) { faits[formule] = ligne.plan_id; continue; }
+      const plan = await paypalApi('/v1/billing/plans', { method: 'POST', body: { product_id: produit, name: o.nom, status: 'ACTIVE',
+        description: `${o.libelle} : ${o.prix.replace('.', ',')} € TTC par mois, sans engagement`,
+        billing_cycles: [{ frequency: { interval_unit: 'MONTH', interval_count: 1 }, tenure_type: 'REGULAR', sequence: 1, total_cycles: 0,
+          pricing_scheme: { fixed_price: { value: o.prix, currency_code: 'EUR' } } }],
+        payment_preferences: { auto_bill_outstanding: true, setup_fee_failure_action: 'CANCEL', payment_failure_threshold: 2 } } });
+      const { error: e2 } = await supabaseAdmin.from('abonnement_plans').upsert({ formule, plan_id: plan.id, prix: o.prix, produit_id: produit }, { onConflict: 'formule' });
+      if (e2) throw new Error(e2.message);
+      faits[formule] = plan.id;
+    }
+    abonnementPlansCache = null;
+    // Webhook existant : on ajoute les notifications d'abonnement aux événements déjà suivis
+    const w = await paypalApi(`/v1/notifications/webhooks/${process.env.PAYPAL_WEBHOOK_ID}`);
+    const deja = (w.event_types || []).map(e => e.name);
+    const manquants = ABONNEMENT_EVENEMENTS.filter(e => !deja.includes(e) && !deja.includes('*'));
+    if (manquants.length) await paypalApi(`/v1/notifications/webhooks/${process.env.PAYPAL_WEBHOOK_ID}`, { method: 'PATCH',
+      body: [{ op: 'replace', path: '/event_types', value: [...deja, ...manquants].map(name => ({ name })) }] });
+    res.json({ ok: true, produit, plans: faits, webhook: { url: w.url, ajoutes: manquants } });
+  } catch (err) {
+    console.error('[abonnements installer]', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+// Cron quotidien : accès coupé à la fin de la période payée des abonnements résiliés, et abonnements actifs relus
+// chez PayPal si une échéance est passée sans nouvelle (webhook manqué)
+app.get('/api/cron/abonnements', async (req, res) => {
+  if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Non autorisé.' });
+  try {
+    const maintenant = new Date(), avant = new Date(Date.now() - 7 * 86400000).toISOString(), bilan = { fins: 0, relus: 0, erreurs: 0 };
+    const { data: fins, error } = await supabaseAdmin.from('abonnements').select('user_id').neq('statut', 'ACTIVE')
+      .gte('acces_jusqu_au', avant).lte('acces_jusqu_au', maintenant.toISOString());
+    if (error) throw new Error(error.message);
+    for (const uid of new Set((fins || []).map(f => f.user_id))) {
+      try { await abonnementAppliquerAcces(uid); bilan.fins++; } catch (e) { bilan.erreurs++; console.error('[cron abonnements] fin', uid, e.message); }
+    }
+    const hier = Date.now() - 86400000;
+    const { data: ouverts, error: e2 } = await supabaseAdmin.from('abonnements').select('paypal_subscription_id, statut, prochaine_echeance')
+      .in('statut', ['ACTIVE', 'APPROVAL_PENDING']).lt('updated_at', new Date(hier).toISOString());
+    if (e2) throw new Error(e2.message);
+    // Validation jamais terminée, ou échéance passée depuis plus d'un jour sans nouvelle de PayPal
+    const actifs = (ouverts || []).filter(a => a.statut === 'APPROVAL_PENDING' || (Date.parse(a.prochaine_echeance || '') || Infinity) < hier);
+    for (const a of actifs) {
+      try { await abonnementSynchroniser(a.paypal_subscription_id); bilan.relus++; } catch (e) { bilan.erreurs++; console.error('[cron abonnements] relecture', a.paypal_subscription_id, e.message); }
+    }
+    res.json({ ok: true, ...bilan });
+  } catch (err) {
+    console.error('[cron abonnements]', err.message);
     res.status(500).json({ error: err.message });
   }
 });
