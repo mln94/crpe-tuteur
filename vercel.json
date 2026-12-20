@@ -63,6 +63,7 @@
     { "source": "/contact", "destination": "/contact.html" },
     { "source": "/newsletter", "destination": "/newsletter.html" },
     { "source": "/copie-parfaite-noel", "destination": "/copie-parfaite-noel.html" },
+    { "source": "/on-range-le-sapin", "destination": "/on-range-le-sapin.html" },
     { "source": "/copie-parfaite-noel/tableau-de-bord", "destination": "/copie-parfaite-noel-tableau-de-bord.html" },
     { "source": "/copie-parfaite-noel/rapport", "destination": "/copie-parfaite-noel-rapport.html" },
     { "source": "/copie-parfaite-noel/bilan", "destination": "/copie-parfaite-noel-bilan.html" },

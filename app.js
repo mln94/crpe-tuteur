@@ -627,6 +627,18 @@ const KLAVIYO_LIST_CHALLENGE_NOEL_2026 = 'Ur27fb'; // « Challenge Copie Parfait
 // Inscriptions closes le 10 décembre 2026 à 10 h 20 (demande de l'utilisateur)
 const CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS = new Date('2026-12-10T10:20:00+01:00');
 // 3e sujet (optionnel), choisi à l'inscription ; « aucun » = seulement maths et français
+// Inscription aux challenges : une configuration par édition (même page, mêmes routes, paramètre « challenge »).
+// Sans paramètre (pages déjà en ligne) : le challenge de Noël 2026. Préfixe Klaviyo : CHALLENGE_PREFIXES.
+const CHALLENGES = {
+  'copie-parfaite-noel-2026': { nom: 'La Copie Parfaite avant Noël', liste: KLAVIYO_LIST_CHALLENGE_NOEL_2026,
+    finInscriptions: CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS, confirmation: 'https://www.passcrpe.fr/copie-parfaite-noel',
+    parcours: 'challengecopieparfaitenoel26', dateFinKlaviyo: '2026-12-22T22:59:59Z' },
+  // « On range le sapin, on sort la copie » : 5 → 18 janvier 2027 (page /on-range-le-sapin), inscriptions jusqu'au 15 janvier
+  'sapin-copie-janvier-2027': { nom: 'On range le sapin, on sort la copie', liste: 'Uk5Q2J',
+    finInscriptions: new Date('2027-01-15T23:59:59+01:00'), confirmation: 'https://www.passcrpe.fr/on-range-le-sapin',
+    parcours: 'challengesapinjanvier27', dateFinKlaviyo: '2027-01-18T22:59:59Z' },
+};
+const challengeSlug = v => (CHALLENGES[v] ? v : 'copie-parfaite-noel-2026');
 const CHALLENGE_SUJETS_OPTIONNELS = new Set(['aucun', 'histoire-geographie', 'emc', 'anglais', 'sciences-technologie', 'arts']);
 // Concours préparé : mêmes libellés que l'app PassCRPE (CONCOURS_LIST de src/App.jsx), qui l'exige pour ouvrir le profil
 const CONCOURS_VALIDES = new Set(['Concours externe et externe spécial — Bac+3', 'Concours externe et externe spécial — Bac+5', 'Troisième concours',
@@ -647,16 +659,18 @@ const profilChallenge = (b) => {
 };
 
 // Compteur d'inscrits affiché sur la page du challenge (mis en cache 60 s)
-let challengeCountCache = { at: 0, count: null };
+const challengeCountCache = {}; // par challenge : { at, count }
 app.get('/api/challenge/count', async (req, res) => {
-  if (Date.now() - challengeCountCache.at > 10_000) {
+  const slug = challengeSlug(req.query.challenge);
+  const c = challengeCountCache[slug] || { at: 0, count: null };
+  if (Date.now() - c.at > 10_000) {
     const { count, error } = await supabaseAdmin.from('challenge_inscriptions')
-      .select('id', { count: 'exact', head: true }).eq('challenge', 'copie-parfaite-noel-2026');
+      .select('id', { count: 'exact', head: true }).eq('challenge', slug);
     if (error) { console.error('[Supabase challenge count]', error.message); return res.status(500).json({ error: 'Compteur indisponible.' }); }
-    challengeCountCache = { at: Date.now(), count };
+    challengeCountCache[slug] = { at: Date.now(), count };
   }
   res.set('Cache-Control', 'no-store'); // le compteur augmente à chaque inscription
-  res.json({ count: challengeCountCache.count });
+  res.json({ count: challengeCountCache[slug].count });
 });
 
 // Première connexion au tableau de bord du challenge : date enregistrée dans Supabase (une seule fois)
@@ -703,14 +717,15 @@ async function completerProfilCompte(userId, profil) {
   } catch (e) { console.error('[challenge concours]', e.message); }
 }
 
-async function challengeCompteAcces(email, password, meta) {
+async function challengeCompteAcces(email, password, meta, slug = 'copie-parfaite-noel-2026') {
+  const ch = CHALLENGES[slug];
   // Client à part, sans session persistée, pour ne pas toucher à supabaseAdmin
   const pub = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY,
     { auth: { persistSession: false, autoRefreshToken: false } });
-  const redirect = { emailRedirectTo: CHALLENGE_NOEL_2026_CONFIRMATION_URL };
+  const redirect = { emailRedirectTo: ch.confirmation };
   const { data, error } = await pub.auth.signUp({
     email, password,
-    options: { ...redirect, data: { ...meta, challenge: 'copie-parfaite-noel-2026', parcours: 'challengecopieparfaitenoel26' } },
+    options: { ...redirect, data: { ...meta, challenge: slug, parcours: ch.parcours } },
   });
   if (error && error.code !== 'user_already_exists' && !/already registered/i.test(error.message)) throw error;
   // Nouveau compte : Supabase renvoie un utilisateur avec au moins une identité, et l'e-mail de confirmation est parti
@@ -733,20 +748,22 @@ async function challengeCompteAcces(email, password, meta) {
 // propriétés du profil. Utilisée par l'inscription (nouveau compte ou compte existant) et par la participation des
 // personnes déjà connectées à PassCRPE (/api/challenge/participer).
 async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujetOptionnel, newsletter, partenaires, source, profil = {},
-  userId, compteExistant, inscrireNewsletter, garderConsentements = false }) {
+  userId, compteExistant, inscrireNewsletter, garderConsentements = false, challenge = 'copie-parfaite-noel-2026' }) {
+  const ch = CHALLENGES[challenge];
+  const cp = k => `${challengePrefixe(challenge)}_${k}`; // propriétés Klaviyo de ce challenge
   // Téléphone facultatif : jamais effacé s'il n'est pas indiqué
   const phoneAttrs = tel ? { phone_number: tel } : {};
   // Inscription déjà connue : on garde sa première source (premier contact) et sa première connexion au tableau de bord
   const { data: dejaInscrit } = await supabaseAdmin.from('challenge_inscriptions')
     .select('utm_source, referrer, premiere_connexion_dashboard_at')
-    .eq('challenge', 'copie-parfaite-noel-2026').eq('email', email).maybeSingle();
+    .eq('challenge', challenge).eq('email', email).maybeSingle();
   const sourceAEcrire = dejaInscrit && (dejaInscrit.utm_source || dejaInscrit.referrer) ? {} : source;
   const dejaConnecte = !!dejaInscrit?.premiere_connexion_dashboard_at;
   // Supabase : une ligne par candidat (réinscription = mise à jour du formulaire, le suivi n'est pas touché).
   // Une erreur ici est journalisée mais ne bloque pas l'inscription Klaviyo.
   const { error: sbError } = await supabaseAdmin.from('challenge_inscriptions').upsert({
     ...sourceAEcrire,
-    challenge: 'copie-parfaite-noel-2026', prenom, nom, email, ...(tel ? { telephone: tel } : {}),
+    challenge, prenom, nom, email, ...(tel ? { telephone: tel } : {}),
     tentatives_crpe: tentatives, sujet_optionnel: sujetOptionnel,
     ...(profil.concours ? { concours: profil.concours } : {}), ...(profil.academie ? { academie: profil.academie } : {}),
     ...(profil.annee_examen ? { annee_crpe: profil.annee_examen } : {}),
@@ -754,20 +771,20 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     ...(userId ? { user_id: userId } : {}),
   }, { onConflict: 'challenge,email' });
   if (sbError) console.error('[Supabase challenge]', sbError.message);
-  else challengeCountCache.at = 0; // nouvelle inscription : le compteur est relu à la prochaine demande
-  await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_CHALLENGE_NOEL_2026,
-    { ...(compteExistant ? {} : { parcours_signup: 'challengecopieparfaitenoel26', formule: FORMULE_INSCRIPTION }),
+  else delete challengeCountCache[challenge]; // nouvelle inscription : le compteur est relu à la prochaine demande
+  await klaviyoSubscribePipeline(email, prenom, nom, ch.liste,
+    { ...(compteExistant ? {} : { parcours_signup: ch.parcours, formule: FORMULE_INSCRIPTION }),
       tentatives_crpe: tentatives, [cp('sujet_optionnel')]: sujetOptionnel, consent_partenaires: partenaires, consent_conseils: newsletter }, phoneAttrs, false);
   // Profil déjà existant : la pipeline ne réécrit pas ses propriétés ni son téléphone, on les met à jour ici
   // (un consentement déjà donné n'est jamais repassé à false)
   await klaviyoSetProperties(email, {
     // Compte créé par le challenge : parcours d'inscription « challengecopieparfaitenoel26 »
     // (un compte PassCRPE déjà existant garde son parcours d'origine)
-    ...(compteExistant ? {} : { parcours_signup: 'challengecopieparfaitenoel26', formule: FORMULE_INSCRIPTION }),
+    ...(compteExistant ? {} : { parcours_signup: ch.parcours, formule: FORMULE_INSCRIPTION }),
     tentatives_crpe: tentatives,
     [cp('sujet_optionnel')]: sujetOptionnel,
     // Usage de l'outil (0 correction à l'inscription ; recalculé si la personne se réinscrit après avoir déjà fait corriger)
-    ...challengeUsage((await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('email', email)).data),
+    ...(challenge === CHALLENGE_SLUG ? challengeUsage((await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', challenge).eq('email', email)).data) : {}),
     ...(profil.concours ? { concours: profil.concours } : {}),
     ...(profil.academie ? { academie: profil.academie } : {}),
     ...(profil.annee_examen ? { annee_examen: profil.annee_examen } : {}),
@@ -776,8 +793,8 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     // Propres à ce challenge
     [cp('inscrit')]: true,
     ...(await (async () => { const { data } = await supabaseAdmin.from('challenge_inscriptions').select('created_at')
-      .eq('challenge', CHALLENGE_SLUG).eq('email', email).maybeSingle(); return data?.created_at ? { [cp('inscrit_le')]: dateKlaviyo(data.created_at) } : {}; })()),
-    [cp('date_fin')]: CHALLENGE_DATE_FIN_KLAVIYO,
+      .eq('challenge', challenge).eq('email', email).maybeSingle(); return data?.created_at ? { [cp('inscrit_le')]: dateKlaviyo(data.created_at) } : {}; })()),
+    [cp('date_fin')]: ch.dateFinKlaviyo,
     // Première connexion au tableau de bord du challenge : false à l'inscription, true à la première connexion
     [cp('connexion_dashboard')]: dejaConnecte,
     ...(sourceAEcrire.utm_source ? { [cp('utm_source')]: sourceAEcrire.utm_source } : {}),
@@ -792,9 +809,10 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
 
 app.post('/api/challenge/subscribe', async (req, res) => {
   if (!klaviyoGuard(res)) return;
-  if (Date.now() > CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS.getTime())
-    return res.status(410).json({ error: 'Les inscriptions au challenge sont closes.' });
   const b = req.body || {};
+  const challenge = challengeSlug(b.challenge);
+  if (Date.now() > CHALLENGES[challenge].finInscriptions.getTime())
+    return res.status(410).json({ error: 'Les inscriptions au challenge sont closes.' });
   const prenom = String(b.prenom || '').trim().slice(0, 80);
   const nom = String(b.nom || '').trim().slice(0, 80);
   const email = String(b.email || '').trim().toLowerCase();
@@ -820,7 +838,7 @@ app.post('/api/challenge/subscribe', async (req, res) => {
   // Compte d'accès à la plateforme (e-mail + mot de passe choisi à l'inscription), avec e-mail de confirmation
   // Supabase à valider. Compte PassCRPE déjà existant : le mot de passe saisi doit être le sien (jamais modifié ici).
   let compte;
-  try { compte = await challengeCompteAcces(email, password, { prenom, nom, telephone: tel, tentatives_crpe: tentatives, ...profil, consent_conseils: newsletter, consent_partenaires: partenaires }); }
+  try { compte = await challengeCompteAcces(email, password, { prenom, nom, telephone: tel, tentatives_crpe: tentatives, ...profil, consent_conseils: newsletter, consent_partenaires: partenaires }, challenge); }
   catch (err) {
     console.error('[Supabase challenge compte]', err.message);
     if (err.status === 429 || /rate limit/i.test(err.message))
@@ -837,7 +855,7 @@ app.post('/api/challenge/subscribe', async (req, res) => {
     return res.status(409).json({ code: 'mot_de_passe', error: "Un compte PassCRPE existe déjà avec cette adresse : indiquez le mot de passe de ce compte. Mot de passe oublié ? Réinitialisez-le depuis « Se connecter » sur passcrpe.fr." });
   try {
     await challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujetOptionnel, newsletter, partenaires, source, profil,
-      userId: compte.userId, compteExistant: compte.existant, inscrireNewsletter: true });
+      userId: compte.userId, compteExistant: compte.existant, inscrireNewsletter: true, challenge });
     res.json({ ok: true, compte_existant: compte.existant, email_a_confirmer: compte.aConfirmer });
   } catch (err) {
     console.error('[Klaviyo challenge]', err.message);
@@ -851,7 +869,7 @@ app.get('/api/challenge/mon-inscription', async (req, res) => {
   const user = await getAuthenticatedUser(req);
   if (!user) return res.status(401).json({ error: 'Non connecté.' });
   const { data } = await supabaseAdmin.from('challenge_inscriptions')
-    .select('telephone, sujet_optionnel').eq('challenge', 'copie-parfaite-noel-2026')
+    .select('telephone, sujet_optionnel').eq('challenge', challengeSlug(req.query.challenge))
     .eq('email', String(user.email || '').toLowerCase()).maybeSingle();
   res.json({ inscrit: !!data, telephone: data?.telephone || null, sujet_optionnel: data?.sujet_optionnel || null });
 });
@@ -869,7 +887,7 @@ const CHALLENGE_REPONSES_FIN = new Date('2026-12-22T23:59:59+01:00');
 // inscrite à plusieurs challenges garde les données de chacun. Seules propriétés générales : participe_challenge,
 // nb_challenges_inscrits, dernier_challenge, dernier_challenge_date.
 const CHALLENGE_SLUG = 'copie-parfaite-noel-2026';
-const CHALLENGE_PREFIXES = { 'copie-parfaite-noel-2026': 'copie_parfaite_12_2026' };
+const CHALLENGE_PREFIXES = { 'copie-parfaite-noel-2026': 'copie_parfaite_12_2026', 'sapin-copie-janvier-2027': 'sapin_copie_01_2027' };
 const challengePrefixe = slug => CHALLENGE_PREFIXES[slug] || String(slug).replace(/-/g, '_');
 const cp = k => `${challengePrefixe(CHALLENGE_SLUG)}_${k}`;
 const CHALLENGE_DATE_FIN_KLAVIYO = '2026-12-22T22:59:59Z';
@@ -2158,7 +2176,8 @@ app.get('/api/challenge/meilleures-copies', async (req, res) => {
 
 app.post('/api/challenge/participer', async (req, res) => {
   if (!klaviyoGuard(res)) return;
-  if (Date.now() > CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS.getTime())
+  const challenge = challengeSlug(req.body?.challenge);
+  if (Date.now() > CHALLENGES[challenge].finInscriptions.getTime())
     return res.status(410).json({ error: 'Les inscriptions au challenge sont closes.' });
   const user = await getAuthenticatedUser(req);
   if (!user) return res.status(401).json({ error: 'Non connecté.' });
@@ -2185,7 +2204,7 @@ app.post('/api/challenge/participer', async (req, res) => {
     // Consentements : ceux déjà donnés sur le compte PassCRPE (aucune nouvelle inscription à la newsletter ici)
     await challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujetOptionnel, profil,
       newsletter: meta.consent_conseils === true, partenaires: meta.consent_partenaires === true, source,
-      userId: user.id, compteExistant: true, inscrireNewsletter: false, garderConsentements: true });
+      userId: user.id, compteExistant: true, inscrireNewsletter: false, garderConsentements: true, challenge });
     res.json({ ok: true });
   } catch (err) {
     console.error('[Challenge participer]', err.message);
