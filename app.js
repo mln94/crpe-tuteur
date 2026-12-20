@@ -240,7 +240,7 @@ async function abonnementAppliquerAcces(userId) {
       abonnement_statut: enCours ? 'abonne' : resilies.length ? 'resilie' : 'aucun',
       abonnement_date_resiliation: !enCours && dateResil ? dateKlaviyo(dateResil) : null,
       ...(crpe && !p?.crpe_paid ? { date_premier_paiement: dateKlaviyo(Date.now()) } : {}), // premier accès payé, gardé après résiliation
-      abonnement_mois_payes: (abos || []).reduce((n, a) => n + (a.mois_payes || 0), 0), // mensualités payées, tous abonnements confondus
+      duree_abonnement: (abos || []).reduce((n, a) => n + (a.mois_payes || 0), 0), // en mois payés, tous abonnements confondus
       abonnement_prochaine_echeance: actif?.statut === 'ACTIVE' && actif.prochaine_echeance ? dateKlaviyo(actif.prochaine_echeance) : null });
   } catch (err) { console.warn('[abonnement] Klaviyo :', err.message); }
 }
