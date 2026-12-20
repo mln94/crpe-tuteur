@@ -71,7 +71,7 @@ async function markUserPaid(userId, email, ref) {
   }
 }
 
-// Déblocage du Quiz CRPE (profils_utilisateurs.quizcrpe_paye) + Klaviyo quiz_date_paid (et formule passcrpe_quiz si PassCRPE déjà payé) ; appelée par la capture et par le webhook
+// Déblocage du Quiz CRPE (profils_utilisateurs.quizcrpe_paye) + Klaviyo formule passcrpe_quiz si PassCRPE déjà payé ; appelée par la capture et par le webhook
 async function markQuizPaid(userId, ref, email) {
   const { data: avant } = await supabaseAdmin.from('profils_utilisateurs').select('quizcrpe_paye, crpe_paid, email').eq('user_id', userId).maybeSingle();
   if (avant?.quizcrpe_paye) return; // déjà débloqué (capture puis webhook pour le même paiement)
@@ -83,7 +83,7 @@ async function markQuizPaid(userId, ref, email) {
     let e = email;
     if (!e) e = avant?.email;
     if (!e) { const { data } = await supabaseAdmin.auth.admin.getUserById(userId); e = data?.user?.email; }
-    if (e) await klaviyoSetProperties(e, { quiz_date_paid: dateKlaviyo(Date.now()), ...(avant?.crpe_paid ? { formule: 'passcrpe_quiz' } : {}) });
+    if (e && avant?.crpe_paid) await klaviyoSetProperties(e, { formule: 'passcrpe_quiz' });
   } catch (err) {
     console.error('[markQuizPaid] Klaviyo sync échouée (accès débloqué quand même) :', err.message);
   }
@@ -215,7 +215,7 @@ const abonnementDonneAcces = a => a && (ABONNEMENT_ACTIF.has(a.statut) || (a.sta
 // Recalcule crpe_paid et quizcrpe_paye d'un compte abonné, puis la formule Klaviyo
 async function abonnementAppliquerAcces(userId) {
   const [{ data: abos, error }, { data: p, error: e2 }] = await Promise.all([
-    supabaseAdmin.from('abonnements').select('formule, statut, acces_jusqu_au, prochaine_echeance').eq('user_id', userId),
+    supabaseAdmin.from('abonnements').select('formule, statut, acces_jusqu_au, prochaine_echeance, resilie_at').eq('user_id', userId),
     supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, quizcrpe_paye, paypal_ref_passcrpe, paypal_ref_quizcrpe, email').eq('user_id', userId).maybeSingle(),
   ]);
   if (error || e2) throw new Error((error || e2).message);
@@ -232,8 +232,14 @@ async function abonnementAppliquerAcces(userId) {
     let email = p?.email;
     if (!email) { const { data } = await supabaseAdmin.auth.admin.getUserById(userId); email = data?.user?.email; }
     const actif = actifs.find(a => ABONNEMENT_ACTIF.has(a.statut)) || actifs[0];
+    // Résilié : aucun abonnement actif mais au moins un résilié (accès encore en cours ou terminé) ; date = la résiliation la plus récente
+    const resilies = (abos || []).filter(a => a.statut === 'CANCELLED' || a.statut === 'EXPIRED');
+    const enCours = (abos || []).some(a => ABONNEMENT_ACTIF.has(a.statut));
+    const dateResil = resilies.map(a => a.resilie_at).filter(Boolean).sort().pop() || null;
     if (email) await klaviyoSetProperties(email, { formule: actif ? actif.formule : crpe ? (quiz ? 'passcrpe_quiz' : 'passcrpe') : 'aucune',
-      abonnement_statut: actif ? (ABONNEMENT_ACTIF.has(actif.statut) ? 'actif' : 'resilie') : 'aucun',
+      abonnement_statut: enCours ? 'actif' : resilies.length ? 'resilie' : 'aucun',
+      abonnement_date_resiliation: !enCours && dateResil ? dateKlaviyo(dateResil) : null,
+      ...(crpe && !p?.crpe_paid ? { date_paid: dateKlaviyo(Date.now()) } : {}), // premier accès payé (segment « Devenus clients »)
       abonnement_prochaine_echeance: actif?.statut === 'ACTIVE' && actif.prochaine_echeance ? dateKlaviyo(actif.prochaine_echeance) : null });
   } catch (err) { console.warn('[abonnement] Klaviyo :', err.message); }
 }
