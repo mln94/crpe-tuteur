@@ -772,6 +772,7 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     tentatives_crpe: tentatives, sujet_optionnel: sujetOptionnel,
     ...(profil.concours ? { concours: profil.concours } : {}), ...(profil.academie ? { academie: profil.academie } : {}),
     ...(profil.annee_examen ? { annee_crpe: profil.annee_examen } : {}),
+    ...(profil.domaines ? { domaines: profil.domaines } : {}), // 3 domaines de l'épreuve d'application (formulaire de janvier)
     ...(garderConsentements && dejaInscrit ? {} : { consent_conseils: newsletter, consent_partenaires: partenaires }),
     ...(userId ? { user_id: userId } : {}),
   }, { onConflict: 'challenge,email' });
