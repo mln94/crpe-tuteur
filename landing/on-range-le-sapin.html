@@ -26,29 +26,23 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=Caveat:wght@500;700&display=swap">
 <style>
 /* Layout : une copie double d'écolier — lignes Seyès, marge rouge, annotations au stylo rouge. Colonne unique, sections qui alternent papier / surface.
-   Couleurs de janvier : vert sapin (couleur principale), givre et neige pour les fonds, or de la nouvelle année pour les accents. */
+   Couleurs : blanc et indigo comme la page d'accueil PassCRPE, un sapin vert simple dans le visuel. Pas de mode sombre automatique. */
 :root {
-  --paper: #FBFDFD;
-  --surface: #E8F2F0;
-  --ink: #12322E;
-  --muted: #4D6A65;
-  --line: #C8DEDA;
-  --line-strong: #A2C4BE;
-  --margin: #E2A3A0;
-  --red: #C2412D;
-  --blue: #1D6B57;
+  --paper: #FFFFFF;
+  --surface: #F8FAFC;
+  --ink: #0F172A;
+  --muted: #475569;
+  --line: #DCE3EE;
+  --line-strong: #CBD5E1;
+  --margin: #F2A7A7;
+  --red: #DC2626;
+  --blue: #4F46E5;
+  --sapin: #15803D;
   --blue-ink: #FFFFFF;
   --ok: #1E7F4F;
   --font-display: "Bricolage Grotesque", "Inter", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --paper: #0B1A18; --surface: #122523; --ink: #E3F0EE; --muted: #9BB8B3;
-    --line: #1F3936; --line-strong: #2C4F4A; --margin: #6E3A3C; --red: #FF7A66;
-    --blue: #6FD1B3; --blue-ink: #08201B; --ok: #5ED39A; color-scheme: dark;
-  }
 }
 :root[data-theme="dark"] {
   --paper: #0B1A18; --surface: #122523; --ink: #E3F0EE; --muted: #9BB8B3;
@@ -94,17 +88,17 @@ a { color: var(--blue); }
 .btn:active { transform: translateY(1px); box-shadow: 0 1px 0 color-mix(in srgb, var(--blue) 55%, #000); }
 .btn[disabled] { opacity: .6; cursor: progress; }
 
-/* Header : bandeau bleu foncé, logo PassCRPE en blanc */
-header.top { background: #134A3E; border-bottom: 0; }
+/* Header : blanc comme la page d'accueil, logo PassCRPE en indigo */
+header.top { background: #FFFFFF; border-bottom: 1px solid var(--line); }
 header.top .wrap { display: flex; justify-content: space-between; align-items: center; padding-block: 14px; gap: 16px; flex-wrap: wrap; }
-.brand { display: inline-flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 800; font-size: 1.3rem; letter-spacing: -0.02em; color: #FFFFFF; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 800; font-size: 1.3rem; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
 .brand svg { width: 30px; height: 30px; flex: none; }
 .top-right { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.top .btn { padding: .6em 1em; font-size: .92rem; background: #FFFFFF; color: #134A3E; box-shadow: 0 2px 0 #0A2D25; }
+.top .btn { padding: .6em 1em; font-size: .92rem; }
 .top .btn-ghost { background: transparent; color: #FFFFFF; border: 2px solid rgba(255,255,255,.7); box-shadow: none; }
 .top .btn-ghost:hover { box-shadow: none; background: rgba(255,255,255,.1); }
 .free-tag {
-  display: inline-block; background: #E0A526; color: #1A1A1A; font-weight: 800; font-size: .82rem;
+  display: inline-block; background: #FBBF24; color: #1A1A1A; font-weight: 800; font-size: .82rem;
   letter-spacing: .08em; text-transform: uppercase; padding: .45em .9em; border-radius: 6px; white-space: nowrap;
 }
 .hero-free {
@@ -124,7 +118,7 @@ header.top .wrap { display: flex; justify-content: space-between; align-items: c
 }
 .field select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
 .field select[aria-invalid="true"] { border-color: var(--red); }
-.hint { font-size: .85rem; color: var(--ink); background: color-mix(in srgb, #E0A526 18%, var(--paper)); border-left: 3px solid #E0A526; padding: 8px 10px; border-radius: 4px; }
+.hint { font-size: .85rem; color: var(--ink); background: color-mix(in srgb, #FBBF24 18%, var(--paper)); border-left: 3px solid #FBBF24; padding: 8px 10px; border-radius: 4px; }
 
 /* Hero */
 .hero .wrap { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; padding-block: 64px 72px; }
@@ -264,6 +258,8 @@ form.card {
 .err { color: var(--red); font-size: .82rem; min-height: 0; }
 fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.copie .sapin { position: absolute; width: 120px; left: -66px; bottom: -40px; transform: rotate(-8deg); filter: drop-shadow(0 6px 10px rgba(15,23,42,.18)); z-index: 2; }
+@media (max-width: 640px) { .copie .sapin { width: 70px; left: -14px; bottom: -40px; } }
 .choice { position: relative; }
 .field .domaines label { font-weight: 500; font-size: .88rem; }
 .domaines { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
@@ -423,7 +419,7 @@ footer .wrap { padding-block: 28px; display: flex; flex-wrap: wrap; justify-cont
 <header class="top">
   <div class="wrap">
     <a class="brand" href="/" aria-label="PassCRPE, accueil">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
       PassCRPE
     </a>
     <div class="top-right">
@@ -455,6 +451,11 @@ footer .wrap { padding-block: 28px; display: flex; flex-wrap: wrap; justify-cont
       </div>
 
       <div class="copie" aria-hidden="true">
+        <svg class="sapin" viewBox="0 0 120 150" aria-hidden="true">
+          <polygon points="60,14 90,58 74,58 100,96 80,96 108,132 12,132 40,96 20,96 46,58 30,58" fill="var(--sapin)"/>
+          <rect x="52" y="132" width="16" height="14" rx="2" fill="#92400E"/>
+          <polygon points="60,2 63.5,10 72,10.5 65.5,16 67.5,24 60,19.5 52.5,24 54.5,16 48,10.5 56.5,10" fill="#FBBF24"/>
+        </svg>
         <div class="note-circle"><div>92 %<small>Bravo !</small></div></div>
         <span class="l" style="font-family: var(--font-body); font-weight: 800; font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted)">3 sujets blancs du CRPE</span>
         <span class="l t">Sujet 1 · Mathématiques</span>
@@ -498,14 +499,14 @@ footer .wrap { padding-block: 28px; display: flex; flex-wrap: wrap; justify-cont
         <p class="lead">Les premières étapes se font dès votre inscription. Votre tableau de bord ouvre le 3 janvier, et les sujets y arrivent le 6 janvier à minuit.</p>
       </div>
       <ol class="parcours">
-        <li class="now"><span class="when"><small>Étape 1</small>Avant le 15 janv.</span><div><h3>Inscrivez-vous gratuitement</h3><p>Remplissez le formulaire en bas de cette page et choisissez votre sujet optionnel.</p></div></li>
+        <li class="now"><span class="when"><small>Étape 1</small>Avant le 19 janv.</span><div><h3>Inscrivez-vous gratuitement</h3><p>Remplissez le formulaire en bas de cette page et choisissez votre sujet optionnel.</p></div></li>
         <li class="now"><span class="when">Étape 2</span><div><h3>Validez votre adresse e-mail</h3><p>Juste après l'inscription, vous recevez un e-mail de confirmation PassCRPE : cliquez sur le lien qu'il contient pour valider votre adresse. Sans cette validation, vous ne pourrez pas vous connecter à la plateforme du challenge. Rien reçu après quelques minutes ? Vérifiez vos spams et vos courriers indésirables.</p></div></li>
         <li class="now"><span class="when">Étape 3</span><div><h3>Recevez votre accès à la plateforme par e-mail</h3><p>L'e-mail avec votre accès à la plateforme du challenge vous est envoyé à l'ouverture du tableau de bord, le 3 janvier. Rien reçu après quelques minutes ? Vérifiez vos spams, puis écrivez-nous à <a href="mailto:contact@passcrpe.fr">contact@passcrpe.fr</a>.</p></div></li>
         <li class="now"><span class="when">Étape 4</span><div><h3>Rejoignez le groupe Facebook du challenge</h3><p>C'est le lieu d'entraide entre tous les candidats : <a href="https://www.facebook.com/groups/1789421825661180" target="_blank" rel="noopener">rejoindre le groupe</a>.</p></div></li>
         <li class="now"><span class="when">Étape 5</span><div><h3>Présentez-vous dans le groupe</h3><p>Une publication épinglée en haut du groupe vous attend : présentez-vous en commentaire (prénom, académie, première fois ou non, sujet optionnel choisi, objectif). C'est le premier pas vers l'entraide.</p></div></li>
         <li class="key"><span class="when"><small>Tableau de bord</small>3 janvier</span><div><h3>Votre tableau de bord ouvre</h3><p>Le 3 janvier, vous recevez un e-mail avec le lien pour vous connecter avec l'e-mail et le mot de passe de votre compte PassCRPE. Vos sujets y apparaîtront le 6 janvier à minuit.</p></div></li>
         <li class="key"><span class="when"><small>Minuit</small>6 janvier</span><div><h3>Les sujets arrivent dans votre tableau de bord : top départ !</h3><p>À minuit, les sujets de mathématiques, de français et votre sujet optionnel apparaissent dans votre tableau de bord. Vous les travaillez à votre rythme jusqu'au 18 janvier.</p></div></li>
-        <li><span class="when"><small>Pendant le challenge</small>6 → 17 janv.</span><div><h3>Répondez, vérifiez, retravaillez</h3><p>4 vérifications par matière : utilisez-les avec stratégie et appliquez les conseils de chaque retour (voir plus bas).</p></div></li>
+        <li><span class="when"><small>Pendant le challenge</small>6 → 18 janv.</span><div><h3>Répondez, vérifiez, retravaillez</h3><p>4 vérifications par matière : utilisez-les avec stratégie et appliquez les conseils de chaque retour (voir plus bas).</p></div></li>
         <li class="key"><span class="when"><small>Le grand jour</small>19 janvier</span><div><h3>Rapport détaillé et certificat de complétion</h3><p>Vous recevez le rapport détaillé de vos réponses, matière par matière, et votre certificat de complétion. L'année est lancée !</p></div></li>
       </ol>
     </div>
