@@ -23,3 +23,6 @@ communication/
 __pycache__/
 scripts/exercices_intermediaires/citations_reelles/outils/corpus/
 scripts/exercices_intermediaires/citations_reelles/outils/phrases.pkl
+
+# Sauvegardes de données (contiennent des données personnelles)
+supabase/sauvegardes/
