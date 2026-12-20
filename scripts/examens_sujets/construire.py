@@ -2,7 +2,7 @@
 # exercices de chaque sujet, chemin du PDF dans le stockage Supabase).
 #
 # Usage (reportlab, pymupdf et pillow requis ; polices Arial de macOS) :
-#   python3 scripts/examens_sujets/construire.py            → PDF dans Ressources/Examens blancs/Sujets examens blancs (intermédiaire et difficile)/Bac + 3|Bac + 5 et data/examens-sujets.js
+#   python3 scripts/examens_sujets/construire.py            → PDF dans Ressources/Sujets blancs/Examens blancs Bac + 3 et Bac + 5/Bac + 3|Bac + 5 et data/examens-sujets.js
 # Puis envoyer les PDF dans le bucket du challenge, dossier examens/bac3|bac5/ (même nom de fichier).
 # Textes littéraires : textes.json (domaine public : Wikisource, Project Gutenberg). Images : Ressources/Examens blancs/Sources (images et crédits)
 # (Wikimedia Commons, crédits dans credits.json, imprimés sous chaque document).

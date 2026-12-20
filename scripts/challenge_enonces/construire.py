@@ -4,11 +4,11 @@
 # sont décrites dans FIGURES.
 #
 # Usage (PyMuPDF requis) : python3 scripts/challenge_enonces/construire.py
-# À relancer après toute modification d'un PDF de Ressources/Sujets blancs/Bac + 3 ou Bac + 5.
+# À relancer après toute modification d'un PDF de Ressources/Sujets blancs/Challenge Copie Parfaite avant Noël 2026/Bac + 3 ou Bac + 5.
 import fitz, glob, os, json, re
 
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SRC = os.path.join(RACINE, 'Ressources', 'Sujets blancs')
+SRC = os.path.join(RACINE, 'Ressources', 'Sujets blancs', 'Challenge Copie Parfaite avant Noël 2026')
 OUT = os.path.join(RACINE, 'data', 'challenge-enonces.js')
 
 CIRCUITS = ("Circuits 1 et 2 (schémas) : le circuit 1 comporte une pile et deux lampes identiques L1 et L2 branchées en série, "

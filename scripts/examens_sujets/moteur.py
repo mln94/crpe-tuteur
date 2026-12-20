@@ -28,7 +28,7 @@ from PIL import Image as PILImage
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DOSSIER = os.path.join(RACINE, 'Ressources', 'Examens blancs')
 IMAGES = os.path.join(DOSSIER, 'Sources (images et crédits)')
-SUJETS = os.path.join(DOSSIER, 'Sujets examens blancs (intermédiaire et difficile)')  # PDF générés, par concours
+SUJETS = os.path.join(RACINE, 'Ressources', 'Sujets blancs', 'Examens blancs Bac + 3 et Bac + 5')  # PDF générés, par concours
 CREDITS = json.load(open(os.path.join(IMAGES, 'credits.json'), encoding='utf-8'))
 
 POLICES = '/System/Library/Fonts/Supplemental/'
@@ -184,10 +184,11 @@ def construire(sujet, dossier_sortie):
     Niv, niv_lib = NIVEAUX[niv]
     # Nom de fichier : l'histoire-géographie comprend l'EMC (un seul domaine au concours)
     fichier = {'Histoire-Geographie': 'Histoire-Geographie-EMC'}.get(sujet['matiere'], sujet['matiere'])
-    nom = f"CRPE_BAC{bac}_Examen_blanc_{Niv}_{fichier}.pdf"
+    # Sujets du challenge : nom de fichier et mentions propres (clés nom_pdf, marque, marque_entete)
+    nom = sujet.get('nom_pdf') or f"CRPE_BAC{bac}_Examen_blanc_{Niv}_{fichier}.pdf"
     chemin = os.path.join(dossier_sortie, nom)
-    pied = f'Examen blanc by PassCRPE · niveau {niv_lib}'
-    entete_g = f'CRPE BAC + {bac} — Examen blanc by PassCRPE'
+    pied = sujet.get('marque') or f'Examen blanc by PassCRPE · niveau {niv_lib}'
+    entete_g = sujet.get('marque_entete') or f'CRPE BAC + {bac} — Examen blanc by PassCRPE'
     entete_d = sujet['entete']
     texte = []  # énoncé pour l'IA
 
@@ -195,12 +196,12 @@ def construire(sujet, dossier_sortie):
     # Couverture
     els += [Paragraph('SESSION 2027', S['session']), Spacer(1, 0.7 * cm),
             Paragraph('CONCOURS DE RECRUTEMENT DE PROFESSEURS DES ÉCOLES', S['concours']),
-            Paragraph(f'CRPE BAC + {bac}', S['crpe']), Paragraph(f'Examen blanc by PassCRPE · niveau {niv_lib}', S['sous']),
+            Paragraph(f'CRPE BAC + {bac}', S['crpe']), Paragraph(pied, S['sous']),
             Spacer(1, 0.5 * cm), Table([['']], colWidths=[LARGEUR], style=[('LINEABOVE', (0, 0), (-1, 0), 0.8, NOIR)]),
             Paragraph(sujet['epreuve'], S['epreuve']), Paragraph(sujet['domaine'], S['dom']),
             Paragraph(sujet['duree'], S['duree']), Spacer(1, 0.5 * cm)]
     texte += ['SESSION 2027', 'CONCOURS DE RECRUTEMENT DE PROFESSEURS DES ÉCOLES', f'CRPE BAC + {bac}',
-              f'Examen blanc by PassCRPE · niveau {niv_lib}', sujet['epreuve'], sujet['domaine'], sujet['duree'], '']
+              pied, sujet['epreuve'], sujet['domaine'], sujet['duree'], '']
     calc = 'y compris la calculatrice' if sujet.get('sans_calculatrice') else None
     regles = [
         ('pb', sujet.get('regle') or ("L’usage de tout ouvrage de référence, de tout document et de tout matériel électronique "
@@ -283,7 +284,7 @@ def construire(sujet, dossier_sortie):
     class Doc(BaseDocTemplate):
         def __init__(s, f, **kw):
             super().__init__(f, pagesize=A4, leftMargin=2.1 * cm, rightMargin=2.1 * cm, topMargin=2 * cm, bottomMargin=2 * cm,
-                             title=f"CRPE BAC + {bac} — Examen blanc {sujet['entete']} — niveau {niv_lib}", author='PassCRPE', **kw)
+                             title=f"CRPE BAC + {bac} — {pied} — {sujet['entete']}", author='PassCRPE', **kw)
             fr = Frame(s.leftMargin, s.bottomMargin, s.width, s.height, id='f')
             s.addPageTemplates([PageTemplate('p', [fr], onPage=lambda c, d: page_nb(c, d))])
     total = {'n': 0}

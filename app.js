@@ -1020,7 +1020,7 @@ const domainesValides = d => Array.isArray(d) && d.length === 3 && new Set(d).si
 const domainesADemander = meta => !domainesValides(meta?.domaines) && (estBac3(meta?.concours, meta) || !CONCOURS_VALIDES.has(meta?.concours));
 const challengeProfilManque = (k, meta) => k === 'tentatives_crpe' ? !/^[0-3]$/.test(String(meta?.tentatives_crpe ?? ''))
   : k === 'concours' ? !CONCOURS_VALIDES.has(meta?.concours) : !String(meta?.[k] ?? '').trim();
-/* Sujets blancs d'entraînement (Ressources/Sujets blancs/Bac + 3 et Bac + 5), dans le bucket du challenge (entrainement/bac3|bac5/) :
+/* Sujets blancs d'entraînement (Ressources/Sujets blancs/Challenge Copie Parfaite avant Noël 2026/Bac + 3 et Bac + 5), dans le bucket du challenge (entrainement/bac3|bac5/) :
    sept matières, niveaux facile et intermédiaire. Concours externe Bac + 3 et troisième concours (sauf challenge_noel_bac5) : sujets Bac + 3 ; tous les autres
    concours (Bac + 5, concours internes…) : sujets Bac + 5. */
 const ENTRAINEMENT_MATIERES = [['Francais', 'Français'], ['Maths', 'Mathématiques'], ['Histoire-Geographie', 'Histoire-géographie'],
