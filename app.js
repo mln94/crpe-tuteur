@@ -633,10 +633,10 @@ const CHALLENGES = {
   'copie-parfaite-noel-2026': { nom: 'La Copie Parfaite avant Noël', liste: KLAVIYO_LIST_CHALLENGE_NOEL_2026,
     finInscriptions: CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS, confirmation: 'https://www.passcrpe.fr/copie-parfaite-noel',
     parcours: 'challengecopieparfaitenoel26', dateFinKlaviyo: '2026-12-22T22:59:59Z' },
-  // « On range le sapin, on sort la copie » : 5 → 18 janvier 2027 (page /on-range-le-sapin), inscriptions jusqu'au 15 janvier
+  // « On range le sapin, on sort la copie » : 6 → 19 janvier 2027 (page /on-range-le-sapin), inscriptions jusqu'au 19 janvier
   'sapin-copie-janvier-2027': { nom: 'On range le sapin, on sort la copie', liste: 'Uk5Q2J',
-    finInscriptions: new Date('2027-01-15T23:59:59+01:00'), confirmation: 'https://www.passcrpe.fr/on-range-le-sapin',
-    parcours: 'challengesapinjanvier27', dateFinKlaviyo: '2027-01-18T22:59:59Z' },
+    finInscriptions: new Date('2027-01-19T23:59:59+01:00'), confirmation: 'https://www.passcrpe.fr/on-range-le-sapin',
+    parcours: 'challengesapinjanvier27', dateFinKlaviyo: '2027-01-19T22:59:59Z' },
 };
 const challengeSlug = v => (CHALLENGES[v] ? v : 'copie-parfaite-noel-2026');
 const CHALLENGE_SUJETS_OPTIONNELS = new Set(['aucun', 'histoire-geographie', 'emc', 'anglais', 'sciences-technologie', 'arts']);
@@ -655,6 +655,8 @@ const profilChallenge = (b) => {
   if (ANNEES_EXAMEN.has(b.annee_examen)) p.annee_examen = b.annee_examen;
   // Nombre de passages du CRPE : 0 à 3 (3 = « 3 fois ou plus »)
   if (/^[0-3]$/.test(String(b.tentatives_crpe ?? ''))) p.tentatives_crpe = Number(b.tentatives_crpe);
+  // 3 domaines de l'épreuve d'application, comme à l'inscription PassCRPE (formulaire du challenge de janvier)
+  if (domainesValides(b.domaines)) p.domaines = [...b.domaines];
   return p;
 };
 
