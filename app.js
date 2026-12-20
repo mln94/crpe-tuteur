@@ -636,9 +636,9 @@ const CHALLENGES = {
   'copie-parfaite-noel-2026': { nom: 'La Copie Parfaite avant Noël', liste: KLAVIYO_LIST_CHALLENGE_NOEL_2026,
     finInscriptions: CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS, confirmation: 'https://www.passcrpe.fr/copie-parfaite-noel',
     parcours: 'challengecopieparfaitenoel26', dateFinKlaviyo: '2026-12-22T22:59:59Z' },
-  // « On range le sapin, on sort la copie » : 6 → 19 janvier 2027 (page /on-range-le-sapin), inscriptions jusqu'au 19 janvier
+  // « On range le sapin, on sort la copie » : 6 → 19 janvier 2027 (page /on-range-le-sapin), inscriptions jusqu'au 6 janvier 23:59
   'sapin-copie-janvier-2027': { nom: 'On range le sapin, on sort la copie', liste: 'Uk5Q2J',
-    finInscriptions: new Date('2027-01-19T23:59:59+01:00'), confirmation: 'https://www.passcrpe.fr/on-range-le-sapin',
+    finInscriptions: new Date('2027-01-06T23:59:59+01:00'), confirmation: 'https://www.passcrpe.fr/on-range-le-sapin',
     parcours: 'challengesapinjanvier27', dateFinKlaviyo: '2027-01-19T22:59:59Z' },
 };
 const challengeSlug = v => (CHALLENGES[v] ? v : 'copie-parfaite-noel-2026');
