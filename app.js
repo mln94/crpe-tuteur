@@ -215,7 +215,7 @@ const abonnementDonneAcces = a => a && (ABONNEMENT_ACTIF.has(a.statut) || (a.sta
 // Recalcule crpe_paid et quizcrpe_paye d'un compte abonné, puis la formule Klaviyo
 async function abonnementAppliquerAcces(userId) {
   const [{ data: abos, error }, { data: p, error: e2 }] = await Promise.all([
-    supabaseAdmin.from('abonnements').select('formule, statut, acces_jusqu_au, prochaine_echeance, resilie_at').eq('user_id', userId),
+    supabaseAdmin.from('abonnements').select('formule, statut, acces_jusqu_au, prochaine_echeance, resilie_at, mois_payes').eq('user_id', userId),
     supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, quizcrpe_paye, paypal_ref_passcrpe, paypal_ref_quizcrpe, email').eq('user_id', userId).maybeSingle(),
   ]);
   if (error || e2) throw new Error((error || e2).message);
@@ -239,7 +239,8 @@ async function abonnementAppliquerAcces(userId) {
     if (email) await klaviyoSetProperties(email, { formule: actif ? actif.formule : crpe ? (quiz ? 'passcrpe_quiz' : 'passcrpe') : 'aucune',
       abonnement_statut: enCours ? 'abonne' : resilies.length ? 'resilie' : 'aucun',
       abonnement_date_resiliation: !enCours && dateResil ? dateKlaviyo(dateResil) : null,
-      ...(crpe && !p?.crpe_paid ? { date_premier_paiement: dateKlaviyo(Date.now()) } : {}), // premier accès payé (segment « Devenus clients »)
+      ...(crpe && !p?.crpe_paid ? { date_premier_paiement: dateKlaviyo(Date.now()) } : {}), // premier accès payé, gardé après résiliation
+      abonnement_mois_payes: (abos || []).reduce((n, a) => n + (a.mois_payes || 0), 0), // mensualités payées, tous abonnements confondus
       abonnement_prochaine_echeance: actif?.statut === 'ACTIVE' && actif.prochaine_echeance ? dateKlaviyo(actif.prochaine_echeance) : null });
   } catch (err) { console.warn('[abonnement] Klaviyo :', err.message); }
 }
@@ -254,8 +255,10 @@ async function abonnementSynchroniser(subId, userAttendu) {
   const prochaine = s.billing_info?.next_billing_time || null, dernier = s.billing_info?.last_payment?.time || null;
   const unMoisApres = t => { const d = new Date(t); d.setMonth(d.getMonth() + 1); return d.toISOString(); };
   const accesJusquau = prochaine || (dernier ? unMoisApres(dernier) : null) || s.start_time || null;
+  // Mensualités payées : cycles REGULAR terminés (l'essai gratuit n'est pas compté)
+  const moisPayes = (s.billing_info?.cycle_executions || []).filter(c => c.tenure_type === 'REGULAR').reduce((n, c) => n + (c.cycles_completed || 0), 0);
   const { error } = await supabaseAdmin.from('abonnements').upsert({ paypal_subscription_id: subId, user_id: userId, formule, statut: s.status,
-    prochaine_echeance: prochaine, acces_jusqu_au: accesJusquau, dernier_paiement_at: dernier, debut_facturation: s.start_time || null,
+    prochaine_echeance: prochaine, acces_jusqu_au: accesJusquau, dernier_paiement_at: dernier, debut_facturation: s.start_time || null, mois_payes: moisPayes,
     updated_at: new Date().toISOString(), ...(s.status === 'CANCELLED' ? { resilie_at: s.status_update_time || new Date().toISOString() } : {}) },
     { onConflict: 'paypal_subscription_id' });
   if (error) throw new Error(error.message);
