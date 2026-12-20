@@ -2328,6 +2328,7 @@ const CHALLENGE_AVIS_CHOIX_AUTRE = {
   difficulte: ['maths', 'francais', 'option', 'methode', 'temps', 'oral'],
   decision: ['gratuit', 'correction_ia', 'defi_noel', 'sujets_adaptes', 'communaute'],
   failli_abandonner: ['rien', 'temps', 'longueur', 'difficulte', 'note_decevante', 'technique'],
+  probleme_technique: ['telechargement', 'photos', 'enregistrement', 'correction', 'connexion', 'mobile'],
   prochain_pourquoi: ['concours_proche', 'sujets_longs', 'correction_pas_convaincante', 'prefere_seul'],
   pack_pourquoi_pas: ['prix', 'annales_officielles', 'confiance_ia', 'assez_sujets'],
 };
@@ -2408,6 +2409,7 @@ app.post('/api/challenge/avis', async (req, res) => {
       // Questions de suivi (parcours adaptatif) : posées seulement selon la réponse précédente
       correction_detail: ['trop_severe', 'trop_indulgente'].includes(b.correction_juste) ? texte(b.correction_detail, 1000) : null,
       prochain_pourquoi: b.prochain === 'non' ? choixAutre('prochain_pourquoi') : null,
+      probleme_technique: b.failli_abandonner === 'technique' ? choixAutre('probleme_technique') : null,
       pack_pourquoi_pas: ['plutot_non', 'non'].includes(b.pack_sujets) ? choixAutre('pack_pourquoi_pas') : null,
       correction_juste: choix('correction_juste'), temps_copie: choix('temps_copie'), failli_abandonner: choixAutre('failli_abandonner'),
       format_prochain: choix('format_prochain'), correction_type: choix('correction_type'), annee_ecrits: choix('annee_ecrits'), tentatives: choix('tentatives'),
@@ -2430,7 +2432,7 @@ app.post('/api/challenge/avis', async (req, res) => {
           [`${px}_pack_sujets`]: ligne.pack_sujets, [`${px}_pack_prix`]: ligne.pack_prix,
           [`${px}_pack_matiere`]: ligne.pack_matiere, [`${px}_decision`]: pourKlaviyo(ligne.decision),
           [`${px}_correction_juste`]: ligne.correction_juste, [`${px}_temps_copie`]: ligne.temps_copie,
-          [`${px}_failli_abandonner`]: pourKlaviyo(ligne.failli_abandonner), [`${px}_format_prochain`]: ligne.format_prochain,
+          [`${px}_failli_abandonner`]: pourKlaviyo(ligne.failli_abandonner), [`${px}_probleme_technique`]: pourKlaviyo(ligne.probleme_technique), [`${px}_format_prochain`]: ligne.format_prochain,
           [`${px}_prochain_pourquoi`]: pourKlaviyo(ligne.prochain_pourquoi), [`${px}_pack_pourquoi_pas`]: pourKlaviyo(ligne.pack_pourquoi_pas),
           [`${px}_correction_type`]: ligne.correction_type, [`${px}_annee_ecrits`]: ligne.annee_ecrits, [`${px}_tentatives`]: ligne.tentatives,
         }, tel ? { phone_number: tel } : {});

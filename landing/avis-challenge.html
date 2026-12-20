@@ -461,6 +461,14 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         conditional: () => participant(),
       },
       {
+        id: 'probleme_technique', type: 'radio',
+        label: 'Quel problème technique avez-vous rencontré ?',
+        options: ['Télécharger le sujet (PDF)', 'Envoyer les photos de ma copie', 'Mes réponses ne se sont pas enregistrées', 'La correction de l\'IA ne s\'est pas lancée ou a été trop longue', 'Me connecter ou accéder au tableau de bord', 'L\'affichage sur téléphone', 'Autre'],
+        values: ['telechargement', 'photos', 'enregistrement', 'correction', 'connexion', 'mobile', '__autre__'],
+        hasOther: true,
+        conditional: () => participant() && answers['failli_abandonner'] === 'technique',
+      },
+      {
         id: 'progres', type: 'radio',
         label: 'Vous sentez-vous mieux préparé(e) pour l\'écrit du CRPE ?',
         options: ['Oui, nettement', 'Un peu', 'Pas vraiment'],
