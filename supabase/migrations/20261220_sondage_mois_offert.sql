@@ -4,7 +4,7 @@ create table if not exists public.sondage_mois_offert (
   email text not null unique,
   prenom text,
   nom text,
-  moment text not null,   -- maintenant, pendant_fetes, apres_fetes, plus_tard, deja_commence
+  moment text not null,   -- maintenant ou apres_fetes
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

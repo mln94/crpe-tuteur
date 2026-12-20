@@ -2482,7 +2482,7 @@ const AVIS_ESSAI_AUTRE = new Set(['fonction_utile', 'frein_souscription', 'pourq
 /* ── Sondage « mois offert » (/sondage-mois-offert, campagne e-mail à tous) : quand commencer le mois offert, prénom, nom.
    Lien Klaviyo : ?email=…&prenom=…&nom=…. Réponses dans sondage_mois_offert (une par adresse, la dernière gardée) ;
    Klaviyo : sondage_mois_offert (réponse), sondage_mois_offert_date, prénom et nom du profil. ── */
-const SONDAGE_MOIS_OFFERT = ['maintenant', 'pendant_fetes', 'apres_fetes', 'plus_tard', 'deja_commence'];
+const SONDAGE_MOIS_OFFERT = ['maintenant', 'apres_fetes']; // deux choix : dès maintenant ou après les fêtes
 app.post('/api/sondage/mois-offert', async (req, res) => {
   const b = req.body || {};
   const email = String(b.email || '').trim().toLowerCase();
