@@ -2344,13 +2344,14 @@ const ABONNEMENT_AVANTAGES = {
 const dateLongue = d => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 const prixFr = p => `${String(p).replace('.00', '').replace('.', ',')} €`;
 // Acceptation des CGV et renonciation au droit de rétractation (contenu numérique, art. L221-28 13°) : obligatoire avant tout paiement
-function CaseCgv({ coche, onChange, abonnement = false }) {
+function CaseCgv({ coche, onChange, abonnement = false, debut = null }) {
   return (
     <label className="flex items-start gap-2.5 mt-3 cursor-pointer select-none">
       <input type="checkbox" checked={coche} onChange={e => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600" />
       <span className="text-[12.5px] text-gray-600 leading-snug">
         J’accepte les <a href="/conditions-generales-de-vente" target="_blank" rel="noopener" className="text-indigo-600 underline">conditions générales de vente</a>.
         Je demande l’accès immédiat aux contenus{abonnement ? ' payés' : ''} et je reconnais perdre mon droit de rétractation dès cet accès.
+        {abonnement && debut && <> Mon moyen de paiement est enregistré par PayPal dès maintenant, mais <b>rien n’est prélevé avant le {dateLongue(debut)}</b> : je peux annuler sans frais d’ici là depuis « Mon compte ».</>}
       </span>
     </label>
   );
@@ -2437,7 +2438,7 @@ function AbonnementOffres({ info, onAbonne, compact = false }) {
         {debut ? <>Premier prélèvement le <b>{dateLongue(debut)}</b>{info.essai_fin && Math.abs(Date.parse(debut) - info.essai_fin) < 86400000 ? ', à la fin de votre mois d’essai' : ''} : rien n’est prélevé avant.</> : 'Premier prélèvement aujourd’hui, puis chaque mois.'}{' '}
         Résiliable à tout moment depuis « Mon compte ».
       </p>
-      <CaseCgv coche={cgv} onChange={setCgv} abonnement />
+      <CaseCgv coche={cgv} onChange={setCgv} abonnement debut={debut} />
       <div className="mt-3 max-w-sm">
         {envoi ? <p className="text-sm text-indigo-700">Activation de votre abonnement…</p> : <div ref={zone} />}
         {!cgv && !envoi && <p className="text-xs text-gray-400">Cochez la case ci-dessus pour afficher le paiement sécurisé PayPal.</p>}
