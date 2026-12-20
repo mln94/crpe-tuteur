@@ -1294,11 +1294,13 @@ app.post('/api/challenge/document/:id', async (req, res) => {
 });
 
 /* ── Analyse IA des copies du challenge ──
-   Claude Opus 5.5 relit la copie (avec le texte du sujet pour les sujets blancs, data/challenge-enonces.js, ou à défaut son PDF ;
+   Claude Sonnet 5.5 relit la copie (avec le texte du sujet pour les sujets blancs, data/challenge-enonces.js, ou à défaut son PDF ;
    l'énoncé complet pour les bonus) et renvoie
    des conseils courts et précis pour viser la copie parfaite. 4 soumissions par sujet (CHALLENGE_MAX_ANALYSES). */
 const CHALLENGE_MAX_ANALYSES = 4;
-const CHALLENGE_MODELE_ANALYSE = 'claude-opus-5-5';
+// Sonnet 5.5 depuis le 21/12/2026 : testé sur 2 copies de Noël, notes à ± 0,25 point d'Opus 5.5 et corrections comparables,
+// pour environ 25 % de coût en moins (Sonnet réfléchit plus longtemps, ce qui réduit l'écart de prix)
+const CHALLENGE_MODELE_ANALYSE = 'claude-sonnet-5-5';
 const CHALLENGE_SYSTEME_ANALYSE = `Tu es correcteur expert du CRPE (concours de recrutement de professeurs des écoles), membre de jury, rigoureux et bienveillant. Un candidat du challenge PassCRPE « La Copie Parfaite avant Noël » te soumet des exercices de sa copie pour les améliorer avant de les soumettre de nouveau.
 
 Ton but : lui dire précisément ce qui sépare chaque réponse d'une réponse parfaite, et comment combler l'écart.
