@@ -239,6 +239,7 @@ async function abonnementAppliquerAcces(userId) {
     if (email) await klaviyoSetProperties(email, { formule: actif ? actif.formule : crpe ? (quiz ? 'passcrpe_quiz' : 'passcrpe') : 'aucune',
       abonnement_statut: enCours ? 'actif' : resilies.length ? 'resilie' : 'aucun',
       abonnement_date_resiliation: !enCours && dateResil ? dateKlaviyo(dateResil) : null,
+      ...(crpe && !p?.crpe_paid ? { date_paid: dateKlaviyo(Date.now()) } : {}), // premier accès payé (segment « Devenus clients »)
       abonnement_prochaine_echeance: actif?.statut === 'ACTIVE' && actif.prochaine_echeance ? dateKlaviyo(actif.prochaine_echeance) : null });
   } catch (err) { console.warn('[abonnement] Klaviyo :', err.message); }
 }
@@ -429,7 +430,7 @@ function klaviyoHeaders() {
 
 // Offre unique PassCRPE (déc. 2026) : plus de parcours « quizcrpe ». parcours_signup vaut « challengecopieparfaitenoel26 »
 // pour les comptes créés par le challenge, « passcrpe » pour tous les autres.
-// Propriété Klaviyo « formule » : formule actuelle (« aucune », « essai », « passcrpe », « passcrpe_quiz ») ;
+// Propriété Klaviyo « formule » : formule actuelle (« aucune » — essai terminé sans abonnement ou accès payant fini —, « essai », « passcrpe », « passcrpe_quiz ») ;
 // tout nouvel inscrit est en « essai » (1 mois offert). « date_debut_essai » : posée quand la personne active son essai.
 const FORMULE_INSCRIPTION = 'essai';
 
@@ -3482,7 +3483,7 @@ app.get('/api/cron/fin-essai', async (req, res) => {
         if (!pris?.length) continue;
         try {
           await klaviyoEvenement(email, 'Fin d\'essai', { date_debut_essai: dateKlaviyo(l.date_debut_essai), date_fin_essai: fin, abonne, ...detailUsage },
-            { essai_termine: true, date_fin_essai: fin, essai_usage: usage, essai_jours_actifs: jours }, `fin-essai-${l.user_id}`);
+            { essai_termine: true, date_fin_essai: fin, essai_usage: usage, essai_jours_actifs: jours, ...(abonne ? {} : { formule: 'aucune' }) }, `fin-essai-${l.user_id}`);
         } catch (err) {
           await supabaseAdmin.from('profils_utilisateurs').update({ fin_essai_notifiee_at: null }).eq('user_id', l.user_id);
           throw err;
