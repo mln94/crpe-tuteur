@@ -521,8 +521,8 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       {
         id: 'pack_pourquoi_pas', type: 'radio',
         label: 'Qu\'est-ce qui vous retient ?',
-        options: ['Le prix', 'Je préfère les annales officielles', 'Je ne fais pas confiance à une correction par l\'IA', 'J\'ai déjà assez de sujets', 'Autre'],
-        values: ['prix', 'annales_officielles', 'confiance_ia', 'assez_sujets', '__autre__'],
+        options: ['Je préfère les annales officielles', 'Je ne fais pas confiance à une correction par l\'IA', 'J\'ai déjà assez de sujets', 'Autre'],
+        values: ['annales_officielles', 'confiance_ia', 'assez_sujets', '__autre__'],
         hasOther: true,
         conditional: () => ['plutot_non', 'non'].includes(answers['pack_sujets']),
       },
@@ -538,7 +538,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         label: 'Pour un pack de 10 sujets blancs d\'une même matière (par exemple 10 sujets de mathématiques), corrigés par l\'IA, quel prix vous semblerait le plus juste ?',
         options: ['Moins de 10 €', 'Entre 10 et 20 €', 'Entre 20 et 30 €', 'Entre 30 et 50 €', 'Plus de 50 €'],
         values: ['moins_10', '10_20', '20_30', '30_50', 'plus_50'],
-        conditional: () => !!answers['pack_sujets'] && answers['pack_sujets'] !== 'non',
+        conditional: () => ['oui_beaucoup', 'plutot_oui'].includes(answers['pack_sujets']),
       },
       {
         id: 'correction_type', type: 'radio',

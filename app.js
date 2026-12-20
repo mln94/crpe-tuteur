@@ -2330,7 +2330,7 @@ const CHALLENGE_AVIS_CHOIX_AUTRE = {
   failli_abandonner: ['rien', 'temps', 'longueur', 'difficulte', 'note_decevante', 'technique'],
   probleme_technique: ['telechargement', 'photos', 'enregistrement', 'correction', 'connexion', 'mobile'],
   prochain_pourquoi: ['concours_proche', 'sujets_longs', 'correction_pas_convaincante', 'prefere_seul'],
-  pack_pourquoi_pas: ['prix', 'annales_officielles', 'confiance_ia', 'assez_sujets'],
+  pack_pourquoi_pas: ['annales_officielles', 'confiance_ia', 'assez_sujets'],
 };
 // Rendez-vous d'appel pris dans le calendrier Google (agenda de prise de rendez-vous « Appel PassCRPE ») : envoyés par le
 // script Google Apps Script du compte Google (scripts/google-apps-script-rdv.gs) à chaque réservation, modification ou
@@ -2404,7 +2404,7 @@ app.post('/api/challenge/avis', async (req, res) => {
       frein: texte(b.frein, 500), plus_utile: texte(b.plus_utile, 500), progres: choix('progres'), ameliorer: texte(b.ameliorer),
       prochain: choix('prochain'), idees: texte(b.idees), temoignage: texte(b.temoignage),
       motivation: texte(b.motivation, 1000), difficulte: choixAutre('difficulte'),
-      essai_app: choix('essai_app'), pack_sujets: choix('pack_sujets'), pack_prix: b.pack_sujets === 'non' ? null : choix('pack_prix'),
+      essai_app: choix('essai_app'), pack_sujets: choix('pack_sujets'), pack_prix: ['oui_beaucoup', 'plutot_oui'].includes(b.pack_sujets) ? choix('pack_prix') : null,
       pack_matiere: ['oui_beaucoup', 'plutot_oui'].includes(b.pack_sujets) ? choix('pack_matiere') : null, decision: choixAutre('decision'),
       // Questions de suivi (parcours adaptatif) : posées seulement selon la réponse précédente
       correction_detail: ['trop_severe', 'trop_indulgente'].includes(b.correction_juste) ? texte(b.correction_detail, 1000) : null,
