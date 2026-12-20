@@ -237,7 +237,7 @@ async function abonnementAppliquerAcces(userId) {
     const enCours = (abos || []).some(a => ABONNEMENT_ACTIF.has(a.statut));
     const dateResil = resilies.map(a => a.resilie_at).filter(Boolean).sort().pop() || null;
     if (email) await klaviyoSetProperties(email, { formule: actif ? actif.formule : crpe ? (quiz ? 'passcrpe_quiz' : 'passcrpe') : 'aucune',
-      abonnement_statut: enCours ? 'actif' : resilies.length ? 'resilie' : 'aucun',
+      abonnement_statut: enCours ? 'abonne' : resilies.length ? 'resilie' : 'aucun',
       abonnement_date_resiliation: !enCours && dateResil ? dateKlaviyo(dateResil) : null,
       ...(crpe && !p?.crpe_paid ? { date_premier_paiement: dateKlaviyo(Date.now()) } : {}), // premier accès payé (segment « Devenus clients »)
       abonnement_prochaine_echeance: actif?.statut === 'ACTIVE' && actif.prochaine_echeance ? dateKlaviyo(actif.prochaine_echeance) : null });
