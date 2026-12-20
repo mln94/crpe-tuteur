@@ -8756,14 +8756,15 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
       </div>
       {erreur && <p className="mt-2 text-sm text-red-600">{erreur}</p>}
       {!d && !erreur && (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 min-[1300px]:grid-cols-3">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {[0, 1, 2, 3, 4].map(i => <div key={i} className={`${carte} !mb-0 h-[118px] animate-pulse`} />)}
         </div>
       )}
       {d?.concours_manquant && <p className="mt-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Indiquez votre concours dans votre compte pour voir les sujets de votre épreuve.</p>}
       {d && !d.concours_manquant && (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 min-[1300px]:grid-cols-3">
-          {d.matieres.map(m => (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {/* Histoire-géographie (libellé long) en bas : grille de 2 colonnes, même largeur que les autres pages */}
+          {[...d.matieres].sort((x, y) => (x.matiere === 'Histoire-Geographie') - (y.matiere === 'Histoire-Geographie')).map(m => (
             <div key={m.matiere} className={`${carte} !mb-0 !px-4 !py-3.5`}>
               <h3 className="text-[15px] font-bold text-gray-900 mb-2">{EXAMEN_ICONES[m.matiere] || '📄'} {m.libelle}{m.application ? <span className="text-xs font-semibold text-gray-500"> · application</span> : null}</h3>
               <div className="grid grid-cols-2 gap-2">
