@@ -239,7 +239,7 @@ async function abonnementAppliquerAcces(userId) {
     if (email) await klaviyoSetProperties(email, { formule: actif ? actif.formule : crpe ? (quiz ? 'passcrpe_quiz' : 'passcrpe') : 'aucune',
       abonnement_statut: enCours ? 'actif' : resilies.length ? 'resilie' : 'aucun',
       abonnement_date_resiliation: !enCours && dateResil ? dateKlaviyo(dateResil) : null,
-      ...(crpe && !p?.crpe_paid ? { date_paid: dateKlaviyo(Date.now()) } : {}), // premier accès payé (segment « Devenus clients »)
+      ...(crpe && !p?.crpe_paid ? { date_premier_paiement: dateKlaviyo(Date.now()) } : {}), // premier accès payé (segment « Devenus clients »)
       abonnement_prochaine_echeance: actif?.statut === 'ACTIVE' && actif.prochaine_echeance ? dateKlaviyo(actif.prochaine_echeance) : null });
   } catch (err) { console.warn('[abonnement] Klaviyo :', err.message); }
 }
@@ -2274,7 +2274,7 @@ async function klaviyoSetProperties(email, properties, attributs = {}) {
   if (!patchRes.ok) { const err = await patchRes.json(); throw new Error(err.errors?.[0]?.detail || `Erreur PATCH profil: ${patchRes.status}`); }
 }
 
-/* ── Klaviyo : paiement PassCRPE → formule (passcrpe ou passcrpe_quiz) et date_paid pour un email donné ──
+/* ── Klaviyo : paiement PassCRPE → formule (passcrpe ou passcrpe_quiz) et date_premier_paiement pour un email donné ──
    (paid_passcrpe, paid_quizcrpe et essai_fait_quizcrpe ont été supprimées de Klaviyo le 2026-12-08)
    paid_user et deja_passe_crpe supprimées le 2026-12-09 : la propriété formule suffit. */
 async function klaviyoSetPaidUser(email, formule = 'passcrpe') {
@@ -2292,7 +2292,7 @@ async function klaviyoSetPaidUser(email, formule = 'passcrpe') {
     method: 'PATCH',
     headers: klaviyoHeaders(),
     body: JSON.stringify({
-      data: { type: 'profile', id: profileId, attributes: { properties: { formule, date_paid: dateKlaviyo(Date.now()) } } },
+      data: { type: 'profile', id: profileId, attributes: { properties: { formule, date_premier_paiement: dateKlaviyo(Date.now()) } } },
     }),
   });
   if (!patchRes.ok) {
