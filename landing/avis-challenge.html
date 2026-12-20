@@ -446,12 +446,6 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         conditional: () => participant(),
       },
       {
-        id: 'correction_detail', type: 'textarea',
-        label: () => `Sur quel exercice ou quelle matière la correction vous a-t-elle paru trop ${answers['correction_juste'] === 'trop_severe' ? 'sévère' : 'indulgente'} ?`,
-        placeholder: 'Par exemple : la question 3 de maths, la production d\'écrit…',
-        conditional: () => participant() && ['trop_severe', 'trop_indulgente'].includes(answers['correction_juste']),
-      },
-      {
         id: 'temps_copie', type: 'radio',
         label: 'Combien de temps avez-vous passé en moyenne sur une copie ?',
         options: ['Moins d\'1 heure', 'Entre 1 et 2 heures', 'Plus de 2 heures'],
