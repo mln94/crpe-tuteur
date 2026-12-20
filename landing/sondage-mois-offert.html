@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <!-- Google Tag Manager -->
+  <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+  new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+  j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+  'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+  })(window,document,'script','dataLayer','GTM-TMLHJT3Q');</script>
+  <!-- End Google Tag Manager -->
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-P4BXMJXQT5"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-P4BXMJXQT5');
+  </script>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Votre mois offert sur PassCRPE</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --indigo-500: #6366f1;
+      --indigo-600: #4f46e5;
+      --indigo-700: #4338ca;
+      --gray-100:   #f3f4f6;
+      --gray-200:   #e5e7eb;
+      --gray-300:   #d1d5db;
+      --gray-400:   #9ca3af;
+      --gray-500:   #6b7280;
+      --gray-600:   #4b5563;
+      --gray-700:   #374151;
+      --gray-900:   #111827;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: 'Inter', system-ui, sans-serif;
+      background: #fff;
+      color: var(--gray-900);
+      overflow: hidden;
+    }
+
+    /* ── PROGRESS BAR ── */
+    #progress-bar-wrap {
+      position: fixed; top: 0; left: 0; right: 0;
+      height: 4px; background: var(--gray-100); z-index: 100;
+    }
+    #progress-bar {
+      height: 100%;
+      background: var(--indigo-600);
+      transition: width .4s ease;
+    }
+
+    /* ── NAV ── */
+    #nav {
+      position: fixed; top: 4px; left: 0; right: 0;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 24px; z-index: 99;
+    }
+    .nav-logo {
+      display: flex; align-items: center; gap: 7px;
+      text-decoration: none;
+    }
+    .nav-logo-icon {
+      width: 28px; height: 28px;
+      background: var(--indigo-600); border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .nav-logo-icon svg { width: 15px; height: 15px; color: #fff; }
+    .nav-logo-text { font-size: 14px; font-weight: 800; color: var(--indigo-700); }
+    #nav-counter { font-size: 13px; color: var(--gray-400); font-weight: 600; }
+
+    /* ── STAGE ── */
+    #stage {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      padding: 80px 24px 100px;
+      overflow: hidden;
+    }
+
+    /* ── QUESTION SLIDE ── */
+    .q-slide {
+      position: absolute;
+      width: 100%; max-width: 680px;
+      padding: 0 24px;
+      display: flex; flex-direction: column; gap: 28px;
+      will-change: transform;
+      pointer-events: none;
+    }
+    .q-slide.active { pointer-events: auto; }
+
+    /* ── QUESTION LABEL ── */
+    .q-num {
+      font-size: 13px; font-weight: 700;
+      color: var(--indigo-600); letter-spacing: .5px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .q-num::after { content: '→'; font-size: 11px; }
+    .q-label {
+      font-size: clamp(20px, 4vw, 28px);
+      font-weight: 800; line-height: 1.25;
+      color: var(--gray-900); letter-spacing: -.4px;
+    }
+
+    /* ── RATING ── */
+    /* ── CURSEUR 0 à 10 : la note n'est retenue qu'une fois le curseur touché ── */
+    .curseur { width: 100%; max-width: 560px; }
+    .curseur-valeur { font-size: 44px; font-weight: 800; color: var(--indigo-600); text-align: center; line-height: 1; margin-bottom: 18px; }
+    .curseur-valeur span { font-size: 18px; color: var(--gray-400); font-weight: 700; margin-left: 4px; }
+    .curseur-valeur.vierge { color: var(--gray-300, #d1d5db); }
+    .curseur input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 10px; border-radius: 999px; outline: none; cursor: pointer;
+      background: linear-gradient(to right, var(--indigo-600) 0%, var(--indigo-600) var(--p, 50%), var(--gray-200) var(--p, 50%), var(--gray-200) 100%); }
+    .curseur input[type=range].vierge { background: var(--gray-200); }
+    .curseur input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; background: #fff;
+      border: 3px solid var(--indigo-600); box-shadow: 0 2px 10px rgba(79,70,229,.35); cursor: grab; }
+    .curseur input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 3px solid var(--indigo-600); cursor: grab; }
+    .curseur input[type=range].vierge::-webkit-slider-thumb { border-color: var(--gray-400); box-shadow: none; }
+    .curseur input[type=range].vierge::-moz-range-thumb { border-color: var(--gray-400); }
+    .curseur input[type=range]:focus-visible::-webkit-slider-thumb { outline: 3px solid rgba(79,70,229,.3); outline-offset: 2px; }
+    .curseur-graduations { display: flex; justify-content: space-between; margin-top: 10px; padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--gray-400); }
+    .curseur-bornes { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; color: var(--gray-400); }
+    .btn-continue:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+    .rating-row {
+      display: flex; flex-wrap: nowrap; gap: 6px;
+      width: 100%;
+    }
+    .rating-btn {
+      flex: 1; min-width: 0;
+      aspect-ratio: 1;
+      border: 2px solid var(--gray-200);
+      border-radius: 10px; background: #fff;
+      font-size: clamp(13px, 2vw, 16px); font-weight: 700; color: var(--gray-600);
+      cursor: pointer; transition: all .15s;
+      display: flex; align-items: center; justify-content: center;
+      padding: 0;
+    }
+    .rating-btn:hover { border-color: var(--indigo-500); color: var(--indigo-600); transform: scale(1.05); }
+    .rating-btn.selected {
+      background: var(--indigo-600); color: #fff;
+      border-color: var(--indigo-600);
+      box-shadow: 0 4px 14px rgba(79,70,229,.35);
+    }
+    .rating-labels {
+      display: flex; justify-content: space-between;
+      font-size: 12px; color: var(--gray-400); margin-top: -12px;
+    }
+
+    /* ── PILL OPTIONS ── */
+    .pill-group { display: flex; flex-wrap: wrap; gap: 10px; }
+    .pill {
+      padding: 11px 22px;
+      border: 2px solid var(--gray-200);
+      border-radius: 10px; background: #fff;
+      font-size: 15px; font-weight: 600; color: var(--gray-700);
+      cursor: pointer; transition: all .15s; user-select: none;
+    }
+    .pill:hover { border-color: var(--indigo-500); color: var(--indigo-600); }
+    .pill.selected {
+      background: var(--indigo-600); color: #fff;
+      border-color: var(--indigo-600);
+      box-shadow: 0 3px 12px rgba(79,70,229,.30);
+    }
+    .pill-letter {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 20px; height: 20px; border-radius: 4px;
+      background: var(--gray-100); color: var(--gray-500);
+      font-size: 11px; font-weight: 800; margin-right: 8px;
+      transition: all .15s;
+    }
+    .pill.selected .pill-letter { background: rgba(255,255,255,.25); color: #fff; }
+
+    /* ── TEXTAREA ── */
+    .q-textarea {
+      width: 100%;
+      background: transparent;
+      border: none; border-bottom: 2px solid var(--gray-200);
+      padding: 12px 0; font-size: 18px;
+      font-family: inherit; color: var(--gray-900);
+      outline: none; resize: none; min-height: 60px;
+      transition: border-color .2s;
+      line-height: 1.6;
+    }
+    .q-textarea:focus { border-bottom-color: var(--indigo-500); }
+    .q-textarea::placeholder { color: var(--gray-300); }
+
+    /* ── ACTIONS ── */
+    .q-actions { display: flex; align-items: center; gap: 16px; }
+    .btn-continue {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--indigo-600); color: #fff;
+      border: none; border-radius: 10px;
+      padding: 12px 24px; font-size: 14px; font-weight: 700;
+      font-family: inherit; cursor: pointer;
+      box-shadow: 0 4px 16px rgba(79,70,229,.30);
+      transition: background .2s, transform .15s;
+    }
+    .btn-continue:hover { background: var(--indigo-700); transform: translateY(-1px); }
+    .btn-continue:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+    .btn-continue svg { width: 14px; height: 14px; }
+    .btn-skip {
+      font-size: 13px; font-weight: 600; color: var(--gray-400);
+      background: none; border: none; cursor: pointer;
+      font-family: inherit; transition: color .15s;
+    }
+    .btn-skip:hover { color: var(--gray-600); }
+    .key-hint {
+      font-size: 12px; color: var(--gray-300);
+      display: flex; align-items: center; gap: 4px;
+    }
+    kbd {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 2px 6px; border-radius: 4px;
+      border: 1px solid var(--gray-200); background: var(--gray-100);
+      font-size: 11px; font-weight: 700; font-family: inherit;
+      color: var(--gray-500);
+    }
+
+    /* ── BACK BUTTON ── */
+    #btn-back {
+      position: fixed; bottom: 24px; left: 24px; z-index: 20;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 14px; font-weight: 700; color: var(--gray-700);
+      background: #fff; border: 1.5px solid var(--gray-200); border-radius: 10px;
+      padding: 10px 16px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.06);
+      font-family: inherit; transition: border-color .15s, color .15s, box-shadow .15s;
+    }
+    #btn-back:hover, #btn-back:focus-visible { color: var(--indigo-600); border-color: var(--indigo-600); box-shadow: 0 2px 12px rgba(79,70,229,.15); }
+    #btn-back svg { width: 16px; height: 16px; }
+    #btn-back kbd { margin-left: 2px; }
+    /* Calendrier de rendez-vous : chargé en arrière-plan dès que la personne accepte l'appel, affiché après son numéro */
+    #rdv-screen { position: fixed; inset: 0; z-index: 30; background: #fff; overflow-y: auto; padding: 72px 20px 32px;
+      display: flex; flex-direction: column; align-items: center; visibility: hidden; pointer-events: none; }
+    #rdv-screen.visible { visibility: visible; pointer-events: auto; }
+    #rdv-screen h2 { font-size: 24px; font-weight: 800; color: var(--gray-900); text-align: center; margin: 0 0 8px; }
+    #rdv-screen p { font-size: 15px; color: var(--gray-600); text-align: center; margin: 0 0 16px; max-width: 560px; }
+    #rdv-iframe { width: 100%; max-width: 760px; height: 620px; border: 1px solid var(--gray-200); border-radius: 12px; flex-shrink: 0; }
+    #rdv-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 18px; }
+    .q-desc { margin-top: 10px; font-size: 15px; color: var(--gray-600); line-height: 1.5; }
+    .nav-hint { margin-top: 18px; font-size: 12px; color: var(--gray-400); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .nav-hint.alerte { color: #dc2626; font-weight: 600; }
+    @media (max-width: 640px) { #btn-back kbd, .nav-hint { display: none; } #btn-back { bottom: 16px; left: 16px; } }
+
+    /* ── SUCCESS ── */
+    #success-screen {
+      display: none; position: fixed; inset: 0;
+      background: #fff; align-items: center; justify-content: center;
+      flex-direction: column; text-align: center; padding: 40px;
+      animation: fadeIn .4s ease;
+    }
+    #success-screen.visible { display: flex; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; } }
+    .success-emoji { font-size: 56px; margin-bottom: 20px; }
+    #success-screen h2 { font-size: 26px; font-weight: 800; margin-bottom: 10px; }
+    #success-screen p { font-size: 16px; color: var(--gray-500); max-width: 380px; line-height: 1.6; margin-bottom: 28px; }
+    .btn-home {
+      display: inline-block; background: var(--indigo-600); color: #fff;
+      text-decoration: none; border-radius: 12px;
+      padding: 13px 32px; font-size: 15px; font-weight: 700;
+      transition: background .2s;
+    }
+    .btn-home:hover { background: var(--indigo-700); }
+
+    /* ── SUBMIT ERROR ── */
+    #submit-error {
+      display: none; position: fixed; bottom: 24px; right: 24px;
+      background: #fef2f2; color: #dc2626;
+      border-radius: 10px; padding: 12px 16px;
+      font-size: 13px; font-weight: 600;
+      box-shadow: 0 4px 16px rgba(0,0,0,.1);
+    }
+  </style>
+<!-- Meta Pixel Code -->
+<script>
+!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('init', '2908206909538261');
+fbq('track', 'PageView');
+</script>
+<!-- End Meta Pixel Code -->
+</head>
+<body>
+<!-- Meta Pixel Code (noscript) -->
+<noscript><img height="1" width="1" style="display:none"
+src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
+/></noscript>
+  <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-TMLHJT3Q"
+  height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+
+  <!-- Progress -->
+  <div id="progress-bar-wrap"><div id="progress-bar" style="width:0%"></div></div>
+
+  <!-- Nav -->
+  <div id="nav">
+    <a href="/" class="nav-logo">
+      <div class="nav-logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>
+        </svg>
+      </div>
+      <span class="nav-logo-text">PassCRPE</span>
+    </a>
+    <span id="nav-counter"></span>
+  </div>
+
+  <!-- Questions stage -->
+  <div id="stage"></div>
+
+  <!-- Back -->
+  <button id="btn-back" style="display:none">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+    Précédent <kbd>←</kbd>
+  </button>
+
+  <!-- Calendrier de rendez-vous -->
+  <div id="rdv-screen" aria-hidden="true">
+    <h2>Dernière étape : choisissez le moment de notre appel</h2>
+    <p>✅ Votre avis est bien envoyé, merci ! Sélectionnez maintenant une date et une heure, confirmez dans le calendrier, puis terminez.</p>
+    <iframe id="rdv-iframe" title="Choisir un créneau d'appel"></iframe>
+    <div id="rdv-actions">
+      <button class="btn-continue" id="rdv-valider">C'est fait, terminer →</button>
+      <button class="btn-skip" id="rdv-plus-tard">Je préfère qu'on m'appelle sans rendez-vous</button>
+    </div>
+  </div>
+
+  <!-- Success -->
+  <div id="success-screen">
+    <div class="success-emoji">🙏</div>
+    <h2 id="merci-titre">Merci !</h2>
+    <p>Votre réponse est bien enregistrée. Votre mois offert vous attend sur PassCRPE, sans carte bancaire. Retrouvez-nous aussi dans le groupe Facebook pour continuer à préparer le CRPE ensemble : sujets, conseils et prochains challenges.</p>
+    <a href="https://www.facebook.com/groups/1789421825661180" class="btn-home" id="btn-groupe" target="_blank" rel="noopener">Rejoindre le groupe Facebook →</a>
+    <a href="/" style="margin-top:16px;font-size:14px;color:var(--gray-400);text-decoration:none">Retour à l'accueil</a>
+  </div>
+
+  <div id="submit-error">Une erreur est survenue. Veuillez réessayer.</div>
+
+  <script>
+  (function () {
+    // Lien des e-mails Klaviyo : ?email=… (un « + » de l'adresse peut arriver décodé en espace)
+    const emailUrl = (new URLSearchParams(window.location.search).get('email') || '').trim().replace(/ /g, '+') || null;
+    document.title = 'Votre mois offert sur PassCRPE';
+    // Repris du modèle du questionnaire de fin d'essai : pas de version selon l'usage ici (usage toujours vide)
+    const paramUsage = new URLSearchParams(window.location.search).get('usage') || '';
+    const usage = ['regulier', 'occasionnel', 'inactif'].includes(paramUsage) ? paramUsage : null;
+    const regulier = () => usage === 'regulier', occasionnel = () => usage === 'occasionnel', inactif = () => usage === 'inactif';
+    const paramUrl = k => (new URLSearchParams(window.location.search).get(k) || '').trim().slice(0, 80);
+    const answers = {}; // prénom et nom repris du lien de l'e-mail (?prenom=…&nom=…), modifiables
+    if (paramUrl('prenom')) answers.prenom = paramUrl('prenom');
+    if (paramUrl('nom')) answers.nom = paramUrl('nom');
+    let current = 0;
+    let slideEl = null;
+    let telMasque = null; // pas de numéro prérempli : la personne l'indique si elle accepte l'appel
+    // Calendrier de prise de rendez-vous Google Agenda (le même que pour le challenge) : affiché à la fin à ceux qui
+    // ont accepté l'appel. Vide : pas de calendrier.
+    const RDV_URL = 'https://calendar.google.com/calendar/appointments/schedules/AcZssZ30EOWusWSEn3OhI0iIR_VMLUr0jG_6GrZQ6px7cx52NgFXHLjTSkSKEM73AIUD0yinf7Wi22Gm'; // lien court : calendar.app.google/y3JEQP5A8M7vEGL78
+    const urlCalendrier = () => RDV_URL + (RDV_URL.includes('?') ? '&' : '?') + 'gv=true';
+    function prechargerCalendrier() {
+      const f = document.getElementById('rdv-iframe');
+      if (RDV_URL && !f.src) f.src = urlCalendrier();
+    }
+    const texteDe = v => (typeof v === 'function' ? v() : v);
+    // Parcours adaptatif : la suite dépend de « l'application vous a-t-elle aidé(e) ? » (aide_concrete)
+    // et de « souhaiteriez-vous continuer ? » (continuer)
+    const aide = () => answers['aide_concrete'];
+    const aAide = () => ['beaucoup', 'un_peu'].includes(aide());
+    const pasAide = () => aide() === 'pas_vraiment';
+    const peuUtilisee = () => aide() === 'peu_utilisee';
+    const suite = () => answers['continuer'];
+    const abonne = () => suite() === 'deja_abonne';
+    const hesite = () => ['oui', 'peut_etre'].includes(suite());
+    const arrete = () => suite() === 'non';
+    // Avis négatif (pas aidé, ou arrêt pour une raison liée à l'app) : questions et appel tournés vers ce qui n'a pas fonctionné
+    const negatif = () => pasAide() || (arrete() && !['pas_cette_annee', 'pas_le_temps'].includes(answers['raison_arret']));
+    const outilsCites = () => answers['frein_souscription'] === 'autres_outils' || answers['raison_arret'] === 'autres_outils';
+    /* ── Sondage « mois offert » : une question (quand commencer le mois offert), puis prénom et nom ── */
+    const QUESTIONS = [
+      {
+        id: 'email', type: 'text', inputType: 'email', required: true, intro: true,
+        label: 'Quelle est votre adresse e-mail ?',
+        placeholder: 'prenom@exemple.fr',
+        conditional: () => !emailUrl,
+      },
+      {
+        id: 'moment', type: 'radio', required: true,
+        label: 'PassCRPE vous offre un mois complet, sans carte bancaire. Avec les fêtes qui arrivent, quand préféreriez-vous le commencer ?',
+        options: ['Dès maintenant', 'Pendant les fêtes', 'Juste après les fêtes, début janvier', 'Plus tard dans l\'année', 'Je l\'ai déjà commencé'],
+        values: ['maintenant', 'pendant_fetes', 'apres_fetes', 'plus_tard', 'deja_commence'],
+      },
+      {
+        id: 'prenom', type: 'text', required: true,
+        label: 'Votre prénom',
+        placeholder: 'Prénom',
+      },
+      {
+        id: 'nom', type: 'text', required: true,
+        label: 'Votre nom',
+        placeholder: 'Nom',
+      },
+    ];
+
+    // Changer d'avis en revenant en arrière : les réponses de l'autre branche sont effacées
+    const DEPENDANTES = {};
+    function choisirReponse(id, val) {
+      if (answers[id] !== undefined && answers[id] !== val) (DEPENDANTES[id] || []).forEach(k => { delete answers[k]; });
+      answers[id] = val;
+    }
+
+    /* ── Questions actives (filtre les conditionnelles) ── */
+    function activeQuestions() {
+      return QUESTIONS.filter(q => !q.conditional || q.conditional());
+    }
+
+    // Numérotation selon le parcours : les questions affichées pour cette personne, dans l'ordre (l'e-mail n'est pas compté)
+    const numerotees = () => activeQuestions().filter(x => !x.intro);
+    function numero(q) { return numerotees().indexOf(q) + 1; }
+    // Total stable : les questions déjà débloquées ne suffisent pas (le total grimperait en cours de route, « 1 sur 11 »
+    // puis « 2 sur 18 ») ; pour chaque question encore sans réponse, on retient la réponse qui ouvre le plus de questions
+    // (parcours le plus long possible). Le total ne peut ensuite que baisser quand une réponse ferme une branche.
+    function nbQuestions() {
+      const simulees = [];
+      const essais = q => q.values ? (q.type === 'checkbox' ? [[], ...q.values.map(v => [v])] : q.values)
+        : ['text', 'textarea'].includes(q.type) ? ['', 'x'] : [];
+      try {
+        for (const q of QUESTIONS) {
+          if (q.id in answers || (q.conditional && !q.conditional())) continue;
+          let meilleur, max = -1;
+          for (const v of essais(q)) {
+            answers[q.id] = v;
+            const n = numerotees().length;
+            if (n > max) { max = n; meilleur = v; }
+          }
+          if (max < 0) continue;
+          answers[q.id] = meilleur; simulees.push(q.id);
+        }
+        return numerotees().length;
+      } finally { simulees.forEach(id => delete answers[id]); }
+    }
+
+    /* ── Rendu d'une question ── */
+    function renderQuestion(q, idx, total) {
+      const el = document.createElement('div');
+      el.className = 'q-slide';
+      el.dataset.qid = q.id;
+
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const isLast = idx === total - 1;
+
+      let inner = `
+        <div>
+          <div class="q-num">${q.intro ? 'Pour commencer' : numero(q) + ' sur ' + nbQuestions()}</div>
+          <div class="q-label">${texteDe(q.label)}</div>${texteDe(q.desc) ? `<div class="q-desc">${texteDe(q.desc)}</div>` : ''}
+        </div>
+      `;
+
+      if (q.type === 'rating') {
+        inner += `<div>
+          <div class="rating-row" id="rating-row">
+            ${[0,1,2,3,4,5,6,7,8,9,10].map(n =>
+              `<button type="button" class="rating-btn${answers[q.id] === n ? ' selected' : ''}" data-val="${n}">${n}</button>`
+            ).join('')}
+          </div>
+        </div>`;
+
+      } else if (q.type === 'curseur') {
+        // Curseur de 0 à 10, comme le questionnaire du challenge : la note n'est retenue qu'une fois le curseur touché
+        const note = Number.isInteger(answers[q.id]) ? answers[q.id] : null;
+        inner += `<div class="curseur">
+          <div class="curseur-valeur${note === null ? ' vierge' : ''}" id="curseur-valeur">${note === null ? '–' : note}<span>/ 10</span></div>
+          <input type="range" id="curseur" min="0" max="10" step="1" value="${note === null ? 5 : note}" class="${note === null ? 'vierge' : ''}"
+            style="--p:${(note === null ? 5 : note) * 10}%" aria-label="Note de 0 à 10" />
+          <div class="curseur-graduations">${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<span>${n}</span>`).join('')}</div>
+          <div class="curseur-bornes"><span>${(q.bornes || ['Pas du tout'])[0]}</span><span>${(q.bornes || [, 'Tout à fait'])[1]}</span></div>
+        </div>
+        <div class="q-actions">
+          <button class="btn-continue" id="btn-cont"${note === null ? ' disabled' : ''}>
+            ${isLast ? 'Envoyer ma réponse' : 'Continuer'}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+        <div class="nav-hint" id="nav-hint">Faites glisser le curseur (ou <kbd>←</kbd> <kbd>→</kbd> au clavier), puis <kbd>Entrée</kbd> pour continuer</div>`;
+
+      } else if (q.type === 'radio') {
+        const curVal = answers[q.id];
+        inner += `<div class="pill-group">
+          ${q.options.map((opt, i) =>
+            `<div class="pill${curVal === q.values[i] || (q.values[i] === '__autre__' && curVal?.startsWith('Autre')) ? ' selected' : ''}" data-val="${q.values[i]}">
+              <span class="pill-letter">${letters[i]}</span>${opt}
+            </div>`
+          ).join('')}
+        </div>`;
+        if (q.hasOther) {
+          const showOther = curVal?.startsWith('Autre');
+          const otherText = showOther ? curVal.replace(/^Autre : ?/, '') : '';
+          inner += `<div id="other-wrap" style="${showOther ? '' : 'display:none;'}margin-top:16px">
+            <textarea class="q-textarea" id="autre-input" placeholder="Précisez…" style="min-height:44px">${otherText}</textarea>
+          </div>
+          <div id="autre-actions" class="q-actions" style="${showOther ? '' : 'display:none;'}margin-top:8px">
+            <button class="btn-continue" id="btn-cont">
+              Continuer
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+          </div>`;
+        }
+
+      } else if (q.type === 'text') {
+        const val = answers[q.id] || '';
+        inner += `<div>
+          <input class="q-textarea" id="ta-input" type="${q.inputType || 'text'}" placeholder="${texteDe(q.placeholder) || ''}" value="${String(val).replace(/"/g, '&quot;')}" style="min-height:0" />
+          <div id="ta-err" style="color:#dc2626;font-size:13px;margin-top:8px"></div>
+        </div>
+        <div class="q-actions">
+          <button class="btn-continue" id="btn-cont">
+            ${isLast && RDV_URL && answers['appel'] === 'oui' ? 'Valider et choisir mon créneau' : isLast ? 'Envoyer ma réponse' : 'Continuer'}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </button>
+          ${q.skipLabel ? `<button class="btn-skip" id="btn-skip">${q.skipLabel}</button>` : ''}
+          <span class="key-hint"><kbd>Entrée</kbd> pour continuer · <kbd>Alt</kbd>+<kbd>←</kbd> précédent</span>
+        </div>`;
+
+      } else if (q.type === 'textarea') {
+        const val = answers[q.id] || '';
+        inner += `<div>
+          <textarea class="q-textarea" id="ta-input" placeholder="${texteDe(q.placeholder) || ''}" rows="3">${val}</textarea>
+        </div>
+        <div class="q-actions">
+          <button class="btn-continue" id="btn-cont">
+            ${isLast ? 'Envoyer ma réponse' : 'Continuer'}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </button>
+          ${!q.required && !isLast ? `<button class="btn-skip" id="btn-skip">Passer</button>` : ''}
+          <span class="key-hint"><kbd>Entrée</kbd> pour continuer · <kbd>Alt</kbd>+<kbd>←</kbd> précédent</span>
+        </div>`;
+
+      }
+
+      if (q.type === 'radio' || q.type === 'rating') {
+        const choix = q.type === 'rating' ? '<kbd>0</kbd>…<kbd>9</kbd>, <kbd>1</kbd><kbd>0</kbd>' : '<kbd>A</kbd>…<kbd>' + letters[q.options.length - 1] + '</kbd>';
+        inner += `<div class="nav-hint" id="nav-hint">Clavier : ${choix} pour répondre · <kbd>←</kbd> précédent · <kbd>→</kbd> ou <kbd>Entrée</kbd> suivant</div>`;
+      }
+      el.innerHTML = inner;
+
+      /* Events */
+      if (q.type === 'curseur') {
+        const r = el.querySelector('#curseur'), aff = el.querySelector('#curseur-valeur'), btn = el.querySelector('#btn-cont');
+        const noter = () => {
+          const n = parseInt(r.value, 10);
+          answers[q.id] = n;
+          r.classList.remove('vierge'); r.style.setProperty('--p', `${n * 10}%`);
+          aff.classList.remove('vierge'); aff.innerHTML = `${n}<span>/ 10</span>`;
+          btn.disabled = false;
+          const h = el.querySelector('#nav-hint'); if (h) h.classList.remove('alerte');
+        };
+        ['input', 'change', 'pointerup'].forEach(ev => r.addEventListener(ev, noter));
+        r.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); if (Number.isInteger(answers[q.id])) advance(el); }
+          else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+        });
+        btn.addEventListener('click', () => advance(el));
+        setTimeout(() => r.focus({ preventScroll: true }), SWIPE_DURATION + 20);
+      }
+      if (q.type === 'rating') {
+        el.querySelectorAll('.rating-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            answers[q.id] = parseInt(btn.dataset.val, 10);
+            el.querySelectorAll('.rating-btn').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            setTimeout(() => advance(el), 200);
+          });
+        });
+      }
+
+      if (q.type === 'radio') {
+        el.querySelectorAll('.pill').forEach(pill => {
+          pill.addEventListener('click', () => {
+            const val = pill.dataset.val;
+            el.querySelectorAll('.pill').forEach(p => p.classList.remove('selected'));
+            pill.classList.add('selected');
+
+            if (q.hasOther && val === '__autre__') {
+              if (!String(answers[q.id] || '').startsWith('Autre')) choisirReponse(q.id, 'Autre');
+              el.querySelector('#other-wrap').style.display = 'block';
+              el.querySelector('#autre-actions').style.display = 'flex';
+              el.querySelector('#autre-input')?.focus({ preventScroll: true });
+            } else {
+              choisirReponse(q.id, val);
+              if (q.id === 'appel' && val === 'oui') prechargerCalendrier();
+              if (q.hasOther) {
+                el.querySelector('#other-wrap').style.display = 'none';
+                el.querySelector('#autre-actions').style.display = 'none';
+              }
+              setTimeout(() => advance(el), 200);
+            }
+          });
+        });
+
+        if (q.hasOther) {
+          const ta = el.querySelector('#autre-input');
+          ta?.addEventListener('input', () => {
+            answers[q.id] = 'Autre' + (ta.value.trim() ? ' : ' + ta.value.trim() : '');
+          });
+          ta?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); advance(el); }
+          });
+          el.querySelector('#btn-cont')?.addEventListener('click', () => advance(el));
+        }
+      }
+
+      if (q.type === 'text') {
+        const ta = el.querySelector('#ta-input');
+        const valider = () => {
+          const v = ta.value.trim();
+          if (q.inputType === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { el.querySelector('#ta-err').textContent = 'Indiquez une adresse e-mail valide.'; return; }
+          if (q.inputType === 'tel') {
+            if (!v && !telMasque) { el.querySelector('#ta-err').textContent = 'Indiquez votre numéro pour que nous puissions vous appeler.'; return; }
+            if (v && !/^\+?[\d\s.\-()]{9,20}$/.test(v)) { el.querySelector('#ta-err').textContent = 'Ce numéro ne semble pas valide.'; return; }
+          }
+          answers[q.id] = v; advance(el);
+        };
+
+        ta?.addEventListener('input', () => { answers[q.id] = ta.value; el.querySelector('#ta-err').textContent = ''; });
+        ta?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); valider(); } });
+        el.querySelector('#btn-cont')?.addEventListener('click', valider);
+        setTimeout(() => ta?.focus({ preventScroll: true }), SWIPE_DURATION + 20);
+      }
+
+      if (q.type === 'textarea') {
+        const ta = el.querySelector('#ta-input');
+        ta?.addEventListener('input', () => { answers[q.id] = ta.value; });
+        ta?.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); advance(el); }
+        });
+        el.querySelector('#btn-cont')?.addEventListener('click', () => {
+          advance(el);
+        });
+        el.querySelector('#btn-skip')?.addEventListener('click', () => advance(el));
+        setTimeout(() => ta?.focus({ preventScroll: true }), SWIPE_DURATION + 20);
+      }
+
+      return el;
+    }
+
+    /* ── Navigation — swipe simultané ── */
+    const SWIPE_DURATION = 300;
+    const SWIPE_EASE = 'cubic-bezier(.4,0,.2,1)';
+
+    function goTo(idx, direction = 'forward') {
+      const qs = activeQuestions();
+      const total = qs.length;
+      const q = qs[idx];
+      const stage = document.getElementById('stage');
+      const old = slideEl;
+
+      updateProgress(numero(q), nbQuestions());
+      document.getElementById('nav-counter').textContent = q.intro ? '' : `${numero(q)} / ${nbQuestions()}`;
+      document.getElementById('btn-back').style.display = idx > 0 ? 'flex' : 'none';
+
+      const newSlide = renderQuestion(q, idx, total);
+      const startX = direction === 'forward' ? '100vw' : '-100vw';
+      const endX   = direction === 'forward' ? '-100vw' : '100vw';
+
+      // Positionner la nouvelle slide hors écran sans transition
+      newSlide.style.transform = `translateX(${startX})`;
+      newSlide.style.transition = 'none';
+      stage.appendChild(newSlide);
+
+      // Forcer le reflow pour que la position initiale soit prise en compte
+      newSlide.getBoundingClientRect();
+
+      // Lancer le swipe simultané
+      newSlide.style.transition = `transform ${SWIPE_DURATION}ms ${SWIPE_EASE}`;
+      newSlide.style.transform = 'translateX(0)';
+      newSlide.classList.add('active');
+
+      if (old) {
+        old.classList.remove('active');
+        old.style.transition = `transform ${SWIPE_DURATION}ms ${SWIPE_EASE}`;
+        old.style.transform = `translateX(${endX})`;
+        setTimeout(() => old.remove(), SWIPE_DURATION + 50);
+      }
+
+      slideEl = newSlide;
+      current = idx;
+    }
+
+    function advance(source) {
+      // Une question ne déclenche qu'un seul passage à la suivante (double clic, Entrée répétée),
+      // et seulement si elle est encore affichée (un clic en retard ne fait pas sauter la question suivante)
+      if (!slideEl || (source && source !== slideEl) || slideEl.dataset.partie) return;
+      slideEl.dataset.partie = '1';
+      const qs = activeQuestions();
+      if (current < qs.length - 1) {
+        goTo(current + 1, 'forward');
+      } else {
+        delete slideEl.dataset.partie; // un nouvel essai reste possible si l'envoi échoue
+        submitForm();
+      }
+    }
+
+    function back() {
+      if (current > 0) goTo(current - 1, 'backward');
+    }
+
+    function updateProgress(idx, total) {
+      document.getElementById('progress-bar').style.width = `${((idx + 1) / total) * 100}%`;
+    }
+
+    /* ── Sérialiser les réponses ── */
+    function serializeAnswers() {
+      // Seulement les questions affichées pour ce parcours (une réponse donnée puis rendue inutile par un retour en arrière n'est pas envoyée)
+      const out = {};
+      activeQuestions().forEach(q => { out[q.id] = answers[q.id] ?? null; });
+      out.email = emailUrl || (answers['email'] || '').trim() || null;
+
+      return out;
+    }
+
+    /* ── Soumission ── */
+    async function submitForm() {
+      const payload = serializeAnswers();
+      const btn = slideEl?.querySelector('#btn-cont');
+      const btnTexte = btn?.textContent;
+      if (btn) { btn.disabled = true; btn.textContent = 'Envoi…'; }
+
+      try {
+        const res = await fetch('/api/sondage/mois-offert', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error();
+        const r = await res.json().catch(() => ({}));
+        if (payload.prenom) document.getElementById('merci-titre').textContent = `Merci ${payload.prenom} !`;
+        window.dataLayer && dataLayer.push({ event: 'sondage_mois_offert_envoye', moment: answers['moment'] });
+        document.getElementById('progress-bar').style.width = '100%';
+        document.getElementById('stage').style.display = 'none';
+        document.getElementById('btn-back').style.display = 'none';
+        document.getElementById('nav-counter').textContent = '';
+        // Appel accepté : avis enregistré, puis prise de rendez-vous dans le calendrier
+        if (RDV_URL && payload.appel === 'oui') afficherCalendrier(); else afficherMerci();
+      } catch {
+        document.getElementById('submit-error').style.display = 'block';
+        setTimeout(() => document.getElementById('submit-error').style.display = 'none', 4000);
+        if (btn) { btn.disabled = false; btn.textContent = btnTexte; }
+      }
+    }
+
+    function afficherMerci() {
+      const r = document.getElementById('rdv-screen');
+      r.classList.remove('visible'); r.setAttribute('aria-hidden', 'true');
+      document.getElementById('success-screen').classList.add('visible');
+    }
+    function afficherCalendrier() {
+      prechargerCalendrier();
+      const r = document.getElementById('rdv-screen');
+      r.classList.add('visible'); r.setAttribute('aria-hidden', 'false'); r.scrollTop = 0;
+      document.getElementById('btn-back').style.display = 'none';
+    }
+    document.getElementById('rdv-valider').addEventListener('click', () => {
+      window.dataLayer && dataLayer.push({ event: 'avis_essai_rdv_termine' });
+      afficherMerci();
+    });
+    document.getElementById('rdv-plus-tard').addEventListener('click', afficherMerci);
+
+    /* ── Back button ── */
+    document.getElementById('btn-back').addEventListener('click', back);
+
+    /* ── Clavier : ← précédent, → ou Entrée suivant, A, B, C… pour un choix, 0 à 10 pour une note.
+       Dans un champ de texte : Entrée continue, Alt + ← revient en arrière. ── */
+    const repondue = q => { const v = answers[q.id]; return v !== undefined && v !== null && String(v).trim() !== ''; };
+    function suivant() {
+      const q = activeQuestions()[current];
+      if (!q || !slideEl) return;
+      if (q.type === 'text' || q.type === 'textarea') { slideEl.querySelector('#btn-cont')?.click(); return; }
+      if (q.required && !repondue(q)) {
+        const h = slideEl.querySelector('#nav-hint');
+        if (h) { h.classList.add('alerte'); h.textContent = 'Choisissez une réponse pour continuer.'; }
+        return;
+      }
+      advance(slideEl);
+    }
+    let chiffreEnAttente = null;
+    document.addEventListener('keydown', (e) => {
+      if (document.getElementById('success-screen').classList.contains('visible') || document.getElementById('rdv-screen').classList.contains('visible') || !slideEl) return;
+      const q = activeQuestions()[current];
+      if (e.target.closest && e.target.closest('textarea, input')) {
+        if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); back(); return; }
+      if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); suivant(); return; }
+      if (q.type === 'radio') {
+        const pills = slideEl.querySelectorAll('.pill');
+        const i = 'abcdefghij'.indexOf(e.key.toLowerCase());
+        if (i >= 0 && pills[i]) { e.preventDefault(); pills[i].click(); }
+      }
+      if ((q.type === 'rating' || q.type === 'curseur') && /^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        const choisir = q.type === 'curseur'
+          ? n => { const r = slideEl.querySelector('#curseur'); if (r) { r.value = n; r.dispatchEvent(new Event('input')); } }
+          : n => slideEl.querySelector(`.rating-btn[data-val="${n}"]`)?.click();
+        if (chiffreEnAttente && e.key === '0') { clearTimeout(chiffreEnAttente); chiffreEnAttente = null; choisir(10); return; }
+        if (e.key === '1') { chiffreEnAttente = setTimeout(() => { chiffreEnAttente = null; choisir(1); }, 450); return; }
+        if (chiffreEnAttente) { clearTimeout(chiffreEnAttente); chiffreEnAttente = null; }
+        choisir(Number(e.key));
+      }
+    });
+
+    /* ── Démarrage ── */
+    goTo(0);
+  })();
+  </script>
+</body>
+</html>

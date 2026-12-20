@@ -2479,6 +2479,35 @@ const AVIS_ESSAI_USAGES = ['regulier', 'occasionnel', 'inactif'];
 // Parcours adaptatif (18/12/2026) : questions posées selon aide_concrete (aidé / pas vraiment / trop peu utilisée) et continuer
 // (abonné / oui ou peut-être / non) ; « non » → raison_arret, gardée dans la colonne frein_continuer
 const AVIS_ESSAI_AUTRE = new Set(['fonction_utile', 'frein_souscription', 'pourquoi_pas_aide', 'pourquoi_peu_utilise', 'raison_arret', 'frein_regularite', 'relance']);
+/* ── Sondage « mois offert » (/sondage-mois-offert, campagne e-mail à tous) : quand commencer le mois offert, prénom, nom.
+   Lien Klaviyo : ?email=…&prenom=…&nom=…. Réponses dans sondage_mois_offert (une par adresse, la dernière gardée) ;
+   Klaviyo : sondage_mois_offert (réponse), sondage_mois_offert_date, prénom et nom du profil. ── */
+const SONDAGE_MOIS_OFFERT = ['maintenant', 'pendant_fetes', 'apres_fetes', 'plus_tard', 'deja_commence'];
+app.post('/api/sondage/mois-offert', async (req, res) => {
+  const b = req.body || {};
+  const email = String(b.email || '').trim().toLowerCase();
+  const moment = SONDAGE_MOIS_OFFERT.includes(b.moment) ? b.moment : null;
+  const nomPropre = v => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : null);
+  const prenom = nomPropre(b.prenom), nom = nomPropre(b.nom);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !moment || !prenom || !nom) return res.status(400).json({ error: 'Champs obligatoires manquants.' });
+  try {
+    const { error } = await supabaseAdmin.from('sondage_mois_offert').upsert({ email, prenom, nom, moment, updated_at: new Date().toISOString() }, { onConflict: 'email' });
+    if (error) throw new Error(error.message);
+  } catch (err) {
+    console.error('[sondage mois offert]', err.message);
+    return res.status(500).json({ error: "L'envoi n'a pas abouti." });
+  }
+  if (process.env.KLAVIYO_PRIVATE_API_KEY) {
+    try {
+      // Événement d'abord : il crée le profil s'il n'existait pas
+      await klaviyoEvenement(email, 'Sondage mois offert envoyé', { moment }, { sondage_mois_offert: moment });
+      await klaviyoSetProperties(email, { sondage_mois_offert: moment, sondage_mois_offert_date: dateKlaviyo(Date.now()) },
+        { first_name: prenom, last_name: nom });
+    } catch (e) { console.warn('[sondage mois offert] Klaviyo :', e.message); }
+  }
+  res.json({ ok: true });
+});
+
 app.post('/api/feedback/trial', async (req, res) => {
   const b = req.body || {};
   const texte = (v, n = 2000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
