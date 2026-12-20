@@ -239,7 +239,6 @@ async function abonnementAppliquerAcces(userId) {
     if (email) await klaviyoSetProperties(email, { formule: actif ? actif.formule : crpe ? (quiz ? 'passcrpe_quiz' : 'passcrpe') : 'aucune',
       abonnement_statut: enCours ? 'actif' : resilies.length ? 'resilie' : 'aucun',
       abonnement_date_resiliation: !enCours && dateResil ? dateKlaviyo(dateResil) : null,
-      ...(crpe && !p?.crpe_paid ? { date_paid: dateKlaviyo(Date.now()) } : {}), // premier accès payé (segment « Devenus clients »)
       abonnement_prochaine_echeance: actif?.statut === 'ACTIVE' && actif.prochaine_echeance ? dateKlaviyo(actif.prochaine_echeance) : null });
   } catch (err) { console.warn('[abonnement] Klaviyo :', err.message); }
 }
