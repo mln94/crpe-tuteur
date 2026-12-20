@@ -639,7 +639,9 @@ const CHALLENGES = {
   // « On range le sapin, on sort la copie » : 6 → 19 janvier 2027 (page /on-range-le-sapin), inscriptions jusqu'au 6 janvier 23:59
   'sapin-copie-janvier-2027': { nom: 'On range le sapin, on sort la copie', liste: 'Uk5Q2J',
     finInscriptions: new Date('2027-01-06T23:59:59+01:00'), confirmation: 'https://www.passcrpe.fr/on-range-le-sapin',
-    parcours: 'challengesapinjanvier27', dateFinKlaviyo: '2027-01-19T22:59:59Z' },
+    parcours: 'challengesapinjanvier27', dateFinKlaviyo: '2027-01-19T22:59:59Z',
+    // Arrivée des sujets (6 janvier, 8 h) : déclenche le flux Klaviyo à date (tableau de bord ouvert le 3 à 8 h, sujets le 6 à 8 h)
+    dateDebutKlaviyo: '2027-01-06T11:00:00Z' }, // midi (Paris) : Klaviyo ne lit que le jour, l'heure d'envoi est réglée dans le flux
 };
 const challengeSlug = v => (CHALLENGES[v] ? v : 'copie-parfaite-noel-2026');
 const CHALLENGE_SUJETS_OPTIONNELS = new Set(['aucun', 'histoire-geographie', 'emc', 'anglais', 'sciences-technologie', 'arts']);
@@ -801,6 +803,7 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     ...(await (async () => { const { data } = await supabaseAdmin.from('challenge_inscriptions').select('created_at')
       .eq('challenge', challenge).eq('email', email).maybeSingle(); return data?.created_at ? { [cp('inscrit_le')]: dateKlaviyo(data.created_at) } : {}; })()),
     [cp('date_fin')]: ch.dateFinKlaviyo,
+    ...(ch.dateDebutKlaviyo ? { [cp('date_debut')]: ch.dateDebutKlaviyo } : {}),
     // Première connexion au tableau de bord du challenge : false à l'inscription, true à la première connexion
     [cp('connexion_dashboard')]: dejaConnecte,
     ...(sourceAEcrire.utm_source ? { [cp('utm_source')]: sourceAEcrire.utm_source } : {}),
