@@ -412,7 +412,6 @@ app.get('/api/cron/abonnements', async (req, res) => {
 const KLAVIYO_API_BASE      = 'https://a.klaviyo.com/api';
 const KLAVIYO_LIST_NEWSLETTER = 'U97rGQ';
 const KLAVIYO_LIST_SIGNUP     = 'SgJQyM';
-const KLAVIYO_LISTES_AVIS     = { passcrpe: 'VniHUM', quizcrpe: 'UKhFia' }; // « Avis essai PassCRPE », « Avis essai QuizCRPE »
 const KLAVIYO_REVISION      = '2026-04-15';
 
 function klaviyoHeaders() {
@@ -566,7 +565,7 @@ async function klaviyoInscription(src, confirmed = false) {
   const tel = telephoneE164(src.telephone);
   const phoneAttrs = tel ? { phone_number: tel } : {};
   await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_SIGNUP,
-    { signup_confirmed: confirmed, passcrpe_trial: true, form_trial: false, test_positionnement_realise: false, consent_conseils, consent_partenaires, parcours_signup: 'passcrpe', formule: FORMULE_INSCRIPTION,
+    { signup_confirmed: confirmed, passcrpe_trial: true, test_positionnement_realise: false, consent_conseils, consent_partenaires, parcours_signup: 'passcrpe', formule: FORMULE_INSCRIPTION,
       ...proprietesExamen(src) },
     phoneAttrs, consent_conseils);
   // Newsletter : seuls les inscrits qui ont coché la case rejoignent la liste newsletter, et y sont abonnés
@@ -2449,7 +2448,8 @@ app.post('/api/challenge/avis', async (req, res) => {
 
 /* ── Avis de fin d'essai (30 jours) : un seul formulaire pour l'application PassCRPE, Quiz CRPE compris (/avis-essai ;
    l'ancienne page /avis-essai-quizcrpe y redirige). Lien des e-mails Klaviyo : ?email=…
-   Réponses dans avis_trial_passcrpe. Klaviyo : liste « Avis essai PassCRPE », form_trial = true, propriétés avis_essai_*
+   Réponses dans avis_trial_passcrpe. Klaviyo : avis_essai = true (seul repère des répondants, segment « Questionnaire fin d’essai – Ont répondu » ;
+   à croiser avec essai_usage), propriétés avis_essai_*
    (segments marketing) et événement « Avis essai envoyé ». Appel accepté : numéro gardé et calendrier Google Agenda
    (date du rendez-vous : /api/challenge/rdv → avis_essai_date_rdv). ── */
 const AVIS_ESSAI_CHOIX = {
@@ -2510,9 +2510,8 @@ app.post('/api/feedback/trial', async (req, res) => {
   if (emailOk && process.env.KLAVIYO_PRIVATE_API_KEY) {
     const tel = telephone && telephoneE164(telephone);
     try {
-      await klaviyoSubscribePipeline(email, '', '', KLAVIYO_LISTES_AVIS.passcrpe, {}, {}, false);
       await klaviyoSetProperties(email, {
-        form_trial: true, avis_essai_date: dateKlaviyo(Date.now()),
+        avis_essai: true, avis_essai_date: dateKlaviyo(Date.now()),
         avis_essai_note: noteGlobale, avis_essai_note_recommandation: ligne.note_recommandation,
         avis_essai_aide_concrete: ligne.aide_concrete, avis_essai_fonction_utile: pourKlaviyo(ligne.fonction_utile),
         avis_essai_peut_aider_note: peutAider, avis_essai_continuer: ligne.continuer,
@@ -2523,7 +2522,8 @@ app.post('/api/feedback/trial', async (req, res) => {
         avis_essai_relance: pourKlaviyo(ligne.relance), avis_essai_temoignage: !!ligne.temoignage,
       }, tel ? { phone_number: tel } : {});
       await klaviyoEvenement(email, 'Avis essai envoyé', { note: noteGlobale, note_recommandation: ligne.note_recommandation,
-        frein: pourKlaviyo(ligne.frein_souscription), accepte_appel: accepteAppel === true }, {});
+        frein: pourKlaviyo(ligne.frein_souscription), accepte_appel: accepteAppel === true },
+        { avis_essai: true }); // crée le profil s'il n'existait pas encore (réponse avec une autre adresse)
     } catch (e) {
       console.warn('[feedback/trial] Klaviyo :', e.message);
     }
