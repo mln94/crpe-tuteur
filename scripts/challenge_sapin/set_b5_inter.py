@@ -119,22 +119,28 @@ SUJETS.append(b5(N, 'histoire-geographie', 'Histoire-Geographie', 'histoire et g
                ['21 septembre 1792', 'Abolition de la royauté ; début de la Première République'],
                ['21 janvier 1793', 'Exécution de Louis XVI'],
                ['2 décembre 1804', 'Sacre de Napoléon I<super>er</super>']], [4, 12]),
+    ('doc', 'jeu_de_paume', 'Document 2 — Jacques-Louis David, <i>Le Serment du Jeu de paume, le 20 juin 1789</i>, années 1790, '
+            'Paris, musée Carnavalet', 14.5,
+     "grande salle couverte (la salle du Jeu de paume à Versailles) remplie de députés en habits, debout, le bras tendu en signe de "
+     "serment, tournés vers un homme debout sur une table au centre (Bailly) qui lit le serment ; au premier plan, trois hommes "
+     "s’enlacent (un moine, un prêtre et un pasteur) ; en haut, des spectateurs aux fenêtres et un rideau soulevé par le vent."),
     ('q', '1.1', "Expliquer pourquoi Louis XVI convoque les états généraux en 1789. <i>(2 points)</i>"),
-    ('q', '1.2', "Montrer, à partir des événements de l’été 1789, que la Révolution met fin à la monarchie absolue et à la société "
+    ('q', '1.2', "Montrer, à partir des événements de l’été 1789 et du document 2, que la Révolution met fin à la monarchie absolue et à la société "
                  "d’ordres. <i>(3 points)</i>"),
     ('q', '1.3', "Présenter les grandes étapes qui conduisent de la monarchie constitutionnelle à l’Empire, et citer deux "
                  "réalisations durables de Napoléon Bonaparte. <i>(3 points)</i>"),
     ('h', 'Partie 2 – Analyse de documents pédagogiques (6 points)'),
-    ('p', "<b>Document 2 — Frise chronologique réalisée par un groupe d’élèves de CM1 (recopiée)</b>"),
+    ('p', "<b>Document 3 — Frise chronologique réalisée par un groupe d’élèves de CM1 (recopiée)</b>"),
     ('liste', ["1789 : prise de la Bastille, le roi est guillotiné.", "26 août 1789 : Déclaration des droits de l’homme et du citoyen.",
                "1792 : Napoléon devient empereur.", "1804 : le Code civil."]),
     ('q', '2.1', "Repérer les erreurs de la frise et formuler, pour chacune, une hypothèse sur son origine. <i>(3 points)</i>"),
     ('q', '2.2', "En quoi la construction d’une frise chronologique aide-t-elle les élèves à se repérer dans le temps ? Quelles "
                  "difficultés présente-t-elle (échelle, durée, simultanéité) ? <i>(3 points)</i>"),
     ('h', 'Partie 3 – Conception d’une séance (6 points)'),
-    ('p', "En géographie, le programme de CM2 invite à étudier les déplacements des Français au quotidien et au loin."),
-    ('q', '3.1', "Concevoir une séance de géographie de CM2 intitulée « Se déplacer au quotidien » : objectifs, supports (carte, "
-                 "photographie, données), déroulement, différenciation et trace écrite. <i>(6 points)</i>"),
+    ('p', "En géographie, le programme de CM1 (« La diversité des modes de vie dans le monde ») comprend le thème « Se "
+          "déplacer » : comment se déplace-t-on dans le monde ?"),
+    ('q', '3.1', "Concevoir une séance de géographie de CM1 intitulée « Se déplacer au quotidien, ici et ailleurs » : objectifs, "
+                 "supports (carte, photographie, données), déroulement, différenciation et trace écrite. <i>(6 points)</i>"),
     ('fin',)]))
 
 # ════════════════════════════ EMC ════════════════════════════
@@ -154,7 +160,7 @@ SUJETS.append(b5(N, 'emc', 'EMC', 'enseignement moral et civique', EX_APP, [
     ('q', '1.3', "Définir la notion de stéréotype et expliquer pourquoi l’école doit lutter contre les stéréotypes de genre. "
                  "<i>(3 points)</i>"),
     ('h', 'Partie 2 – Analyse de documents pédagogiques (6 points)'),
-    ('p', "<b>Document 3 — Propos d’élèves de CE2 recueillis lors d’un « quoi de neuf ? » (rédigés pour ce sujet)</b>"),
+    ('p', "<b>Document 3 — Propos d’élèves de CM1 recueillis lors d’un « quoi de neuf ? » (rédigés pour ce sujet)</b>"),
     ('liste', ["Léo : « Le foot, c’est pour les garçons. Les filles, elles ne savent pas jouer. »",
                "Inès : « Moi je joue au foot le mercredi, et je marque des buts. »",
                "Samuel : « Ma maman est pompier. »", "Jade : « Mais non, c’est un métier de garçon ! »"]),
@@ -162,7 +168,8 @@ SUJETS.append(b5(N, 'emc', 'EMC', 'enseignement moral et civique', EX_APP, [
                  "prendre appui ? <i>(3 points)</i>"),
     ('q', '2.2', "Comment l’enseignant doit-il réagir sur le moment ? Justifier. <i>(3 points)</i>"),
     ('h', 'Partie 3 – Conception d’une séance (6 points)'),
-    ('q', '3.1', "Concevoir une séance d’EMC pour une classe de CE2 visant à déconstruire un stéréotype de genre lié aux métiers ou "
+    ('q', '3.1', "Concevoir une séance d’EMC pour une classe de CM1 (thème « L’égalité dans la dignité ») visant à déconstruire "
+                 "un stéréotype de genre lié aux métiers ou "
                  "aux loisirs : objectifs, supports, déroulement, place de la discussion et trace écrite. <i>(6 points)</i>"),
     ('fin',)]))
 

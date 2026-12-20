@@ -54,8 +54,8 @@ SUJETS.append(sujet('francais', 'Francais', EP1, 'Partie A – Français',
      ('h', 'A.3 – Expression écrite (10 points)'),
      ('p', "Dans ce passage, l’arrivée d’un nouveau pensionnaire bouleverse l’ordre familier de l’école et fascine aussitôt le "
            "narrateur. En vous appuyant sur ce texte, sur vos lectures et sur votre expérience, vous vous demanderez en quoi "
-           "l’arrivée d’un nouvel élève constitue un enjeu pour la classe et comment l’enseignant peut en faire une occasion "
-           "d’apprendre à vivre ensemble."),
+           "l’arrivée d’un personnage inconnu peut bouleverser un groupe et susciter la fascination, dans la vie comme dans "
+           "la littérature."),
      ('p', "Vous rédigerez un texte argumenté et structuré d’une quarantaine de lignes. La qualité de la langue (syntaxe, "
            "orthographe, lexique) sera prise en compte dans l’évaluation."),
      ('fin',)]))
@@ -154,8 +154,8 @@ SUJETS.append(sujet('histoire-geographie', 'Histoire-Geographie', EP2, 'Domaine 
                   "Résistance ? Donner deux exemples de formes de résistance. <i>(2,5 points)</i>"),
      ('q', '2.3', "En vous appuyant sur le document 2, montrer que la Libération est aussi un moment de refondation de la démocratie "
                   "en France. Citer une autre mesure prise à la Libération. <i>(2 points)</i>"),
-     ('q', '2.4', "Indiquer, en quelques lignes, comment vous pourriez aborder la Seconde Guerre mondiale avec des élèves de CM2, "
-                  "à partir d’une trace de la mémoire de la guerre dans la commune (plaque, nom de rue, monument). <i>(1,5 point)</i>"),
+     ('q', '2.4', "Définir la collaboration d’État et citer deux exemples de la participation du régime de Vichy à la persécution "
+                  "des Juifs de France. <i>(1,5 point)</i>"),
      ('h', 'Partie 3 – Géographie : le tourisme d’hiver en montagne (7 points)'),
      ('p', "<b>Document 3 — Une station de sports d’hiver des Alpes du Nord (présentation rédigée pour ce sujet)</b>"),
      ('p', "Créée dans les années 1960 sur un alpage presque désert, la station accueille aujourd’hui plus de 30 000 lits "
@@ -163,21 +163,29 @@ SUJETS.append(sujet('histoire-geographie', 'Histoire-Geographie', EP2, 'Domaine 
            "neige, parkings et commerces se concentrent au pied des pistes, à 1 800 m d’altitude. L’hiver, la route d’accès est "
            "saturée le samedi, jour des arrivées et des départs. Les hivers moins enneigés conduisent la commune à développer de "
            "nouvelles activités : randonnée, VTT, séminaires d’entreprise, festivals d’été."),
-     ('q', '3.1', "Identifier dans le document 3 les aménagements liés au tourisme et les acteurs qui ont pu en décider. "
+     ('doc', 'avoriaz', 'Document 4 — Avoriaz (Haute-Savoie), station de sports d’hiver créée à la fin des années 1960, vers '
+             '1 800 m d’altitude : vue aérienne en été', 13,
+      "photographie aérienne en été : au premier plan, une station compacte d’immeubles de résidence de plusieurs étages, "
+      "construite sur un replat en bord de falaise ; des routes, des parkings et quelques équipements ; à l’arrière-plan, des "
+      "versants boisés et des sommets alpins sans neige."),
+     ('doc', 'france_relief', 'Document 5 — Carte du relief de la France métropolitaine', 11,
+      "carte de la France métropolitaine en relief, sans noms : les reliefs élevés apparaissent en teintes brunes et blanches "
+      "(Alpes à l’est, Pyrénées au sud-ouest, Massif central au centre-sud, Jura, Vosges, Corse), les plaines en vert."),
+     ('q', '3.1', "Identifier dans les documents 3 et 4 les aménagements liés au tourisme et les acteurs qui ont pu en décider. "
                   "<i>(2 points)</i>"),
      ('q', '3.2', "Expliquer les contrastes de peuplement et d’activité que connaît une station au cours de l’année. "
                   "<i>(1,5 point)</i>"),
      ('q', '3.3', "Montrer que le changement climatique remet en question le modèle de ces stations. Quelles adaptations sont "
                   "envisagées ? <i>(2 points)</i>"),
-     ('q', '3.4', "Proposer une activité de géographie pour une classe de CM1 (thème « Se loger, travailler, se cultiver, avoir des "
-                  "loisirs en France ») à partir de ce type de lieu : supports, consigne et trace écrite. <i>(1,5 point)</i>"),
+     ('q', '3.4', "À l’aide du document 5, localiser les Alpes du Nord, puis nommer et localiser les cinq autres grands massifs "
+                  "montagneux de la France métropolitaine. <i>(1,5 point)</i>"),
      ('fin',)]))
 
 # ════════════════════════════ EMC ════════════════════════════
 SUJETS.append(sujet('emc', 'EMC', EP2, 'Domaine – Enseignement moral et civique', DUREE_D,
     'Seconde épreuve d’admissibilité — Enseignement moral et civique', [PRES_EP2],
     [('Partie 1 – Les libertés et leurs limites', '6 points'), ('Partie 2 – Lutter contre le harcèlement', '7 points'),
-     ('Partie 3 – S’engager à l’école', '7 points')],
+     ('Partie 3 – S’engager pour l’intérêt général', '7 points')],
     [('titre', 'Domaine – Enseignement moral et civique'),
      ('p', "Répondre de façon concise et précise aux questions suivantes."),
      ('h', 'Partie 1 – Les libertés et leurs limites (6 points)'),
@@ -207,15 +215,15 @@ SUJETS.append(sujet('emc', 'EMC', EP2, 'Domaine – Enseignement moral et civiqu
      ('q', '2.2', "Expliquer pourquoi le rôle des témoins est déterminant dans la lutte contre le harcèlement. <i>(1,5 point)</i>"),
      ('q', '2.3', "Présenter deux actions qu’une école peut mettre en place pour prévenir le harcèlement et y répondre. "
                   "<i>(2 points)</i>"),
-     ('q', '2.4', "Proposer une séance d’EMC pour une classe de CM1 visant à faire comprendre les conséquences des moqueries "
-                  "répétées : objectif, support, déroulement. <i>(1,5 point)</i>"),
-     ('h', 'Partie 3 – S’engager à l’école (7 points)'),
+     ('q', '2.4', "Qu’est-ce que le cyberharcèlement ? En quoi se distingue-t-il du harcèlement « hors ligne » ? Indiquer le numéro "
+                  "national gratuit permettant de signaler une situation de harcèlement. <i>(1,5 point)</i>"),
+     ('h', 'Partie 3 – S’engager pour l’intérêt général (7 points)'),
      ('q', '3.1', "Qu’est-ce que s’engager ? Donner trois exemples d’engagement, l’un à l’école, l’autre dans la commune, le dernier "
                   "dans une association. <i>(2 points)</i>"),
-     ('q', '3.2', "L’élection des délégués de classe permet de faire vivre les principes de la démocratie. Lesquels ? Comment "
-                  "organiser une élection respectant ces principes ? <i>(2,5 points)</i>"),
-     ('q', '3.3', "Un conseil d’élèves souhaite réduire le gaspillage à la cantine. Décrire comment l’enseignant peut accompagner ce "
-                  "projet, de la proposition des élèves jusqu’à l’évaluation de ses effets. <i>(2,5 points)</i>"),
+     ('q', '3.2', "L’élection des délégués de classe permet de faire vivre les principes de la démocratie. Lesquels ? Quelles règles "
+                  "garantissent la sincérité d’un scrutin en France ? <i>(2,5 points)</i>"),
+     ('q', '3.3', "Définir l’intérêt général. Montrer, à partir de l’exemple de la lutte contre le gaspillage alimentaire "
+                  "(loi du 11 février 2016), comment l’engagement des citoyens et la loi y contribuent. <i>(2,5 points)</i>"),
      ('fin',)]))
 
 # ════════════════════════════ SCIENCES ET TECHNOLOGIE ════════════════════════════
@@ -224,17 +232,17 @@ SUJETS.append(sujet('sciences-technologie', 'Sciences-Technologie', EP2, 'Domain
     [('1 – La matière (physique-chimie)', '6 points'), ('2 – Le vivant (sciences de la vie et de la Terre)', '8 points'),
      ('3 – Objets techniques (technologie)', '6 points')],
     [('titre', 'Domaine – Sciences et technologie'),
-     ('p', "<b>L’hiver à l’école.</b> En janvier, une classe de CM1-CM2 profite du froid pour mener plusieurs séances de sciences "
-           "et technologie."),
+     ('p', "<b>L’hiver, un laboratoire.</b> Le froid de janvier offre de nombreuses occasions d’observer et de comprendre des "
+           "phénomènes scientifiques et techniques."),
      ('h', '1 – La matière (6 points)'),
-     ('q', '1.1', "Un élève remplit à ras bord une petite bouteille en plastique avec 500 g d’eau, la ferme et la place une nuit au "
+     ('q', '1.1', "On remplit à ras bord une petite bouteille en plastique avec 500 g d’eau, la ferme et la place une nuit au "
                   "congélateur. Le lendemain, la bouteille est déformée. Nommer le changement d’état observé et indiquer à quelle "
                   "température il se produit sous la pression atmosphérique normale. <i>(1,5 point)</i>"),
-     ('q', '1.2', "Quelle est la masse de la glace obtenue ? Justifier, puis proposer une expérience simple permettant aux élèves de le "
+     ('q', '1.2', "Quelle est la masse de la glace obtenue ? Justifier, puis décrire une expérience simple permettant de le "
                   "vérifier. <i>(1,5 point)</i>"),
      ('q', '1.3', "La masse volumique de l’eau liquide est de 1 g/cm³, celle de la glace de 0,92 g/cm³. Calculer le volume occupé "
                   "par l’eau puis par la glace, et expliquer la déformation de la bouteille. <i>(1,5 point)</i>"),
-     ('q', '1.4', "Un élève affirme : « On met du sel sur les routes parce que le sel réchauffe la neige. » Expliquer pourquoi "
+     ('q', '1.4', "On entend souvent dire : « On met du sel sur les routes parce que le sel réchauffe la neige. » Expliquer pourquoi "
                   "cette conception est erronée et ce que permet réellement le sel. <i>(1,5 point)</i>"),
      ('h', '2 – Le vivant (8 points)'),
      ('p', "<b>Document 1 — Quelques animaux en hiver (données simplifiées)</b>"),
@@ -248,18 +256,28 @@ SUJETS.append(sujet('sciences-technologie', 'Sciences-Technologie', EP2, 'Domain
                   "<i>(2 points)</i>"),
      ('q', '2.2', "Expliquer en quoi l’hibernation du hérisson lui permet de survivre à une période où la nourriture manque. "
                   "<i>(2 points)</i>"),
-     ('q', '2.3', "La classe veut montrer que la graine de haricot a besoin d’eau pour germer. Décrire un protocole expérimental "
-                  "adapté au cycle 3 (matériel, conditions, témoin) et les résultats attendus. <i>(2,5 points)</i>"),
-     ('q', '2.4', "Un élève pense que « les arbres sont morts en hiver puisqu’ils n’ont plus de feuilles ». Proposer une démarche "
-                  "permettant de faire évoluer cette conception. <i>(1,5 point)</i>"),
+     ('doc', 'germination', 'Document 2 — La germination d’une graine de haricot (planche de Gaston Bonnier, fin du '
+             'XIX<super>e</super> siècle)', 5,
+      "planche botanique ancienne en noir et blanc : en haut, une graine de haricot ouverte en deux montrant les cotylédons, "
+      "la radicule, la tigelle et la gemmule ; en dessous, un haricot germé avec ses racines, sa tige, ses deux cotylédons qui "
+      "verdissent et ses premières feuilles."),
+     ('q', '2.3', "À l’aide du document 2, nommer les parties de la graine et indiquer ce que devient chacune lors de la germination. "
+                  "Décrire ensuite un protocole expérimental, avec un témoin, permettant de montrer que la graine a besoin d’eau "
+                  "pour germer, et les résultats attendus. <i>(2,5 points)</i>"),
+     ('q', '2.4', "Les arbres à feuilles caduques perdent leurs feuilles en automne. Expliquer comment ils passent l’hiver et "
+                  "montrer qu’ils ne sont pas morts. <i>(1,5 point)</i>"),
      ('h', '3 – Objets techniques (6 points)'),
-     ('p', "Pour une sortie à vélo, la classe étudie la transmission d’un vélo : le pédalier entraîne un plateau de 48 dents relié "
+     ('doc', 'velo', 'Document 3 — Transmission d’un vélo : chaîne et pignons de la roue arrière', 9,
+      "photographie en gros plan : une chaîne de vélo engrenée sur une cassette de plusieurs pignons dentés de tailles "
+      "différentes, fixés sur le moyeu de la roue arrière."),
+     ('p', "On étudie la transmission d’un vélo : le pédalier entraîne un plateau de 48 dents relié "
            "par une chaîne à un pignon de 16 dents, solidaire de la roue arrière. Le diamètre de la roue est de 70 cm."),
      ('q', '3.1', "Combien de tours la roue arrière effectue-t-elle quand le cycliste fait un tour de pédalier ? Le plateau et le "
                   "pignon tournent-ils dans le même sens ? <i>(2 points)</i>"),
      ('q', '3.2', "Calculer la distance parcourue par le vélo pour un tour de pédalier. Arrondir au centimètre. <i>(2 points)</i>"),
-     ('q', '3.3', "Proposer une activité de cycle 3 permettant aux élèves de découvrir le rôle de la chaîne et des roues dentées "
-                  "dans la transmission du mouvement. <i>(2 points)</i>"),
+     ('q', '3.3', "Pour gravir une côte, le cycliste place la chaîne sur un pignon de 24 dents. Calculer le nouveau nombre de tours "
+                  "de roue par tour de pédalier, puis expliquer pourquoi ce choix facilite la montée et ce qu’il fait perdre. "
+                  "<i>(2 points)</i>"),
      ('fin',)]))
 
 # ════════════════════════════ ARTS ════════════════════════════
@@ -270,15 +288,16 @@ SUJETS.append(sujet('arts', 'Arts', EP2, 'Domaine – Arts', DUREE_D,
      ('h', '2.1 Arts plastiques – Représenter l’hiver (7 points)'),
      ('p', "Pieter BRUEGEL l’Ancien (vers 1525-1569), <i>Les Chasseurs dans la neige</i>, 1565, huile sur bois, 117 × 162 cm, "
            "Vienne, Kunsthistorisches Museum."),
-     ('p', "<i>Description de l’œuvre (reproduction non fournie) : au premier plan à gauche, trois chasseurs et leurs chiens "
-           "rentrent, de dos, en haut d’une colline enneigée, près d’une auberge devant laquelle on attise un feu. La pente mène "
-           "vers une vallée où des villageois patinent et jouent sur des étangs gelés. Des arbres nus rythment la composition en "
-           "diagonale. À l’arrière-plan se dressent des montagnes aux sommets acérés, sous un ciel gris-vert ; un oiseau noir "
-           "plane au-dessus de la vallée. La palette est réduite au blanc, aux bruns et aux verts froids.</i>"),
+     ('doc', 'bruegel_chasseurs', 'Document 1 — Pieter Bruegel l’Ancien, <i>Les Chasseurs dans la neige</i>, 1565', 14,
+      "au premier plan à gauche, trois chasseurs et leurs chiens rentrent, de dos, en haut d’une colline enneigée, près d’une "
+      "auberge devant laquelle on attise un feu. La pente mène vers une vallée où des villageois patinent et jouent sur des "
+      "étangs gelés. Des arbres nus rythment la composition en diagonale. À l’arrière-plan se dressent des montagnes aux "
+      "sommets acérés, sous un ciel gris-vert ; un oiseau noir plane au-dessus de la vallée. La palette est réduite au blanc, "
+      "aux bruns et aux verts froids."),
      ('q', 'a.', "Analyser les choix plastiques du peintre (composition, couleurs, plans, point de vue) et montrer comment ils "
                  "rendent sensible le froid de l’hiver. <i>(4 points)</i>"),
-     ('q', 'b.', "Proposer une situation de pratique plastique pour une classe de cycle 3 à partir de cette œuvre : consigne, "
-                 "contraintes, matériel et éléments de verbalisation. <i>(3 points)</i>"),
+     ('q', 'b.', "Situer cette œuvre dans son contexte artistique (la peinture flamande du XVI<super>e</super> siècle), puis "
+                 "expliquer ce qu’est la perspective atmosphérique et la repérer dans le tableau. <i>(3 points)</i>"),
      ('h', '2.2 Éducation musicale (7 points)'),
      ('p', "Antonio VIVALDI (1678-1741), <i>L’Hiver</i>, concerto pour violon n° 4 en fa mineur, extrait des <i>Quatre Saisons</i> "
            "(<i>Le Quattro Stagioni</i>), publié en 1725. Premier mouvement : <i>Allegro non molto</i>."),
@@ -286,15 +305,18 @@ SUJETS.append(sujet('arts', 'Arts', EP2, 'Domaine – Arts', DUREE_D,
                  "« musique à programme » et citer un autre exemple d’œuvre de ce type. <i>(2 points)</i>"),
      ('q', 'b.', "Quels éléments musicaux (tempo, nuances, timbres, répétitions, notes répétées) un compositeur peut-il employer pour "
                  "évoquer le froid, le vent ou le grelottement ? <i>(2 points)</i>"),
-     ('q', 'c.', "Proposer une séance d’écoute active de ce mouvement pour une classe de cycle 2 : objectifs, déroulement, "
-                 "vocabulaire visé et prolongement possible. <i>(3 points)</i>"),
+     ('q', 'c.', "Définir les termes « concerto », « soliste » et « tutti », puis expliquer comment ils s’articulent dans un "
+                 "concerto de l’époque baroque. <i>(3 points)</i>"),
      ('h', '2.3 Histoire des arts (6 points)'),
+     ('doc', 'monet_pie', 'Document 2 — Claude Monet, <i>La Pie</i>, 1868-1869, huile sur toile, Paris, musée d’Orsay', 13,
+      "un paysage de campagne enneigé baigné de lumière : une barrière de bois et une petite porte en treillis au premier plan, "
+      "sur laquelle est perchée une pie noire ; des ombres bleutées s’étirent sur la neige ; à l’arrière-plan, une maison et des "
+      "arbres couverts de neige."),
      ('q', 'a.', "Claude Monet a peint <i>La Pie</i> (1868-1869, Paris, musée d’Orsay) en plein air, dans la neige. Comparer "
                  "brièvement la manière dont Bruegel et Monet représentent l’hiver, en les situant dans leur époque. "
                  "<i>(3 points)</i>"),
-     ('q', 'b.', "Construire un parcours d’éducation artistique et culturelle sur le thème « Les saisons dans les arts » pour une "
-                 "classe de cycle 3, associant trois œuvres de domaines différents, une rencontre et une pratique. "
-                 "<i>(3 points)</i>"),
+     ('q', 'b.', "Présenter l’impressionnisme (dates, principaux artistes, sujets, techniques) et montrer en quoi <i>La Pie</i>, "
+                 "peinte avant la première exposition du groupe, en annonce déjà les recherches. <i>(3 points)</i>"),
      ('fin',)]))
 
 # ════════════════════════════ ANGLAIS ════════════════════════════
@@ -323,6 +345,6 @@ SUJETS.append(sujet('anglais', 'Anglais', EP2, 'Domaine – Langue vivante : ang
      ('p', "Answer both questions in English (about 120 words in all)."),
      ('q', '1.', "Holidays are over and pupils are back at school. Write a short text describing a book or a story that kept you "
                  "company as a child, and explain why it mattered to you. <i>(5 points)</i>"),
-     ('q', '2.', "How could you use a simplified version of <i>A Christmas Carol</i> with a year 5 (CM2) class to discover "
-                 "Christmas traditions in English-speaking countries? Describe one activity. <i>(5 points)</i>"),
+     ('q', '2.', "Do you think a story like <i>A Christmas Carol</i> can still change the way people behave today? Give your "
+                 "opinion and support it with examples. <i>(5 points)</i>"),
      ('fin',)]))

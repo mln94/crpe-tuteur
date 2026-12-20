@@ -121,7 +121,8 @@ SUJETS.append(b5(N, 'histoire-geographie', 'Histoire-Geographie', 'histoire et g
     ('q', '2.2', "Proposer une nouvelle série de questions conduisant les élèves à présenter le document 2, à le comprendre et à "
                  "en mesurer la portée. <i>(3 points)</i>"),
     ('h', 'Partie 3 – Conception d’une séquence (6 points)'),
-    ('q', '3.1', "Le programme de CM2 comprend le thème « Le temps de la République ». Concevoir une séquence de trois à quatre "
+    ('q', '3.1', "Le programme de CM2 comprend le thème « Vers une France républicaine : la II<super>e</super> République "
+                 "(1848-1852) et la III<super>e</super> République de 1870 à 1914 ». Concevoir une séquence de trois à quatre "
                  "séances sur l’école de la République sous Jules Ferry : objectifs, documents (textes, photographies de classe, "
                  "cahier d’écolier), activités, place d’une éventuelle visite (musée de l’école) et évaluation. <i>(6 points)</i>"),
     ('fin',)]))

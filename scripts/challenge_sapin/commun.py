@@ -81,3 +81,33 @@ def b5(niveau, cle, matiere, libelle, exercices, blocs, **k):
     return sujet('5', niveau, cle, matiere, EP3, f'Épreuve écrite d’application – {libelle}', B5_DUREE,
                  f'Épreuve écrite d’application — {libelle}', [B5_PRES_APP], exercices,
                  [('titre', f'Épreuve écrite d’application – {libelle}')] + blocs, **k)
+
+
+# ── Figure : la Terre aux deux solstices (axe incliné de 23,5° toujours dans la même direction) ──
+def saisons(w, h):
+    import math
+    from reportlab.graphics.shapes import Drawing, Line, String, Circle, Ellipse, Wedge
+    from reportlab.lib import colors
+    N = colors.HexColor('#111111'); G = colors.HexColor('#999999')
+    d = Drawing(w, h)
+    cx, cy = w / 2, h / 2 - 4
+    d.add(Ellipse(cx, cy, w / 2 - 50, h / 2 - 34, fillColor=None, strokeColor=G, strokeWidth=0.8, strokeDashArray=[3, 3]))
+    d.add(Circle(cx, cy, 20, fillColor=colors.HexColor('#f5c542'), strokeColor=N, strokeWidth=0.8))
+    d.add(String(cx, cy - 34, 'Soleil', fontName='Arial-Bold', fontSize=9, textAnchor='middle'))
+    r, a = 15, math.radians(23.5)
+    for x, lab, jour_droite in ((cx - (w / 2 - 50), 'Solstice de juin', True), (cx + (w / 2 - 50), 'Solstice de décembre', False)):
+        # moitié éclairée tournée vers le Soleil
+        d.add(Circle(x, cy, r, fillColor=colors.HexColor('#3d6fb6'), strokeColor=N, strokeWidth=0.8))
+        d.add(Wedge(x, cy, r, -90, 90, fillColor=colors.HexColor('#cfe0f5'), strokeColor=None) if jour_droite
+              else Wedge(x, cy, r, 90, 270, fillColor=colors.HexColor('#cfe0f5'), strokeColor=None))
+        # axe des pôles : pôle Nord incliné vers la droite aux deux positions (direction fixe dans l'espace) ;
+        # en juin (Terre à gauche du Soleil) l'hémisphère nord est tourné vers le Soleil, en décembre il s'en détourne
+        dx, dy = (r + 9) * math.sin(a), (r + 9) * math.cos(a)
+        d.add(Line(x - dx, cy - dy, x + dx, cy + dy, strokeColor=N, strokeWidth=1.1))
+        d.add(String(x + dx + 2, cy + dy + 3, 'N', fontName='Arial-Bold', fontSize=8, textAnchor='middle'))
+        ex, ey = r * math.cos(a), -r * math.sin(a)   # équateur, perpendiculaire à l'axe
+        d.add(Line(x - ex, cy - ey, x + ex, cy + ey, strokeColor=N, strokeWidth=0.6, strokeDashArray=[2, 2]))
+        d.add(String(x, cy - r - 24, lab, fontName='Arial', fontSize=9, textAnchor='middle'))
+    d.add(String(w - 4, 4, 'Schéma sans échelle. Axe des pôles incliné de 23,5° ; pointillés = équateur ; partie claire = côté éclairé.', fontName='Arial-Italic',
+                 fontSize=8, textAnchor='end'))
+    return d
