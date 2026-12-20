@@ -2343,6 +2343,18 @@ const ABONNEMENT_AVANTAGES = {
 };
 const dateLongue = d => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 const prixFr = p => `${String(p).replace('.00', '').replace('.', ',')} €`;
+// Acceptation des CGV et renonciation au droit de rétractation (contenu numérique, art. L221-28 13°) : obligatoire avant tout paiement
+function CaseCgv({ coche, onChange, abonnement = false }) {
+  return (
+    <label className="flex items-start gap-2.5 mt-3 cursor-pointer select-none">
+      <input type="checkbox" checked={coche} onChange={e => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600" />
+      <span className="text-[12.5px] text-gray-600 leading-snug">
+        J’accepte les <a href="/conditions-generales-de-vente" target="_blank" rel="noopener" className="text-indigo-600 underline">conditions générales de vente</a>.
+        Je demande l’accès immédiat aux contenus{abonnement ? ' payés' : ''} et je reconnais perdre mon droit de rétractation dès cet accès.
+      </span>
+    </label>
+  );
+}
 let sdkAbonnement = null;
 function chargerSdkAbonnement(clientId) {
   if (window.paypalAbo?.Buttons) return Promise.resolve(window.paypalAbo);
@@ -2362,6 +2374,7 @@ function chargerSdkAbonnement(clientId) {
 // Choix de la formule puis boutons PayPal / carte. info : réponse de /api/abonnement ; onAbonne : abonnement actif
 function AbonnementOffres({ info, onAbonne, compact = false }) {
   const [choix, setChoix] = useState('passcrpe');
+  const [cgv, setCgv] = useState(false);
   const [sdk, setSdk] = useState(null);
   const [erreur, setErreur] = useState(null);
   const [envoi, setEnvoi] = useState(false);
@@ -2371,13 +2384,14 @@ function AbonnementOffres({ info, onAbonne, compact = false }) {
     chargerSdkAbonnement(info.client_id).then(setSdk, e => setErreur(e.message));
   }, [info?.disponible, info?.client_id]);
   useEffect(() => {
-    if (!sdk || !zone.current || envoi) return;
+    if (!zone.current) return;
     zone.current.innerHTML = '';
+    if (!sdk || envoi || !cgv) return;
     const b = sdk.Buttons({
       style: { layout: 'vertical', shape: 'pill', color: 'blue', label: 'subscribe', height: 45 },
       createSubscription: async () => {
         setErreur(null);
-        const x = await quizApi('/api/abonnement/creer', { method: 'POST', body: JSON.stringify({ formule: choix }) });
+        const x = await quizApi('/api/abonnement/creer', { method: 'POST', body: JSON.stringify({ formule: choix, cgv: true }) });
         return x.id;
       },
       onApprove: async (data) => {
@@ -2393,7 +2407,7 @@ function AbonnementOffres({ info, onAbonne, compact = false }) {
     });
     b.render(zone.current).catch(() => {});
     return () => { try { b.close(); } catch { /* déjà fermé */ } };
-  }, [sdk, choix, envoi]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sdk, choix, envoi, cgv]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!info) return <p className="text-sm text-gray-400">Chargement des formules…</p>;
   if (!info.disponible) return <p className="text-sm text-gray-600">Les abonnements ouvrent très bientôt. Une question ? <b>contact@passcrpe.fr</b></p>;
   const o = info.offres.find(x => x.formule === choix);
@@ -2423,9 +2437,11 @@ function AbonnementOffres({ info, onAbonne, compact = false }) {
         {debut ? <>Premier prélèvement le <b>{dateLongue(debut)}</b>{info.essai_fin && Math.abs(Date.parse(debut) - info.essai_fin) < 86400000 ? ', à la fin de votre mois d’essai' : ''} : rien n’est prélevé avant.</> : 'Premier prélèvement aujourd’hui, puis chaque mois.'}{' '}
         Résiliable à tout moment depuis « Mon compte ».
       </p>
+      <CaseCgv coche={cgv} onChange={setCgv} abonnement />
       <div className="mt-3 max-w-sm">
         {envoi ? <p className="text-sm text-indigo-700">Activation de votre abonnement…</p> : <div ref={zone} />}
-        {!sdk && !erreur && <p className="text-xs text-gray-400">Chargement du paiement sécurisé PayPal…</p>}
+        {!cgv && !envoi && <p className="text-xs text-gray-400">Cochez la case ci-dessus pour afficher le paiement sécurisé PayPal.</p>}
+        {cgv && !sdk && !erreur && <p className="text-xs text-gray-400">Chargement du paiement sécurisé PayPal…</p>}
       </div>
       {erreur && <p className="mt-2 text-sm text-red-600">{erreur}</p>}
     </div>
@@ -9026,6 +9042,7 @@ function ExamenPacksView({ onRetour, initial }) {
   const [choix, setChoix] = useState(initial || 5);
   const [paye, setPaye] = useState(null);
   const [paiement, setPaiement] = useState(false);
+  const [cgv, setCgv] = useState(false);
   const [sdkPret, setSdkPret] = useState(!!window.paypal?.Buttons);
   const zonePaypal = useRef(null), zoneCarte = useRef(null);
   useEffect(() => { quizApi('/api/examens/packs').then(setD, e => setErreur(e.message)); }, []);
@@ -9036,9 +9053,10 @@ function ExamenPacksView({ onRetour, initial }) {
     return () => { clearInterval(i); clearTimeout(t); };
   }, [sdkPret]);
   useEffect(() => {
-    if (!sdkPret || !d || paye || !zonePaypal.current) return;
+    if (!zonePaypal.current) return;
     zonePaypal.current.innerHTML = ''; if (zoneCarte.current) zoneCarte.current.innerHTML = '';
-    const createOrder = async () => { setErreur(null); const x = await quizApi('/api/examens/paypal/create-order', { method: 'POST', body: JSON.stringify({ nb: choix }) }); return x.id; };
+    if (!sdkPret || !d || paye || !cgv) return;
+    const createOrder = async () => { setErreur(null); const x = await quizApi('/api/examens/paypal/create-order', { method: 'POST', body: JSON.stringify({ nb: choix, cgv: true }) }); return x.id; };
     const onApprove = async (data) => {
       setPaiement(true);
       try {
@@ -9055,7 +9073,7 @@ function ExamenPacksView({ onRetour, initial }) {
     ];
     boutons.forEach(([b, z]) => { if (z && b.isEligible()) b.render(z); });
     return () => boutons.forEach(([b]) => { try { b.close(); } catch { /* déjà fermé */ } });
-  }, [sdkPret, d, choix, paye]);
+  }, [sdkPret, d, choix, paye, cgv]);
   const p = d?.packs.find(x => x.nb === choix);
   const eur = (v) => `${String(v).replace('.', ',')} €`;
   const carte = 'bg-white border border-gray-200 rounded-[18px] px-5 py-[18px] mb-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]';
@@ -9095,7 +9113,9 @@ function ExamenPacksView({ onRetour, initial }) {
             <li>Les sujets s'ajoutent à votre compte, sans date limite, et restent utilisables même sans abonnement.</li>
             <li>Vous choisissez chaque sujet (matière et niveau) au moment de le commencer.</li>
           </ul>
+          <CaseCgv coche={cgv} onChange={setCgv} />
           <div className="mt-4 max-w-sm space-y-2">
+            {!cgv && <p className="text-xs text-gray-400">Cochez la case ci-dessus pour afficher le paiement.</p>}
             {paiement && <p className="text-sm text-indigo-700">Confirmation du paiement…</p>}
             <div ref={zonePaypal} />
             <div ref={zoneCarte} />

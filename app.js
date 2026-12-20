@@ -302,6 +302,7 @@ app.post('/api/abonnement/creer', async (req, res) => {
     if (!user) return res.status(401).json({ error: 'Connexion requise.' });
     const formule = req.body?.formule;
     if (!ABONNEMENT_OFFRES[formule]) return res.status(400).json({ error: 'Formule inconnue.' });
+    if (req.body?.cgv !== true) return res.status(400).json({ error: 'Acceptez les conditions générales de vente pour continuer.' });
     const plans = await abonnementPlans();
     if (!plans) return res.status(503).json({ error: 'Les abonnements ne sont pas encore ouverts. Réessayez plus tard.' });
     const abo = await abonnementDuCompte(user.id);
@@ -311,7 +312,7 @@ app.post('/api/abonnement/creer', async (req, res) => {
       ...(debut ? { start_time: debut } : {}), subscriber: { email_address: user.email },
       application_context: { brand_name: 'PassCRPE', locale: 'fr-FR', shipping_preference: 'NO_SHIPPING', user_action: 'SUBSCRIBE_NOW' } } });
     const { error } = await supabaseAdmin.from('abonnements').upsert({ paypal_subscription_id: s.id, user_id: user.id, formule, statut: s.status || 'APPROVAL_PENDING',
-      debut_facturation: debut, updated_at: new Date().toISOString() }, { onConflict: 'paypal_subscription_id' });
+      debut_facturation: debut, cgv_acceptees_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: 'paypal_subscription_id' });
     if (error) throw new Error(error.message);
     res.json({ id: s.id });
   } catch (err) {
@@ -1707,6 +1708,7 @@ app.post('/api/examens/paypal/create-order', async (req, res) => {
     if (!user) return res.status(401).json({ error: 'Connexion requise.' });
     const nb = Number(req.body?.nb), pack = EXAMEN_PACKS[nb];
     if (!pack) return res.status(400).json({ error: 'Pack inconnu.' });
+    if (req.body?.cgv !== true) return res.status(400).json({ error: 'Acceptez les conditions générales de vente pour continuer.' });
     const abonne = await examenAbonne(user.id), montant = abonne ? pack.abonne : pack.prix;
     const accessToken = await getPaypalAccessToken();
     const orderRes = await fetch(`${PAYPAL_API_BASE}/v2/checkout/orders`, {
@@ -1717,7 +1719,7 @@ app.post('/api/examens/paypal/create-order', async (req, res) => {
     });
     const order = await orderRes.json();
     if (!orderRes.ok) throw new Error(order.message || 'Erreur PayPal');
-    const { error } = await supabaseAdmin.from('examens_achats').insert({ user_id: user.id, email: String(user.email || '').toLowerCase(), nb_sujets: nb,
+    const { error } = await supabaseAdmin.from('examens_achats').insert({ user_id: user.id, email: String(user.email || '').toLowerCase(), nb_sujets: nb, cgv_acceptees_at: new Date().toISOString(),
       montant, remise_abonne: abonne, paypal_order_id: order.id });
     if (error) throw new Error(error.message);
     res.json({ id: order.id });

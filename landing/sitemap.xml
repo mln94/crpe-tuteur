@@ -268,6 +268,18 @@
     <priority>0.2</priority>
   </url>
   <url>
+    <loc>https://www.passcrpe.fr/mentions-legales</loc>
+    <lastmod>2026-10-12</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.2</priority>
+  </url>
+  <url>
+    <loc>https://www.passcrpe.fr/conditions-generales-de-vente</loc>
+    <lastmod>2026-10-12</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.2</priority>
+  </url>
+  <url>
     <loc>https://www.passcrpe.fr/blog/rapport-jury-crpe-2025-conseils</loc>
     <lastmod>2026-10-16</lastmod>
     <changefreq>monthly</changefreq>

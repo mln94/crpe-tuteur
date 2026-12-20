@@ -73,6 +73,8 @@
     { "source": "/outils/entraineur-crpe", "destination": "/entraineur-crpe.html" },
     { "source": "/outils/entraineur-crpe/rapport/:token", "destination": "/entraineur-rapport.html" },
     { "source": "/politique-de-confidentialite", "destination": "/politique-de-confidentialite.html" },
+    { "source": "/mentions-legales", "destination": "/mentions-legales.html" },
+    { "source": "/conditions-generales-de-vente", "destination": "/conditions-generales-de-vente.html" },
     { "source": "/admin-support", "destination": "/admin-support.html" },
     { "source": "/admin", "destination": "/app/index.html" },
     { "source": "/nouvelle-app", "destination": "/app/index.html" }
