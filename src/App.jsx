@@ -10645,7 +10645,7 @@ function AppContent({ authUser }) {
       <SerieFete serie={serieJours} />
       <TopBar progress={tuteurProgress} serie={serieJours} cibleJour={NOUVELLE_APP && objectif && tuteurProgress ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).tuteurJour : null} />
       <div
-        className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${showMathBanqueView || showBanqueView ? 'min-[1100px]:max-w-[1240px]' : activeTab === 'parcours' && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : activeTab === 'epreuves' ? 'min-[1100px]:max-w-[1240px]' : 'min-[1100px]:max-w-[900px]'}`}
+        className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${showMathBanqueView || showBanqueView ? 'min-[1100px]:max-w-[1240px]' : activeTab === 'parcours' && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : 'min-[1100px]:max-w-[900px]'}`}
       >
         <SeanceBarre progress={tuteurProgress} />
         <SeancePause />
