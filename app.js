@@ -71,7 +71,7 @@ async function markUserPaid(userId, email, ref) {
   }
 }
 
-// Déblocage du Quiz CRPE (profils_utilisateurs.quizcrpe_paye) + Klaviyo quiz_paid ; appelée par la capture et par le webhook
+// Déblocage du Quiz CRPE (profils_utilisateurs.quizcrpe_paye) + Klaviyo quiz_date_paid (et formule passcrpe_quiz si PassCRPE déjà payé) ; appelée par la capture et par le webhook
 async function markQuizPaid(userId, ref, email) {
   const { data: avant } = await supabaseAdmin.from('profils_utilisateurs').select('quizcrpe_paye, crpe_paid, email').eq('user_id', userId).maybeSingle();
   if (avant?.quizcrpe_paye) return; // déjà débloqué (capture puis webhook pour le même paiement)
@@ -83,7 +83,7 @@ async function markQuizPaid(userId, ref, email) {
     let e = email;
     if (!e) e = avant?.email;
     if (!e) { const { data } = await supabaseAdmin.auth.admin.getUserById(userId); e = data?.user?.email; }
-    if (e) await klaviyoSetProperties(e, { quiz_paid: true, quiz_date_paid: dateKlaviyo(Date.now()), ...(avant?.crpe_paid ? { formule: 'passcrpe_quiz' } : {}) });
+    if (e) await klaviyoSetProperties(e, { quiz_date_paid: dateKlaviyo(Date.now()), ...(avant?.crpe_paid ? { formule: 'passcrpe_quiz' } : {}) });
   } catch (err) {
     console.error('[markQuizPaid] Klaviyo sync échouée (accès débloqué quand même) :', err.message);
   }
@@ -234,8 +234,7 @@ async function abonnementAppliquerAcces(userId) {
     const actif = actifs.find(a => ABONNEMENT_ACTIF.has(a.statut)) || actifs[0];
     if (email) await klaviyoSetProperties(email, { formule: actif ? actif.formule : crpe ? (quiz ? 'passcrpe_quiz' : 'passcrpe') : 'aucune',
       abonnement_statut: actif ? (ABONNEMENT_ACTIF.has(actif.statut) ? 'actif' : 'resilie') : 'aucun',
-      abonnement_prochaine_echeance: actif?.statut === 'ACTIVE' && actif.prochaine_echeance ? dateKlaviyo(actif.prochaine_echeance) : null,
-      ...(actif ? { quiz_paid: quiz } : {}) });
+      abonnement_prochaine_echeance: actif?.statut === 'ACTIVE' && actif.prochaine_echeance ? dateKlaviyo(actif.prochaine_echeance) : null });
   } catch (err) { console.warn('[abonnement] Klaviyo :', err.message); }
 }
 // État d'un abonnement lu chez PayPal, enregistré dans abonnements, puis accès recalculé
