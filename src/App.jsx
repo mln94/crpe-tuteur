@@ -8789,15 +8789,11 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
                   const etat = s.commence ? 'commence' : s.bloque ? 'bloque' : 'dispo';
                   return (
                     <button key={s.id} onClick={() => choisir(s, m)} title={etat === 'bloque' ? (d.ouvert ? 'Ajoutez un sujet avec un pack' : 'Inclus dans l’abonnement') : undefined}
-                      className={`min-w-0 text-left rounded-xl border-[1.5px] px-2.5 py-2 transition-colors ${etat === 'commence' ? 'border-indigo-400 bg-indigo-50/60 hover:bg-indigo-50' : etat === 'dispo' ? 'border-gray-200 bg-white hover:border-indigo-300' : 'border-dashed border-gray-200 bg-gray-50 text-gray-400'}`}>
-                      {/* Badge « Commencé » renvoyé à la ligne si la carte est étroite, sans déborder */}
+                      className={`min-w-0 text-left rounded-xl border-[1.5px] px-2.5 py-2 transition-colors ${etat === 'commence' ? 'border-indigo-600 ring-1 ring-indigo-600 bg-indigo-50/60 hover:bg-indigo-50' : etat === 'dispo' ? 'border-gray-200 bg-white hover:border-indigo-300' : 'border-dashed border-gray-200 bg-gray-50 text-gray-400'}`}>
+                      {/* Sujet commencé : case entourée en bleu, sans badge ; 🔒 renvoyé à la ligne si la carte est étroite */}
                       <span className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
                         <span className={`text-[13px] font-bold ${etat === 'bloque' ? 'text-gray-400' : 'text-gray-900'}`}>{s.libelle_niveau}</span>
-                        {etat !== 'dispo' && (
-                          <span className={`text-[10.5px] font-bold rounded-full px-1.5 py-px whitespace-nowrap ${etat === 'commence' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-500'}`}>
-                            {etat === 'commence' ? 'Commencé' : '🔒'}
-                          </span>
-                        )}
+                        {etat === 'bloque' && <span className="text-[10.5px] font-bold rounded-full px-1.5 py-px whitespace-nowrap bg-gray-100 text-gray-500">🔒</span>}
                       </span>
                       <span className="block text-[11.5px] text-gray-500 mt-0.5 leading-snug">
                         {s.commence ? `${s.nb_analyses} / ${d.max_analyses} corrigées${s.meilleure_note != null ? ` · ${examenNote(s.meilleure_note)} / 20` : ''} · Continuer →`
