@@ -581,7 +581,28 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
     // Numérotation selon le parcours : les questions affichées pour cette personne, dans l'ordre (l'e-mail n'est pas compté)
     const numerotees = () => activeQuestions().filter(x => !x.intro);
     function numero(q) { return numerotees().indexOf(q) + 1; }
-    function nbQuestions() { return numerotees().length; }
+    // Total stable : les questions déjà débloquées ne suffisent pas (le total grimperait en cours de route, « 1 sur 11 »
+    // puis « 2 sur 18 ») ; pour chaque question encore sans réponse, on retient la réponse qui ouvre le plus de questions
+    // (parcours le plus long possible). Le total ne peut ensuite que baisser quand une réponse ferme une branche.
+    function nbQuestions() {
+      const simulees = [];
+      const essais = q => q.values ? (q.type === 'checkbox' ? [[], ...q.values.map(v => [v])] : q.values)
+        : ['text', 'textarea'].includes(q.type) ? ['', 'x'] : [];
+      try {
+        for (const q of QUESTIONS) {
+          if (q.id in answers || (q.conditional && !q.conditional())) continue;
+          let meilleur, max = -1;
+          for (const v of essais(q)) {
+            answers[q.id] = v;
+            const n = numerotees().length;
+            if (n > max) { max = n; meilleur = v; }
+          }
+          if (max < 0) continue;
+          answers[q.id] = meilleur; simulees.push(q.id);
+        }
+        return numerotees().length;
+      } finally { simulees.forEach(id => delete answers[id]); }
+    }
 
     /* ── Rendu d'une question ── */
     function renderQuestion(q, idx, total) {
