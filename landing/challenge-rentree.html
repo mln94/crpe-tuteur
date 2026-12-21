@@ -1199,6 +1199,7 @@ function showClosed() {
     $("confirme-text").textContent = "Essayez de vous connecter avec votre adresse e-mail et votre mot de passe : si votre adresse n'est pas encore validée, un nouvel e-mail de confirmation vous est envoyé automatiquement.";
   }
   document.querySelector("main").hidden = true;
+  masquerBoutonsInscription();
   $("confirme").hidden = false;
   window.scrollTo({ top: 0 });
 })();
@@ -1346,8 +1347,14 @@ if (sb && !location.hash.includes("access_token") && !location.hash.includes("er
   }).catch(() => {});
 }
 
+// Page de confirmation ou de bienvenue : la personne est déjà inscrite, les boutons « Je m'inscris » (en-tête, pied de page) sont masqués
+function masquerBoutonsInscription() {
+  document.querySelectorAll('header a[href="#inscription"], footer a[href="#inscription"]').forEach(a => { a.hidden = true; });
+}
+
 function showThanks(firstName) {
   document.querySelector("main").hidden = true;
+  masquerBoutonsInscription();
   $("thanks-title").textContent = `Bienvenue dans le challenge, ${firstName} !`;
   // Tant que le lien du groupe n'est pas renseigné, le bouton est masqué
   if (CHALLENGE.FACEBOOK_GROUP_URL.includes("VOTRE_GROUPE")) $("fb-link").hidden = true;
