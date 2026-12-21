@@ -639,7 +639,7 @@ const CHALLENGES = {
   // « La copie de la rentrée » : 6 → 19 janvier 2027 (page /challenge-rentree, ancienne adresse /on-range-le-sapin redirigée), inscriptions jusqu'au 6 janvier 0 h 01
   'sapin-copie-janvier-2027': { nom: 'La copie de la rentrée', liste: 'Uk5Q2J',
     finInscriptions: new Date('2027-01-06T00:01:00+01:00'), confirmation: 'https://www.passcrpe.fr/challenge-rentree',
-    parcours: 'challengesapinjanvier27', dateFinKlaviyo: '2027-01-19T22:59:59Z',
+    parcours: 'challengerentreejanvier27', dateFinKlaviyo: '2027-01-19T22:59:59Z',
     // Arrivée des sujets (6 janvier, 8 h) : déclenche le flux Klaviyo à date (tableau de bord ouvert le 3 à 8 h, sujets le 6 à 8 h)
     dateDebutKlaviyo: '2027-01-06T11:00:00Z',
     // 6 sujets à rendre : maths, français et une 3e matière obligatoire, chacun en niveaux intermédiaire et difficile
@@ -900,7 +900,7 @@ const CHALLENGE_REPONSES_FIN = new Date('2026-12-22T23:59:59+01:00');
 // inscrite à plusieurs challenges garde les données de chacun. Seules propriétés générales : participe_challenge,
 // nb_challenges_inscrits, dernier_challenge, dernier_challenge_date.
 const CHALLENGE_SLUG = 'copie-parfaite-noel-2026';
-const CHALLENGE_PREFIXES = { 'copie-parfaite-noel-2026': 'copie_parfaite_12_2026', 'sapin-copie-janvier-2027': 'sapin_copie_01_2027' };
+const CHALLENGE_PREFIXES = { 'copie-parfaite-noel-2026': 'copie_parfaite_12_2026', 'sapin-copie-janvier-2027': 'challenge_rentree_01_2027' };
 const challengePrefixe = slug => CHALLENGE_PREFIXES[slug] || String(slug).replace(/-/g, '_');
 const cp = k => `${challengePrefixe(CHALLENGE_SLUG)}_${k}`;
 const CHALLENGE_DATE_FIN_KLAVIYO = '2026-12-22T22:59:59Z';
