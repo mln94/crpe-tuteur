@@ -514,13 +514,13 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       },
       {
         id: 'pack_sujets', type: 'radio', required: true,
-        label: 'Trouvez-vous intéressant de pouvoir télécharger des packs de sujets blancs du CRPE, enrichis régulièrement de nouveaux sujets, et de les faire corriger par l\'IA autant de fois que vous le souhaitez, comme pendant le challenge ?',
+        label: 'Trouvez-vous intéressant de pouvoir générer autant de sujets blancs du CRPE que vous le souhaitez, et de les faire corriger par l\'IA comme pendant le challenge ?',
         options: ['Oui, beaucoup', 'Plutôt oui', 'Plutôt non', 'Non, pas du tout'],
         values: ['oui_beaucoup', 'plutot_oui', 'plutot_non', 'non'],
       },
       {
         id: 'pack_pourquoi_pas', type: 'radio',
-        label: 'Pourquoi ces packs de sujets corrigés par l\'IA ne vous intéressent-ils pas ?',
+        label: 'Pourquoi générer des sujets blancs à volonté, corrigés par l\'IA, ne vous intéresse-t-il pas ?',
         options: ['Je préfère les annales officielles', 'Je ne fais pas confiance à une correction par l\'IA', 'J\'ai déjà assez de sujets', 'Autre'],
         values: ['annales_officielles', 'confiance_ia', 'assez_sujets', '__autre__'],
         hasOther: true,
@@ -528,14 +528,14 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       },
       {
         id: 'pack_prix', type: 'radio', required: true,
-        label: 'Pour un pack de 10 sujets blancs d\'une même matière (par exemple 10 sujets de mathématiques), corrigés par l\'IA, quel prix vous semblerait le plus juste ?',
-        options: ['Moins de 10 €', 'Entre 10 et 20 €', 'Entre 20 et 30 €', 'Entre 30 et 50 €', 'Plus de 50 €'],
+        label: 'Pour générer des sujets blancs à volonté, corrigés par l\'IA, quel prix par mois vous semblerait le plus juste ?',
+        options: ['Moins de 10 € par mois', 'Entre 10 et 20 € par mois', 'Entre 20 et 30 € par mois', 'Entre 30 et 50 € par mois', 'Plus de 50 € par mois'],
         values: ['moins_10', '10_20', '20_30', '30_50', 'plus_50'],
         conditional: () => ['oui_beaucoup', 'plutot_oui'].includes(answers['pack_sujets']),
       },
       {
         id: 'pack_matiere', type: 'radio',
-        label: 'Pour quelle matière voudriez-vous un pack de sujets en premier ?',
+        label: 'Pour quelle matière voudriez-vous générer des sujets en premier ?',
         options: ['Français', 'Mathématiques', 'Histoire-géographie', 'Sciences et technologie', 'EMC', 'Arts', 'Anglais'],
         values: ['francais', 'maths', 'histoire_geographie', 'sciences_technologie', 'emc', 'arts', 'anglais'],
         conditional: () => ['oui_beaucoup', 'plutot_oui'].includes(answers['pack_sujets']),
