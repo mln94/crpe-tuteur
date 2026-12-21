@@ -514,7 +514,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       },
       {
         id: 'pack_sujets', type: 'radio', required: true,
-        label: 'Trouvez-vous intéressant de pouvoir télécharger des packs de sujets blancs du CRPE, enrichis régulièrement de nouveaux sujets, et de les faire corriger par l\'IA comme pendant le challenge ?',
+        label: 'Trouvez-vous intéressant de pouvoir télécharger des packs de sujets blancs du CRPE, enrichis régulièrement de nouveaux sujets, et de les faire corriger par l\'IA autant de fois que vous le souhaitez, comme pendant le challenge ?',
         options: ['Oui, beaucoup', 'Plutôt oui', 'Plutôt non', 'Non, pas du tout'],
         values: ['oui_beaucoup', 'plutot_oui', 'plutot_non', 'non'],
       },
@@ -527,25 +527,18 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
         conditional: () => ['plutot_non', 'non'].includes(answers['pack_sujets']),
       },
       {
+        id: 'pack_prix', type: 'radio', required: true,
+        label: 'Pour un pack de 10 sujets blancs d\'une même matière (par exemple 10 sujets de mathématiques), corrigés par l\'IA, quel prix vous semblerait le plus juste ?',
+        options: ['Moins de 10 €', 'Entre 10 et 20 €', 'Entre 20 et 30 €', 'Entre 30 et 50 €', 'Plus de 50 €'],
+        values: ['moins_10', '10_20', '20_30', '30_50', 'plus_50'],
+        conditional: () => ['oui_beaucoup', 'plutot_oui'].includes(answers['pack_sujets']),
+      },
+      {
         id: 'pack_matiere', type: 'radio',
         label: 'Pour quelle matière voudriez-vous un pack de sujets en premier ?',
         options: ['Français', 'Mathématiques', 'Histoire-géographie', 'Sciences et technologie', 'EMC', 'Arts', 'Anglais'],
         values: ['francais', 'maths', 'histoire_geographie', 'sciences_technologie', 'emc', 'arts', 'anglais'],
         conditional: () => ['oui_beaucoup', 'plutot_oui'].includes(answers['pack_sujets']),
-      },
-      {
-        id: 'pack_payant', type: 'radio', required: true,
-        label: 'Ce service, identique au challenge mais à faire à votre rythme et régulièrement (de nouveaux sujets blancs, corrigés par l\'IA), vous intéresserait-il sous forme de pack payant ?',
-        options: ['Oui', 'Peut-être, selon le prix', 'Non'],
-        values: ['oui', 'selon_prix', 'non'],
-        conditional: () => ['oui_beaucoup', 'plutot_oui'].includes(answers['pack_sujets']),
-      },
-      {
-        id: 'pack_prix', type: 'radio', required: true,
-        label: 'Pour un pack de 10 sujets blancs d\'une même matière (par exemple 10 sujets de mathématiques), corrigés par l\'IA, quel prix vous semblerait le plus juste ?',
-        options: ['Moins de 10 €', 'Entre 10 et 20 €', 'Entre 20 et 30 €', 'Entre 30 et 50 €', 'Plus de 50 €'],
-        values: ['moins_10', '10_20', '20_30', '30_50', 'plus_50'],
-        conditional: () => ['oui_beaucoup', 'plutot_oui'].includes(answers['pack_sujets']) && ['oui', 'selon_prix'].includes(answers['pack_payant']),
       },
       {
         id: 'correction_type', type: 'radio',
