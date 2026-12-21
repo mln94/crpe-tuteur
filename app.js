@@ -776,7 +776,9 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     tentatives_crpe: tentatives, sujet_optionnel: sujetOptionnel,
     ...(profil.concours ? { concours: profil.concours } : {}), ...(profil.academie ? { academie: profil.academie } : {}),
     ...(profil.annee_examen ? { annee_crpe: profil.annee_examen } : {}),
-    ...(profil.domaines ? { domaines: profil.domaines } : {}), // 3 domaines de l'épreuve d'application (formulaire de janvier)
+    // 3 domaines de l'épreuve d'application (formulaire de janvier), sauf concours qui n'en ont pas (externe Bac + 5, premier
+    // concours interne), même si le compte PassCRPE en garde d'un ancien choix
+    ...(profil.domaines && !CONCOURS_SANS_DOMAINES.has(profil.concours) ? { domaines: profil.domaines } : {}),
     ...(garderConsentements && dejaInscrit ? {} : { consent_conseils: newsletter, consent_partenaires: partenaires }),
     ...(userId ? { user_id: userId } : {}),
   }, { onConflict: 'challenge,email' });
@@ -1027,6 +1029,7 @@ const challengeApplicationADemander = (p, meta) => !!p && !p.apercu &&
 // 3 domaines de l'épreuve écrite d'application (CRPE Bac + 3) choisis parmi 4, dans le compte (user_metadata.domaines),
 // comme sur /quizapp et dans l'app : demandés aux Bac + 3 qui ne les ont pas, et à ceux dont le concours est inconnu (si Bac + 3)
 const DOMAINES_ECRIT = ['hg', 'sciences', 'arts', 'lv'];
+const CONCOURS_SANS_DOMAINES = new Set(['Concours externe et externe spécial — Bac+5', 'Premier concours interne']); // comme SANS_DOMAINES de /challenge-rentree
 const domainesValides = d => Array.isArray(d) && d.length === 3 && new Set(d).size === 3 && d.every(k => DOMAINES_ECRIT.includes(k));
 const domainesADemander = meta => !domainesValides(meta?.domaines) && (estBac3(meta?.concours, meta) || !CONCOURS_VALIDES.has(meta?.concours));
 const challengeProfilManque = (k, meta) => k === 'tentatives_crpe' ? !/^[0-3]$/.test(String(meta?.tentatives_crpe ?? ''))
