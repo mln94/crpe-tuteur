@@ -756,6 +756,17 @@ footer .wrap { padding-block: 28px; display: flex; flex-wrap: wrap; justify-cont
             </select>
             <span class="err" id="df-concours-err"></span>
           </div>
+          <div class="field" id="df-domaines-field" hidden>
+            <span class="label-like" id="df-domaines-lbl">Vos 3 domaines d'application</span>
+            <span class="hint">En plus du français et des mathématiques, choisissez 3 domaines parmi ces 4.</span>
+            <div class="domaines" role="group" aria-labelledby="df-domaines-lbl">
+              <label class="choice"><input type="checkbox" name="df-domaine" value="hg"><span>🌍 Histoire-géographie et EMC</span></label>
+              <label class="choice"><input type="checkbox" name="df-domaine" value="sciences"><span>🔬 Sciences et technologie</span></label>
+              <label class="choice"><input type="checkbox" name="df-domaine" value="arts"><span>🎨 Arts</span></label>
+              <label class="choice"><input type="checkbox" name="df-domaine" value="lv"><span>🇬🇧 Langue vivante (anglais)</span></label>
+            </div>
+            <span class="err" id="df-domaines-err"></span>
+          </div>
           <div class="row">
             <div class="field" id="df-academie-field" hidden>
               <label for="df-academie">Académie</label>
@@ -1232,6 +1243,7 @@ async function dejaAfficherFormulaire(session) {
   $("df-concours-field").hidden = !!m.concours;
   $("df-academie-field").hidden = !!m.academie;
   $("df-annee-field").hidden = !!m.annee_examen;
+  dfMajDomaines();
   if (m.telephone && !$("df-phone").value) $("df-phone").value = m.telephone;
   // Déjà participant·e : on reprend son téléphone et son sujet
   try {
@@ -1287,6 +1299,18 @@ $("deja-login").addEventListener("submit", async (e) => {
   }
 });
 
+/* Domaines d'application pour un compte existant : demandés seulement si son concours en a et qu'ils manquent au compte */
+const dfCasesDomaines = () => [...document.querySelectorAll('input[name="df-domaine"]')];
+const dfDomainesAuCompte = () => Array.isArray(dejaMeta().domaines) && dejaMeta().domaines.length === 3;
+const dfDomainesDemandes = () => domainesRequis(dejaMeta().concours || $("df-concours").value) && !dfDomainesAuCompte();
+function dfMajDomaines() {
+  $("df-domaines-field").hidden = !dfDomainesDemandes();
+  const n = dfCasesDomaines().filter(x => x.checked).length;
+  dfCasesDomaines().forEach(x => { x.disabled = !x.checked && n >= 3; x.parentNode.classList.toggle("off", x.disabled); });
+}
+$("df-concours").addEventListener("change", dfMajDomaines);
+dfCasesDomaines().forEach(x => x.addEventListener("change", () => { $("df-domaines-err").textContent = ""; dfMajDomaines(); }));
+
 $("deja-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("df-error").hidden = true;
@@ -1300,6 +1324,7 @@ $("deja-form").addEventListener("submit", async (e) => {
     academie: m.academie || $("df-academie").value,
     annee_examen: m.annee_examen || $("df-annee").value,
     tentatives_crpe: Number.isInteger(m.tentatives_crpe) ? m.tentatives_crpe : ($("df-tentatives").value === "" ? null : Number($("df-tentatives").value)),
+    ...(dfDomainesDemandes() ? { domaines: dfCasesDomaines().filter(x => x.checked).map(x => x.value) } : {}),
   };
   let ok = setError("df-prenom", d.prenom ? "" : "Indiquez votre prénom.");
   ok = setError("df-nom", d.nom ? "" : "Indiquez votre nom.") && ok;
@@ -1309,6 +1334,7 @@ $("deja-form").addEventListener("submit", async (e) => {
   ok = setError("df-annee", d.annee_examen ? "" : "Indiquez l'année où vous passez le CRPE.") && ok;
   ok = setError("df-sujet", d.sujet_optionnel ? "" : "Choisissez votre 3e matière.") && ok;
   ok = setError("df-tentatives", d.tentatives_crpe !== null ? "" : "Indiquez combien de fois vous avez déjà passé le CRPE.") && ok;
+  if (d.domaines) { $("df-domaines-err").textContent = d.domaines.length === 3 ? "" : "Choisissez 3 domaines."; ok = d.domaines.length === 3 && ok; }
   if (!ok) { const bad = $("deja-form").querySelector('[aria-invalid="true"]'); if (bad) bad.focus(); return; }
   const btn = $("df-submit"), label = btn.textContent;
   btn.disabled = true; btn.textContent = "Enregistrement…";
