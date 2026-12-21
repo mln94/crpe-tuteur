@@ -168,14 +168,14 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     <div id="attente" hidden tabindex="-1">
       <p class="hand" id="attente-hand">C'est noté !</p>
       <h1 id="attente-titre">Votre tableau de bord ouvre bientôt</h1>
-      <p class="intro">Vous êtes bien inscrit·e au challenge « La copie de la rentrée ». Revenez ici à l'ouverture : vos 6 sujets blancs y apparaîtront.</p>
+      <p class="intro">Vous êtes bien inscrit·e au challenge « La copie de la rentrée ». Revenez ici à l'ouverture : vos sujets blancs y apparaîtront.</p>
       <div class="soon">
         <div class="stamp" id="stamp"><span>le</span><b>3 janv.</b><span>8 h</span></div>
         <p id="attente-texte">Votre tableau de bord ouvre le <b>3 janvier à 8 h</b>, et vos sujets y arrivent le <b>6 janvier à 8 h</b>.</p>
       </div>
       <ul class="dates">
         <li id="d-ouverture"><b>3 janv., 8 h</b><span>Ouverture du tableau de bord</span></li>
-        <li id="d-sujets"><b>6 janv., 8 h</b><span>Vos 6 sujets arrivent : top départ !</span></li>
+        <li id="d-sujets"><b>6 janv., 8 h</b><span>Vos sujets arrivent : top départ !</span></li>
         <li><b>6 → 18 janv.</b><span>Répondez, vérifiez, retravaillez (4 vérifications par matière)</span></li>
         <li><b>19 janv.</b><span>Rapport détaillé et certificat de complétion</span></li>
       </ul>
@@ -214,7 +214,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
   var CHALLENGE_SLUG = "sapin-copie-janvier-2027";
   var OUVERTURE = new Date("2027-01-03T08:00:00+01:00");
   var SUJETS = new Date("2027-01-06T08:00:00+01:00");
-  var MATIERES = { "histoire-geographie": "Histoire-géographie", emc: "Enseignement moral et civique", anglais: "Anglais (langue vivante)",
+  var MATIERES = { "histoire-geographie": "histoire-géographie et EMC", emc: "histoire-géographie et EMC", anglais: "Anglais (langue vivante)",
     "sciences-technologie": "Sciences et technologie", arts: "Arts" };
   var $ = function (id) { return document.getElementById(id); };
   var sb = window.supabase.createClient("https://zqwcermgfvcusuwjfviz.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpxd2Nlcm1nZnZjdXN1d2pmdml6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxNzkzMDYsImV4cCI6MjA4ODc1NTMwNn0.2QjrNafsARpnIA605-hh3jZWjMxZoyQzGTC3LL99Wr8");
@@ -240,7 +240,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
       $("attente-hand").textContent = "Bienvenue !";
       $("attente-titre").textContent = "Votre tableau de bord est ouvert";
       $("stamp").innerHTML = "<span>le</span><b>6 janv.</b><span>8 h</span>";
-      $("attente-texte").innerHTML = "Vos 6 sujets blancs arrivent ici le <b>6 janvier à 8 h</b>. D'ici là, rejoignez le groupe d'entraide.";
+      $("attente-texte").innerHTML = "Vos sujets blancs arrivent ici le <b>6 janvier à 8 h</b>. D'ici là, rejoignez le groupe d'entraide.";
       $("d-sujets").classList.add("now");
     } else {
       $("d-ouverture").classList.add("now");
@@ -257,7 +257,11 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     } catch (err) { j = {}; }
     if (!j.inscrit) { voir("non-inscrit"); return; }
     if (j.sujet_optionnel && MATIERES[j.sujet_optionnel]) {
-      $("recap").innerHTML = "Vos 3 matières : <b>mathématiques</b>, <b>français</b> et <b>" + MATIERES[j.sujet_optionnel] + "</b>, chacune en niveau intermédiaire et en niveau difficile.";
+      // Histoire-géographie et EMC : les deux matières, soit 8 sujets (6 pour les autres choix)
+      var hg = j.sujet_optionnel === "histoire-geographie" || j.sujet_optionnel === "emc";
+      $("recap").innerHTML = hg
+        ? "Vos matières : <b>mathématiques</b>, <b>français</b>, <b>histoire-géographie</b> et <b>EMC</b>, chacune en niveau intermédiaire et en niveau difficile, soit 8 sujets."
+        : "Vos 3 matières : <b>mathématiques</b>, <b>français</b> et <b>" + MATIERES[j.sujet_optionnel] + "</b>, chacune en niveau intermédiaire et en niveau difficile, soit 6 sujets.";
       $("recap").hidden = false;
     }
     majAttente();

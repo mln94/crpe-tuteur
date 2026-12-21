@@ -643,10 +643,16 @@ const CHALLENGES = {
     // Arrivée des sujets (6 janvier, 8 h) : déclenche le flux Klaviyo à date (tableau de bord ouvert le 3 à 8 h, sujets le 6 à 8 h)
     dateDebutKlaviyo: '2027-01-06T11:00:00Z',
     // 6 sujets à rendre : maths, français et une 3e matière obligatoire, chacun en niveaux intermédiaire et difficile
-    troisiemeObligatoire: true }, // midi (Paris) : Klaviyo ne lit que le jour, l'heure d'envoi est réglée dans le flux
+    troisiemeObligatoire: true, // midi (Paris) : Klaviyo ne lit que le jour, l'heure d'envoi est réglée dans le flux
+    // « Histoire-géographie et EMC » : un seul choix (enregistré histoire-geographie, « emc » y est ramené) qui ouvre les deux
+    // matières, soit 8 sujets à rendre (histoire-géo et EMC, chacun en niveaux intermédiaire et difficile), tous au-delà de 80 %
+    matieresOption: { 'histoire-geographie': ['histoire-geographie', 'emc'] }, regroupementOption: { emc: 'histoire-geographie' } },
 };
 const challengeSlug = v => (CHALLENGES[v] ? v : 'copie-parfaite-noel-2026');
 const CHALLENGE_SUJETS_OPTIONNELS = new Set(['aucun', 'histoire-geographie', 'emc', 'anglais', 'sciences-technologie', 'arts']);
+// 3e matière enregistrée (challenge de janvier : « emc » ramené à « histoire-geographie »), et matières qu'elle ouvre
+const challengeOptionEnregistree = (challenge, v) => CHALLENGES[challenge]?.regroupementOption?.[v] || v;
+const challengeMatieresOption = (challenge, option) => CHALLENGES[challenge]?.matieresOption?.[option] || (option && option !== 'aucun' ? [option] : []);
 // Concours préparé : mêmes libellés que l'app PassCRPE (CONCOURS_LIST de src/App.jsx), qui l'exige pour ouvrir le profil
 const CONCOURS_VALIDES = new Set(['Concours externe et externe spécial — Bac+3', 'Concours externe et externe spécial — Bac+5', 'Troisième concours',
   'Second concours interne et interne spécial (langues régionales)', 'Concours interne exceptionnel', 'Premier concours interne', "Concours spécifiques à l'académie de Mayotte"]);
@@ -834,7 +840,7 @@ app.post('/api/challenge/subscribe', async (req, res) => {
   const tentatives = Number.isInteger(b.tentatives_crpe) && b.tentatives_crpe >= 0 && b.tentatives_crpe <= 3 ? b.tentatives_crpe : null;
   // Challenge de janvier : la 3e matière est obligatoire (6 sujets à rendre), « aucun » est refusé
   const sujetOptionnel = CHALLENGE_SUJETS_OPTIONNELS.has(b.sujet_optionnel)
-    && !(CHALLENGES[challenge].troisiemeObligatoire && b.sujet_optionnel === 'aucun') ? b.sujet_optionnel : null;
+    && !(CHALLENGES[challenge].troisiemeObligatoire && b.sujet_optionnel === 'aucun') ? challengeOptionEnregistree(challenge, b.sujet_optionnel) : null;
   const password = typeof b.password === 'string' ? b.password : '';
   // Facultatifs côté serveur (une page restée ouverte avant la mise à jour ne les envoie pas)
   const profil = profilChallenge(b);
@@ -2219,7 +2225,7 @@ app.post('/api/challenge/participer', async (req, res) => {
   const tentatives = tentativesValide(meta.tentatives_crpe) ? meta.tentatives_crpe : tentativesValide(b.tentatives_crpe) ? b.tentatives_crpe : null;
   // Challenge de janvier : la 3e matière est obligatoire (6 sujets à rendre), « aucun » est refusé
   const sujetOptionnel = CHALLENGE_SUJETS_OPTIONNELS.has(b.sujet_optionnel)
-    && !(CHALLENGES[challenge].troisiemeObligatoire && b.sujet_optionnel === 'aucun') ? b.sujet_optionnel : null;
+    && !(CHALLENGES[challenge].troisiemeObligatoire && b.sujet_optionnel === 'aucun') ? challengeOptionEnregistree(challenge, b.sujet_optionnel) : null;
   if (!email || !prenom || !nom || tentatives === null || !sujetOptionnel)
     return res.status(400).json({ error: 'Données invalides.' });
   const texteCourt = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 150) : null);
