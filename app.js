@@ -796,7 +796,7 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     tentatives_crpe: tentatives,
     [cp('sujet_optionnel')]: sujetOptionnel,
     // Usage de l'outil (0 correction à l'inscription ; recalculé si la personne se réinscrit après avoir déjà fait corriger)
-    ...(challenge === CHALLENGE_SLUG ? challengeUsage((await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', challenge).eq('email', email)).data) : {}),
+    ...challengeUsage((await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', challenge).eq('email', email)).data, challenge),
     ...(profil.concours ? { concours: profil.concours } : {}),
     ...(profil.academie ? { academie: profil.academie } : {}),
     ...(profil.annee_examen ? { annee_examen: profil.annee_examen } : {}),
@@ -1135,18 +1135,28 @@ async function challengeMajCoutsIa(userId) {
     .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', userId);
 }
 // Usage de l'outil de correction, recopié dans Klaviyo pour cibler les campagnes (ex. inscrits qui n'ont encore rien fait corriger) :
-// <challenge>_nb_corrections (nombre de corrections IA), <challenge>_derniere_correction_le (date), <challenge>_sujets_valides (≥ 16 / 20).
-function challengeUsage(lignes) {
-  const avec = (lignes || []).filter(r => Array.isArray(r.analyses) && r.analyses.length);
+// <challenge>_nb_corrections (nombre de corrections IA), <challenge>_derniere_correction_le (date), <challenge>_sujets_valides (≥ 16 / 20),
+// <challenge>_sujets_commences (copies enregistrées), <challenge>_sujets_corriges (au moins une correction),
+// <challenge>_sujets_note_definitive (dernière version utilisée), <challenge>_moyenne_generale (moyenne des meilleures notes de chaque sujet).
+// Mêmes calculs que la vue Supabase challenge_<noel|janvier>_suivi_participants.
+function challengeUsage(lignes, challenge = CHALLENGE_SLUG) {
+  const k = n => `${challengePrefixe(challenge)}_${n}`;
+  const toutes = lignes || [];
+  const avec = toutes.filter(r => Array.isArray(r.analyses) && r.analyses.length);
   const dates = avec.flatMap(r => r.analyses.map(a => a.at).filter(Boolean)).sort();
-  return { [cp('nb_corrections')]: avec.reduce((n, r) => n + r.analyses.length, 0),
-    [cp('derniere_correction_le')]: dates.length ? dateKlaviyo(dates[dates.length - 1]) : null,
-    [cp('sujets_valides')]: avec.filter(r => challengeSujetValide(r)).length };
+  const meilleures = avec.map(r => challengeMeilleureNote(r.analyses)).filter(n => n !== null);
+  return { [k('nb_corrections')]: avec.reduce((n, r) => n + r.analyses.length, 0),
+    [k('derniere_correction_le')]: dates.length ? dateKlaviyo(dates[dates.length - 1]) : null,
+    [k('sujets_valides')]: avec.filter(r => challengeSujetValide(r)).length,
+    [k('sujets_commences')]: toutes.length,
+    [k('sujets_corriges')]: avec.length,
+    [k('sujets_note_definitive')]: avec.filter(r => r.analyses.some(a => a.definitive)).length,
+    [k('moyenne_generale')]: meilleures.length ? Math.round(meilleures.reduce((s, n) => s + n, 0) / meilleures.length * 100) / 100 : null };
 }
-async function challengeMajKlaviyoUsage(userId, email) {
+async function challengeMajKlaviyoUsage(userId, email, challenge = CHALLENGE_SLUG) {
   if (!process.env.KLAVIYO_PRIVATE_API_KEY || !email) return;
-  const { data } = await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', userId);
-  await klaviyoSetProperties(email, challengeUsage(data));
+  const { data } = await supabaseAdmin.from('challenge_reponses').select('sujet, analyses').eq('challenge', challenge).eq('user_id', userId);
+  await klaviyoSetProperties(email, challengeUsage(data, challenge));
 }
 const challengeQuestionsDe = sujet => sujet.questions || CHALLENGE_QUESTIONS[sujet.cle] || (sujet.bonus ? [] : CHALLENGE_COPIE_LIBRE);
 
