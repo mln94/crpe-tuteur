@@ -674,8 +674,7 @@ footer { text-align: center; font-size: .82rem; color: var(--muted); padding: 0 
     if (!f || !f.total) { z.hidden = true; return; }
     z.hidden = false; z.classList.toggle("pret", !!f.fini);
     z.innerHTML = f.fini
-      ? "<p>📄 <b>Votre rapport de fin de challenge est prêt.</b><small>Toutes vos copies, les corrections de l'IA, votre progression et une synthèse personnalisée, à télécharger en PDF.</small></p>" +
-        '<a class="btn" href="/copie-parfaite-noel/rapport">Voir et télécharger mon rapport</a>'
+      ? "<p>📄 <b>Votre bilan personnalisé arrive très bientôt.</b><small>Vos résultats, vos compétences, les erreurs qui reviennent dans vos copies et un plan pour les semaines à venir. Vous recevrez un e-mail dès qu'il sera prêt.</small></p>"
       : "<p>📄 <b>Votre rapport de fin de challenge</b> : " + f.terminees + " / " + f.total + " copies terminées." +
         "<small>Une copie est terminée quand elle est validée (au moins " + f.note_validee + " / 20) ou que ses 4 versions sont utilisées. Votre rapport sera téléchargeable dès que toutes vos copies seront terminées, ou à la fin du challenge le 23 décembre.</small>" +
         '<span class="jauge" style="display:block"><i style="width:' + Math.round(f.terminees / f.total * 100) + '%"></i></span></p>';

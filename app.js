@@ -2012,6 +2012,7 @@ function challengeRapportCopie(c) {
     }),
     bilan: derniere?.bilan || null, priorites: derniere?.priorites || [] };
 }
+const CHALLENGE_RAPPORT_EN_PREPARATION = true;
 app.get('/api/challenge/rapport', async (req, res) => {
   const user = await getAuthenticatedUser(req);
   if (!user) return res.status(401).json({ error: 'Non connecté.' });
@@ -2025,6 +2026,8 @@ app.get('/api/challenge/rapport', async (req, res) => {
     const { data: ins } = await supabaseAdmin.from('challenge_inscriptions').select('rapport, prenom, nom, academie, concours, sujet_optionnel')
       .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id).maybeSingle();
     let rapport = ins?.rapport;
+    // Nouveau format de bilan en préparation : aucun rapport n'est généré par la page en attendant (message « arrive très bientôt »)
+    if (!rapport && CHALLENGE_RAPPORT_EN_PREPARATION) return res.status(403).json({ error: 'Votre bilan personnalisé arrive très bientôt. Vous recevrez un e-mail dès qu’il sera prêt.' });
     if (!rapport) {
       const copies = etat.copies.map(challengeRapportCopie), faites = copies.filter(c => c.versions.length);
       let synthese = null;
