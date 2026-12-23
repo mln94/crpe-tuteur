@@ -6403,9 +6403,6 @@ function SupportView({ authUser, onUnreadChange, preset }) {
           </div>
         </div>
 
-        {preset?.produit === 'quiz' && (
-          <a href="/quizapp" className="inline-block mb-4 text-sm font-semibold text-indigo-600 hover:underline">← Retour au Quiz CRPE</a>
-        )}
 
         {/* Form */}
         <div className="bg-white border border-gray-100 rounded-2xl p-5 mb-6 shadow-sm">
@@ -6765,9 +6762,6 @@ function AncienneSideNav({ active, onChange, unreadSupport = 0, authUser, profil
               </small>
             </span>
           </div>
-          <div className="flex gap-1.5 mt-2.5">
-                        <a href="/quizapp" className="flex-1 text-center whitespace-nowrap py-[7px] px-0.5 rounded-lg border border-gray-200 text-[11.5px] font-bold text-gray-600 no-underline hover:border-indigo-600 hover:text-indigo-700">🎯 Quiz CRPE</a>
-          </div>
         </div>
       )}
     </nav>
@@ -6826,7 +6820,7 @@ function SiteHeader({ authUser, profile, onSupport }) {
     const el = document.createElement('div');
     el.className = 'nav-compte';
     el.innerHTML = `<button type="button" class="nav-compte-btn" aria-haspopup="true" aria-expanded="false"><span class="av">${escHtml((nom[0] || '?').toUpperCase())}</span><span class="nom">${escHtml(nom)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`
-      + '<div class="nav-compte-menu" role="menu"><a href="/app" role="menuitem">🤖 PassCRPE</a><a href="/quizapp" role="menuitem">🎯 Le Quiz CRPE</a></div>';
+      + '<div class="nav-compte-menu" role="menu"><a href="/app" role="menuitem">🤖 PassCRPE</a></div>';
     actions.insertBefore(el, actions.querySelector('.nav-burger'));
     nav.classList.add('connecte');
     const btn = el.querySelector('.nav-compte-btn');
@@ -7820,9 +7814,9 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
   // Erreurs d'accès : test de positionnement à faire, questions gratuites du jour épuisées, connexion
   const blocErreur = erreur && (
     <div className={`${carte} text-center`}>
-      <div className="text-4xl">{erreur.code === 'quota' ? '⏳' : erreur.code === 'paiement' ? '🧭' : '⚠️'}</div>
+      <div className="text-4xl">{erreur.code === 'quota' ? '⏳' : erreur.code === 'paiement' ? '🔒' : '⚠️'}</div>
       <p className="mt-3 text-gray-800 font-semibold">
-        {erreur.code === 'paiement' ? 'Le quiz se débloque après le test de positionnement : 15 minutes pour savoir où vous en êtes, matière par matière.'
+        {erreur.code === 'paiement' ? 'Le quiz est inclus dans l’abonnement PassCRPE + Quiz, et dans le mois d’essai.'
           : erreur.code === 'quota' ? erreur.message
           : erreur.status === 401 ? 'Votre session a expiré : reconnectez-vous.'
           : 'Le quiz n’a pas pu être chargé. Réessayez dans un instant.'}
@@ -7830,7 +7824,7 @@ function QuizView({ authUser, quizCible = null, preset = null, onPresetPris }) {
       {erreur.code === 'quota' && session?.recap?.length > 0 && (
         <button onClick={terminer} className="mt-4 inline-flex min-h-[46px] items-center px-6 rounded-xl bg-indigo-600 text-white font-bold">Voir mon résultat ({session.recap.length} question{session.recap.length > 1 ? 's' : ''})</button>
       )}
-      {erreur.code === 'paiement' && <a href="/quizapp" className="mt-4 inline-flex min-h-[46px] items-center px-6 rounded-xl bg-indigo-600 text-white font-bold no-underline">Faire le test de positionnement →</a>}
+      {erreur.code === 'paiement' && <a href="/app?onglet=profile" className="mt-4 inline-flex min-h-[46px] items-center px-6 rounded-xl bg-indigo-600 text-white font-bold no-underline">Voir les abonnements →</a>}
     </div>
   );
 

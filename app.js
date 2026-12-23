@@ -2799,11 +2799,13 @@ async function quizCompte(req, { frais = false } = {}) {
   // Accès payé : profils_utilisateurs.quizcrpe_paye (source de vérité, modifiable à la main dans Supabase)
   const [{ data: ligne, error: e2 }, { data: profil, error: e3 }] = await Promise.all([
     supabaseAdmin.from('quiz_comptes').select('positionnement, essai_jour, essai_jour_ids, reponses_positionnement').eq('user_id', data.user.id).maybeSingle(),
-    supabaseAdmin.from('profils_utilisateurs').select('quizcrpe_paye').eq('user_id', data.user.id).maybeSingle(),
+    supabaseAdmin.from('profils_utilisateurs').select('quizcrpe_paye, date_debut_essai').eq('user_id', data.user.id).maybeSingle(),
   ]);
   if (e2 || e3) throw new Error((e2 || e3).message);
   const l = ligne || {};
-  const compte = { id: data.user.id, email: data.user.email, positionnement: l.positionnement || null, paid: profil?.quizcrpe_paye === true,
+  const compte = { id: data.user.id, email: data.user.email, positionnement: l.positionnement || null,
+    // Quiz sans limite : formule avec quiz, ou mois d'essai en cours (plus de test de positionnement ni d'essai à 10 questions, 24/12/2026)
+    paid: profil?.quizcrpe_paye === true || (essaiMoisFin(profil?.date_debut_essai) || 0) > Date.now(),
     essaiJour: l.essai_jour || null, essaiJourIds: l.essai_jour_ids || [], reponsesTest: l.reponses_positionnement || [] };
   quizSessions.set(token, { compte, until: Date.now() + 120000 });
   return compte;
@@ -2844,8 +2846,8 @@ async function quizAcces(req, res) {
   try {
     const compte = await quizCompte(req);
     if (!compte) { res.status(401).json({ error: 'Connexion requise.', code: 'connexion' }); return null; }
-    if (compte.paid || compte.positionnement || quizIllimite(compte)) return compte;
-    res.status(402).json({ error: 'Accès réservé aux comptes débloqués.', code: 'paiement' }); return null;
+    if (quizIllimite(compte)) return compte;
+    res.status(402).json({ error: 'Le quiz est inclus dans l\'abonnement PassCRPE + Quiz et pendant le mois d\'essai.', code: 'paiement' }); return null;
   } catch (err) {
     console.error('[quiz/acces]', err.message);
     res.status(500).json({ error: 'Le quiz n\'a pas pu être chargé.' }); return null;
@@ -2872,7 +2874,7 @@ const proprietesTest = (r, lien) => ({ test_positionnement_realise: true, test_p
   ...(lien ? { quiz_rapport_url: lien.url, quiz_rapport_expire: dateKlaviyo(lien.expire) } : {}) });
 // Lien provisoire du rapport de positionnement : jeton aléatoire, valable 7 jours (effacé ensuite par une tâche planifiée Supabase)
 const RAPPORT_JOURS = 7;
-const lienRapport = token => `https://www.passcrpe.fr/quizapp?rapport=${token}`;
+const lienRapport = token => `https://www.passcrpe.fr/app?onglet=quiz&rapport=${token}`; // /quizapp supprimée le 24/12/2026
 
 // Libellé précis d'un thème pour le rapport : le sous-thème du programme, raccourci (« Thème 1 : », détails après « : » ou « ; »)
 function libelleTheme(q) {
@@ -3280,6 +3282,7 @@ async function quizEssaiCompterLot(compte, idsDemandes) {
    Comptes existants : posée au clic sur « Commencer mon mois d'essai » dans l'app (une seule fois par compte).
    Klaviyo : date_debut_essai, formule = essai. ── */
 const ESSAI_MOIS_JOURS = 30;
+const ESSAI_LANCEMENT = '2026-12-31T23:00:00+00:00'; // 1er janvier 2027 à 0 h (Paris) : essai de lancement pour tous les comptes non abonnés
 const essaiMoisFin = debut => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + ESSAI_MOIS_JOURS * 86400000 : null; };
 app.post('/api/passcrpe/mois-essai', async (req, res) => {
   try {
@@ -3585,6 +3588,20 @@ app.get('/api/cron/fin-essai', async (req, res) => {
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Non autorisé.' });
   const essai = req.query.test === '1';
   try {
+    // Essai de lancement : le 1er janvier 2027, tous les comptes non abonnés commencent leur mois d'essai (date posée en base
+    // par la tâche pg_cron essai_lancement_2027 à minuit). Ce jour-là, la date et la formule « essai » sont aussi envoyées à Klaviyo.
+    if (jourParis() === ESSAI_LANCEMENT.slice(0, 10) && !essai && process.env.KLAVIYO_PRIVATE_API_KEY) {
+      const { data: lanc, error: el } = await supabaseAdmin.from('profils_utilisateurs').select('email')
+        .eq('date_debut_essai', ESSAI_LANCEMENT).not('email', 'is', null);
+      if (el) console.error('[fin-essai lancement]', el.message);
+      const emails = [...new Set((lanc || []).map(l => String(l.email).trim().toLowerCase()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))];
+      for (let i = 0; i < emails.length; i += 5000) {
+        const r = await fetch(`${KLAVIYO_API_BASE}/profile-bulk-import-jobs`, { method: 'POST', headers: klaviyoHeaders(),
+          body: JSON.stringify({ data: { type: 'profile-bulk-import-job', attributes: { profiles: { data: emails.slice(i, i + 5000).map(email => ({ type: 'profile',
+            attributes: { email, properties: { date_debut_essai: dateKlaviyo(ESSAI_LANCEMENT), date_fin_essai: dateKlaviyo(essaiMoisFin(ESSAI_LANCEMENT)), formule: 'essai', essai_termine: false } } })) } } } }) });
+        if (!r.ok) console.error('[fin-essai lancement Klaviyo]', r.status, (await r.text()).slice(0, 300));
+      }
+    }
     const maintenant = Date.now(), jour = 86400000;
     const { data: lignes, error } = await supabaseAdmin.from('profils_utilisateurs').select('user_id, date_debut_essai, crpe_paid')
       .is('fin_essai_notifiee_at', null)
