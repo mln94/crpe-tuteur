@@ -1966,7 +1966,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   // Suivi Tag Manager des inscriptions faites sur cette page (événement sign_up_quizcrpe)
   window.SIGNUP_PARCOURS = 'quizcrpe';
   // Après la connexion : page « Mes outils » (tuteur IA ou quiz)
-  window.AFTER_LOGIN_URL = '/espace';
+  window.AFTER_LOGIN_URL = '/app';
   window.SIGNUP_SUCCESS_MESSAGE = '✓ Compte créé ! Confirmez votre adresse en cliquant sur le lien envoyé à {email} (pensez aux spams) : il vous ramènera ici, sur le Quiz CRPE.';
   // Lien de l'e-mail de confirmation : retour sur cette page, avec la même fenêtre de confirmation que l'accueil
   window.EMAIL_REDIRECT_URL = 'https://www.passcrpe.fr/quizcrpe';
@@ -2211,7 +2211,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     if (window.AFTER_LOGIN_URL) { window.location.href = window.AFTER_LOGIN_URL; return; }
     const isDev   = window.location.port === '3001';
     // En ligne : page « Mes outils » pour choisir le tuteur IA ou le quiz (un seul compte)
-    const appBase = isDev ? 'http://localhost:5173' : '/espace';
+    const appBase = isDev ? 'http://localhost:5173' : '/app';
 
     if (isDev && session) {
       /* Dev : landing page sur port 3001, app Vite sur port 5173.

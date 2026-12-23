@@ -1392,7 +1392,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       el.innerHTML = '<button type="button" class="nav-compte-btn" aria-haspopup="true" aria-expanded="false"><span class="av">' + esc((nom[0] || '?').toUpperCase()) + '</span><span class="nom">' + esc(nom) +
         '</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' +
         '<div class="nav-compte-menu" role="menu">' +
-        '<a href="/espace" role="menuitem">🏠 Mon espace</a><a href="/app" role="menuitem">🤖 PassCRPE</a><a href="/quizapp" role="menuitem">🎯 Le Quiz CRPE</a></div>';
+        '<a href="/app" role="menuitem">🤖 PassCRPE</a><a href="/quizapp" role="menuitem">🎯 Le Quiz CRPE</a></div>';
       actions.insertBefore(el, actions.querySelector('.nav-burger'));
       nav.classList.add('connecte');
       var btn = el.querySelector('.nav-compte-btn');
@@ -2202,7 +2202,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     var m = u.user_metadata || {}, nom = ((m.prenom || '') + ' ' + (m.nom || '')).trim() || u.email, cc = sjConcours();
     var sc = document.getElementById('qz-side-compte');
     if (sc) sc.innerHTML = '<div class="id"><span class="av">' + esc((nom[0] || '?').toUpperCase()) + '</span><span><strong>' + esc(nom) + '</strong><small>Candidat(e) · ' + (cc === 'bac5' ? 'Bac+5' : 'Bac+3') + '</small></span></div>' +
-      '<div class="liens"><a href="/espace">🏠 Mon espace</a><a href="/app">🤖 PassCRPE</a></div>';
+      '<div class="liens"><a href="/app">🤖 PassCRPE</a></div>';
     var tot = 0, mai = 0, qTot = 0, qVues = 0;
     ((coque.resume && coque.resume.matieres) || []).forEach(function (x) { if (MATIERES.some(function (y) { return y[0] === x.matiere; })) { tot += x.total; mai += x.maitrisees; qTot += +x.questions || 0; qVues += +x.questions_vues || 0; } });
     var j = document.getElementById('qz-tb-jauge'); if (j) j.style.width = (tot ? Math.round(mai / tot * 100) : 0) + '%';

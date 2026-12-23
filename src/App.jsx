@@ -6766,8 +6766,7 @@ function AncienneSideNav({ active, onChange, unreadSupport = 0, authUser, profil
             </span>
           </div>
           <div className="flex gap-1.5 mt-2.5">
-            <a href="/espace" className="flex-1 text-center whitespace-nowrap py-[7px] px-0.5 rounded-lg border border-gray-200 text-[11.5px] font-bold text-gray-600 no-underline hover:border-indigo-600 hover:text-indigo-700">🏠 Mon espace</a>
-            <a href="/quizapp" className="flex-1 text-center whitespace-nowrap py-[7px] px-0.5 rounded-lg border border-gray-200 text-[11.5px] font-bold text-gray-600 no-underline hover:border-indigo-600 hover:text-indigo-700">🎯 Quiz CRPE</a>
+                        <a href="/quizapp" className="flex-1 text-center whitespace-nowrap py-[7px] px-0.5 rounded-lg border border-gray-200 text-[11.5px] font-bold text-gray-600 no-underline hover:border-indigo-600 hover:text-indigo-700">🎯 Quiz CRPE</a>
           </div>
         </div>
       )}
@@ -6827,7 +6826,7 @@ function SiteHeader({ authUser, profile, onSupport }) {
     const el = document.createElement('div');
     el.className = 'nav-compte';
     el.innerHTML = `<button type="button" class="nav-compte-btn" aria-haspopup="true" aria-expanded="false"><span class="av">${escHtml((nom[0] || '?').toUpperCase())}</span><span class="nom">${escHtml(nom)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`
-      + '<div class="nav-compte-menu" role="menu"><a href="/espace" role="menuitem">🏠 Mon espace</a><a href="/app" role="menuitem">🤖 PassCRPE</a><a href="/quizapp" role="menuitem">🎯 Le Quiz CRPE</a></div>';
+      + '<div class="nav-compte-menu" role="menu"><a href="/app" role="menuitem">🤖 PassCRPE</a><a href="/quizapp" role="menuitem">🎯 Le Quiz CRPE</a></div>';
     actions.insertBefore(el, actions.querySelector('.nav-burger'));
     nav.classList.add('connecte');
     const btn = el.querySelector('.nav-compte-btn');

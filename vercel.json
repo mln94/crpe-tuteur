@@ -17,7 +17,8 @@
     { "source": "/avis-essai-quizcrpe", "destination": "/avis-essai", "permanent": true },
     { "source": "/avis-essai-quizcrpe.html", "destination": "/avis-essai", "permanent": true },
     { "source": "/quiz", "destination": "/quizcrpe", "permanent": true },
-    { "source": "/quizzapp", "destination": "/quizapp", "permanent": true }
+    { "source": "/quizzapp", "destination": "/quizapp", "permanent": true },
+    { "source": "/espace(.html)?", "destination": "/app", "permanent": false }
   ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/index" },
@@ -63,7 +64,6 @@
     { "source": "/notions-crpe/:slug", "destination": "/notions-crpe/:slug.html" },
     { "source": "/quizapp", "destination": "/quizapp.html" },
     { "source": "/quizcrpe", "destination": "/quiz.html" },
-    { "source": "/espace", "destination": "/espace.html" },
     { "source": "/nouveau-mot-de-passe", "destination": "/nouveau-mot-de-passe.html" },
     { "source": "/contact", "destination": "/contact.html" },
     { "source": "/newsletter", "destination": "/newsletter.html" },

@@ -2117,7 +2117,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     if (window.AFTER_LOGIN_URL) { window.location.href = window.AFTER_LOGIN_URL; return; }
     const isDev   = window.location.port === '3001';
     // En ligne : page « Mes outils » pour choisir le tuteur IA ou le quiz (un seul compte)
-    const appBase = isDev ? 'http://localhost:5173' : '/espace';
+    const appBase = isDev ? 'http://localhost:5173' : '/app';
 
     if (isDev && session) {
       /* Dev : landing page sur port 3001, app Vite sur port 5173.
