@@ -2074,7 +2074,7 @@ app.get('/api/challenge/rapport', async (req, res) => {
 /* ── Bilan de fin de challenge par lien personnel ──
    Chaque inscrit reçoit par e-mail (propriété Klaviyo copie_parfaite_12_2026_lien_bilan) un lien /copie-parfaite-noel/mon-bilan?t=<jeton>
    qui ouvre son bilan sans connexion. Le bilan est généré et mis en page à l'avance (challenge_inscriptions.bilan_html) ;
-   les vues sont comptées (bilan_premiere_vue_at, bilan_derniere_vue_at, bilan_nb_vues). Le certificat carré (PNG) est dans le
+   les vues sont comptées (bilan_premiere_vue_at, bilan_derniere_vue_at, bilan_nb_vues). Le certificat carré (JPEG) est dans le
    bucket du challenge (bilan_certificat) et se télécharge par un lien signé. */
 const jetonBilanValide = t => typeof t === 'string' && /^[A-Za-z0-9_-]{24,64}$/.test(t);
 app.get('/copie-parfaite-noel/mon-bilan', async (req, res) => {
@@ -2104,7 +2104,7 @@ app.get('/api/challenge/bilan/certificat', async (req, res) => {
     const { data } = await supabaseAdmin.from('challenge_inscriptions').select('bilan_certificat')
       .eq('challenge', 'copie-parfaite-noel-2026').eq('bilan_token', t).maybeSingle();
     if (!data?.bilan_certificat) return res.status(404).send('Certificat introuvable.');
-    const { data: lien, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrl(data.bilan_certificat, 300, { download: 'certificat-passcrpe.png' });
+    const { data: lien, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrl(data.bilan_certificat, 300, { download: 'certificat-passcrpe.jpg' });
     if (error || !lien?.signedUrl) throw new Error(error?.message || 'lien signé');
     res.redirect(302, lien.signedUrl);
   } catch (err) {
