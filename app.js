@@ -1166,6 +1166,7 @@ async function challengeMajKlaviyoUsage(userId, email, challenge = CHALLENGE_SLU
 }
 const challengeQuestionsDe = sujet => sujet.questions || CHALLENGE_QUESTIONS[sujet.cle] || (sujet.bonus ? [] : CHALLENGE_COPIE_LIBRE);
 
+const CHALLENGE_BILANS_ENVOYES_AT = Date.parse('2026-12-24T08:30:00Z');
 app.get('/api/challenge/tableau-de-bord', async (req, res) => {
   const user = await getAuthenticatedUser(req);
   if (!user) return res.status(401).json({ error: 'Non connecté.' });
@@ -1196,10 +1197,13 @@ app.get('/api/challenge/tableau-de-bord', async (req, res) => {
     let fin = null;
     if (p) {
       const e = challengeEtatFin(p, meta, repTous);
-      const { data: ins } = await supabaseAdmin.from('challenge_inscriptions').select('rapport_genere_at, rapport_telecharge_at')
+      const { data: ins } = await supabaseAdmin.from('challenge_inscriptions').select('rapport_genere_at, rapport_telecharge_at, bilan_token')
         .eq('challenge', 'copie-parfaite-noel-2026').eq('user_id', user.id).maybeSingle();
+      // Lien vers le bilan personnel, affiché à partir de l'envoi des e-mails de bilan (24 décembre, 9 h 30, heure de Paris)
+      const bilanOuvert = Date.now() >= CHALLENGE_BILANS_ENVOYES_AT;
       fin = { fini: e.fini, raison: e.raison, terminees: e.terminees, total: e.total, note_validee: CHALLENGE_NOTE_VALIDEE,
-        rapport_genere_at: ins?.rapport_genere_at || null, rapport_telecharge_at: ins?.rapport_telecharge_at || null };
+        rapport_genere_at: ins?.rapport_genere_at || null, rapport_telecharge_at: ins?.rapport_telecharge_at || null,
+        bilan_lien: bilanOuvert && ins?.bilan_token ? `/copie-parfaite-noel/mon-bilan?t=${ins.bilan_token}` : null };
     }
     let bonus = null;
     if (p) {
