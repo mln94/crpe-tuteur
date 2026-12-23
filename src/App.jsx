@@ -6643,10 +6643,13 @@ function SupportTicketCard({ ticket: t, statusLabel, statusColor, onReply, onClo
 // (4 onglets + Compte). Le bouton de bascule n'apparaît que pour qui a déjà ouvert /nouvelle-app dans ce navigateur.
 // À supprimer avec AncienneBottomNav et AncienneSideNav quand la nouvelle version remplacera l'ancienne.
 // ---------------------------------------------------------------------------
-const NOUVELLE_APP = window.location.pathname.replace(/\/+$/, '') === '/nouvelle-app';
+// 23/12/2026 : la nouvelle version devient l'app par défaut, sur /app comme sur /nouvelle-app.
+const NOUVELLE_APP = true;
 const CLE_COMPARER = 'passcrpe_comparer_versions';
 if (NOUVELLE_APP) { try { localStorage.setItem(CLE_COMPARER, '1'); } catch { /* navigation privée */ } }
 function BasculeVersion() {
+  return null; // plus de bascule : l'ancienne version n'est plus servie
+  // eslint-disable-next-line no-unreachable
   let visible = NOUVELLE_APP;
   try { visible = visible || localStorage.getItem(CLE_COMPARER) === '1'; } catch { /* rien */ }
   if (!visible) return null;
