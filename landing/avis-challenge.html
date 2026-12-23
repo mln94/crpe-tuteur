@@ -528,7 +528,7 @@ src="https://www.facebook.com/tr?id=2908206909538261&ev=PageView&noscript=1"
       },
       {
         id: 'pack_prix', type: 'radio', required: true,
-        label: 'Pour générer des sujets blancs à volonté, corrigés par l\'IA, quel prix par mois vous semblerait le plus juste ?',
+        label: 'Pour générer 10 sujets blancs par mois, corrigés par l\'IA, quel prix vous semblerait le plus juste ?',
         options: ['Moins de 10 € par mois', 'Entre 10 et 20 € par mois', 'Entre 20 et 30 € par mois', 'Entre 30 et 50 € par mois', 'Plus de 50 € par mois'],
         values: ['moins_10', '10_20', '20_30', '30_50', 'plus_50'],
         conditional: () => ['oui_beaucoup', 'plutot_oui'].includes(answers['pack_sujets']),
