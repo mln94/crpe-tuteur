@@ -2071,6 +2071,47 @@ app.get('/api/challenge/rapport', async (req, res) => {
     res.status(500).json({ error: 'Votre rapport n’a pas pu être préparé. Réessayez dans quelques instants.' });
   }
 });
+/* ── Bilan de fin de challenge par lien personnel ──
+   Chaque inscrit reçoit par e-mail (propriété Klaviyo copie_parfaite_12_2026_lien_bilan) un lien /copie-parfaite-noel/mon-bilan?t=<jeton>
+   qui ouvre son bilan sans connexion. Le bilan est généré et mis en page à l'avance (challenge_inscriptions.bilan_html) ;
+   les vues sont comptées (bilan_premiere_vue_at, bilan_derniere_vue_at, bilan_nb_vues). Le certificat carré (PNG) est dans le
+   bucket du challenge (bilan_certificat) et se télécharge par un lien signé. */
+const jetonBilanValide = t => typeof t === 'string' && /^[A-Za-z0-9_-]{24,64}$/.test(t);
+app.get('/copie-parfaite-noel/mon-bilan', async (req, res) => {
+  res.set({ 'Cache-Control': 'no-store, private', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' });
+  const t = req.query.t;
+  const introuvable = () => res.status(404).type('html').send('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bilan introuvable · PassCRPE</title></head><body style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:80px auto;padding:0 20px;color:#111827;text-align:center"><h1 style="color:#312e81">Bilan introuvable</h1><p>Ce lien n’est pas valide. Vérifiez que vous avez bien copié le lien complet reçu par e-mail, ou écrivez-nous à <a href="mailto:contact@passcrpe.fr">contact@passcrpe.fr</a>.</p></body></html>');
+  if (!jetonBilanValide(t)) return introuvable();
+  try {
+    const { data, error } = await supabaseAdmin.from('challenge_inscriptions').select('id, bilan_html, bilan_premiere_vue_at, bilan_nb_vues')
+      .eq('challenge', 'copie-parfaite-noel-2026').eq('bilan_token', t).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data?.bilan_html) return introuvable();
+    const maintenant = new Date().toISOString();
+    supabaseAdmin.from('challenge_inscriptions').update({ bilan_premiere_vue_at: data.bilan_premiere_vue_at || maintenant, bilan_derniere_vue_at: maintenant,
+      bilan_nb_vues: (data.bilan_nb_vues || 0) + 1 }).eq('id', data.id).then(({ error: e }) => { if (e) console.error('[challenge bilan vue]', e.message); });
+    res.type('html').send(data.bilan_html);
+  } catch (err) {
+    console.error('[challenge bilan]', err.message);
+    res.status(500).type('html').send('<p style="font-family:Arial;text-align:center;margin-top:80px">Votre bilan n’a pas pu être chargé. Réessayez dans quelques instants.</p>');
+  }
+});
+app.get('/api/challenge/bilan/certificat', async (req, res) => {
+  res.set('Cache-Control', 'no-store, private');
+  const t = req.query.t;
+  if (!jetonBilanValide(t)) return res.status(404).send('Certificat introuvable.');
+  try {
+    const { data } = await supabaseAdmin.from('challenge_inscriptions').select('bilan_certificat')
+      .eq('challenge', 'copie-parfaite-noel-2026').eq('bilan_token', t).maybeSingle();
+    if (!data?.bilan_certificat) return res.status(404).send('Certificat introuvable.');
+    const { data: lien, error } = await supabaseAdmin.storage.from(CHALLENGE_BUCKET).createSignedUrl(data.bilan_certificat, 300, { download: 'certificat-passcrpe.png' });
+    if (error || !lien?.signedUrl) throw new Error(error?.message || 'lien signé');
+    res.redirect(302, lien.signedUrl);
+  } catch (err) {
+    console.error('[challenge bilan certificat]', err.message);
+    res.status(500).send('Le certificat n’a pas pu être téléchargé. Réessayez dans quelques instants.');
+  }
+});
 // Téléchargement du rapport (bouton de la page) : premier et dernier téléchargement, nombre de téléchargements
 app.post('/api/challenge/rapport/telechargement', async (req, res) => {
   const user = await getAuthenticatedUser(req);
