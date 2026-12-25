@@ -6660,7 +6660,6 @@ function BasculeVersion() {
 
 function AncienneBottomNav({ active, onChange, unreadSupport = 0 }) {
   const tabs = [
-    { id: 'parcours', label: 'Parcours',  icon: ListChecks    },
     { id: 'epreuves', label: 'Épreuves',  icon: ClipboardList },
     { id: 'notions', label: 'Notions',    icon: CheckCircle2  },
     { id: 'revision', label: 'Révision',  icon: Repeat        },
@@ -6698,7 +6697,6 @@ function AncienneBottomNav({ active, onChange, unreadSupport = 0 }) {
 
 function AncienneSideNav({ active, onChange, unreadSupport = 0, authUser, profile }) {
   const tabs = [
-    { id: 'parcours', label: 'Mon parcours', icon: ListChecks },
     { id: 'epreuves', label: 'Épreuves',    icon: ClipboardList },
     { id: 'notions', label: 'Notions acquises', icon: CheckCircle2 },
     { id: 'revision', label: 'Révision',    icon: Repeat },
@@ -8186,12 +8184,10 @@ function ErreursQuizView({ onRefaire }) {
 }
 
 // ---------------------------------------------------------------------------
-// ParcoursView — « Mon parcours » : étapes de PARCOURS_JOURS jours. Chaque étape mélange un groupe de notions de
-// français et un groupe de notions de maths (thèmes du programme, en 5e, 4e et 3e), puis se termine par un sujet
-// blanc sur les notions vues (à venir). Le parcours démarre au clic ; la date est gardée dans le compte
-// (user_metadata.parcours_passcrpe_debut) pour être la même sur tous les appareils.
+// Groupes de notions de français et de maths (thèmes du programme, en 5e, 4e et 3e), dans l'ordre de l'ancien parcours guidé
+// (supprimé le 25/12/2026) : servent à l'objectif du jour, au calendrier par quinzaines et aux écrans d'exercices. Départ du
+// calendrier : user_metadata.parcours_passcrpe_debut, sinon la date d'inscription.
 // ---------------------------------------------------------------------------
-const PARCOURS_JOURS = 15;
 const PARCOURS_ETAPES = [
   { francais: ['grammaire'],   maths: ['Nombres et calculs'] },
   { francais: ['vocabulaire'], maths: ['Proportionnalité, fonctions'] },
@@ -8200,8 +8196,6 @@ const PARCOURS_ETAPES = [
 ];
 const PARCOURS_CLASSES = [['5eme', '5e'], ['4eme', '4e'], ['3eme', '3e']];
 const jourLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const ajouterJours = (iso, n) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() + n); return d; };
-const dateCourte = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
 // Groupes de notions du parcours (ceux qu'on peut lancer) : matière, id, libellé, thème de la banque
 const groupesDe = (e) => [
@@ -8781,312 +8775,6 @@ function EpreuvesView({ profile, onPaymentConfirmed }) {
       <h1 className="text-[24px] font-bold text-gray-900 tracking-tight mb-1">Examens blancs{profile?.concours ? <span className="text-sm font-semibold text-gray-400"> · {profile.concours.replace('Concours externe et externe spécial — ', 'externe ')}</span> : null}</h1>
 
       <ExamensBlancsSection carte={carte} onOuvrir={setExamen} onAbonner={() => setShowPaywall(true)} onPacks={nb => setPacks(typeof nb === 'number' ? nb : 5)} />
-    </div>
-  );
-}
-
-function ParcoursView({ authUser, progress, onLancerFrancais, onLancerMaths, isPaid = true, isLocked = false, freeQsFrancais = 0, freeQsMaths = 0, onPaymentConfirmed }) {
-  const essaiCtx = useContext(EssaiContext);
-  const [showPaywall, setShowPaywall] = useState(false);
-  // Départ du parcours : la date d'inscription, ou le jour où la personne l'a recommencé
-  const [debut, setDebut] = useState(() => authUser?.user_metadata?.parcours_passcrpe_debut || (authUser?.created_at ? jourLocal(new Date(authUser.created_at)) : null));
-  useEffect(() => { setDebutPlan(debut); }, [debut]);
-  const [enregistrement, setEnregistrement] = useState(false);
-  const [confirmerReset, setConfirmerReset] = useState(false);
-  const [replies, setReplies] = useState({}); // étapes repliées / dépliées par la personne
-
-  const demarrer = async () => {
-    const d = jourLocal();
-    setEnregistrement(true);
-    setDebut(d);
-    try { await sbClient.auth.updateUser({ data: { parcours_passcrpe_debut: d } }); } catch { /* gardé pour cette visite */ }
-    setEnregistrement(false);
-    setConfirmerReset(false);
-    setReplies({});
-  };
-
-  // Étapes = quinzaines du calendrier, du départ au 28 février (repli : les 4 étapes de 15 jours)
-  const plan = planQuinzaines(progress, debut);
-  const ETAPES = plan ? plan.periodes.map(pe => ({ francais: pe.groupes.filter(x => x.matiere === 'francais').map(x => x.id), maths: pe.groupes.filter(x => x.matiere === 'maths').map(x => x.thematique) })) : PARCOURS_ETAPES;
-  const nbEtapes = ETAPES.length;
-  const jour = debut ? Math.max(0, Math.round((new Date(`${jourLocal()}T00:00:00`) - new Date(`${debut}T00:00:00`)) / 864e5)) : null;
-  const termine = plan ? new Date(`${jourLocal()}T00:00:00`) > plan.fin : jour !== null && jour >= nbEtapes * PARCOURS_JOURS;
-  const etapeCourante = plan ? plan.k : jour === null ? 0 : Math.min(Math.floor(jour / PARCOURS_JOURS), nbEtapes - 1);
-  const dureeEtape = (i) => (plan ? Math.round((plan.periodes[i].fin - plan.periodes[i].debut) / 864e5) + 1 : PARCOURS_JOURS);
-  const jourDansEtape = plan ? (termine ? dureeEtape(etapeCourante) : plan.jourDansQ) : jour === null ? 0 : (termine ? PARCOURS_JOURS : (jour % PARCOURS_JOURS) + 1);
-
-  const g = (matiere, thematique) => progress?.groupes?.[`${matiere}|${thematique}`] || null;
-  const groupesEtape = (e) => [
-    ...e.francais.map(id => ({ matiere: 'francais', id, label: FRANCAIS_TOPICS.find(t => t.id === id)?.label || id, thematique: TOPIC_TO_THEMATIQUE[id] })),
-    ...e.maths.map(th => ({ matiere: 'maths', id: th, label: th, thematique: th })),
-  ];
-  const totauxEtape = (e) => groupesEtape(e).reduce((a, x) => { const p = g(x.matiere, x.thematique); return { total: a.total + (p?.total || 0), acquises: a.acquises + (p?.acquises || 0) }; }, { total: 0, acquises: 0 });
-  const titreEtape = (e) => groupesEtape(e).map(x => x.label.split(' et ')[0].split(',')[0]).join(' · ') || 'Révisions et sujets blancs';
-  const lancer = (x, niveauId) => (x.matiere === 'francais' ? onLancerFrancais(x.id, niveauId) : onLancerMaths(x.thematique, niveauId));
-  // Classe conseillée : la première (5e → 3e) qui a encore des notions à acquérir
-  const classeConseillee = (x) => {
-    const p = g(x.matiere, x.thematique);
-    return PARCOURS_CLASSES.find(([, c]) => { const pc = p?.parClasse?.[c]; return !pc || pc.acquises < pc.total; }) || PARCOURS_CLASSES[0];
-  };
-
-  const cur = totauxEtape(ETAPES[etapeCourante]);
-  const pctEtape = cur.total ? Math.round(cur.acquises / cur.total * 100) : 0;
-  const prochain = groupesEtape(ETAPES[etapeCourante]).find(x => { const p = g(x.matiere, x.thematique); return !p || p.acquises < p.total; });
-  const jEcrits = joursAvant('2027-03-30');
-  const oj = objectifJour(progress);
-  const prenom = (authUser?.user_metadata?.prenom || '').trim();
-  const aujourdhui = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const dateEtape = (i, fin) => (plan ? (fin ? plan.periodes[i].fin : plan.periodes[i].debut) : ajouterJours(debut, i * PARCOURS_JOURS + (fin ? PARCOURS_JOURS - 1 : 0)));
-  const etatEtape = (i) => (!debut ? 'afaire' : termine || i < etapeCourante ? 'fini' : i === etapeCourante ? 'cours' : 'afaire');
-  const estReplie = (i) => (replies[i] ?? (debut ? i !== etapeCourante : i !== 0));
-
-  // Styles repris du parcours du Quiz CRPE (accent indigo PassCRPE au lieu de l'orange)
-  const ROND = {
-    fini:   'bg-emerald-500 text-white',
-    cours:  'bg-white text-indigo-700 border-[3px] border-indigo-500 shadow-[0_0_0_5px_rgba(99,102,241,.14)]',
-    afaire: 'bg-white text-gray-500 border-2 border-gray-300',
-    ferme:  'bg-gray-100 text-gray-400 border-2 border-gray-200 text-base',
-  };
-  const BADGE = {
-    fini:   'bg-emerald-100 text-emerald-700',
-    cours:  'bg-indigo-50 text-indigo-700',
-    afaire: 'bg-gray-100 text-gray-500',
-    avenir: 'bg-violet-50 text-violet-700',
-  };
-  const btn = (plein) => `rounded-[10px] px-3.5 py-2 text-[13px] font-extrabold whitespace-nowrap border-[1.5px] transition-colors ${plein ? 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700' : 'bg-white border-gray-200 text-gray-800 hover:border-indigo-600 hover:text-indigo-700'}`;
-
-  const Item = ({ n, etat, rondTexte, lbl, titre, children, cote }) => (
-    <div className="relative grid grid-cols-1 min-[700px]:grid-cols-[1fr_auto] gap-4 items-center bg-white border border-gray-200 rounded-[18px] px-[22px] py-[18px] mb-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]">
-      <span className={`absolute -left-[44px] min-[700px]:-left-[64px] top-[18px] w-8 h-8 min-[700px]:w-11 min-[700px]:h-11 rounded-full grid place-items-center font-black text-[13px] min-[700px]:text-[15px] z-[1] ${ROND[etat]}`}>
-        {rondTexte ?? (etat === 'fini' ? '✓' : n)}
-      </span>
-      <div className="min-w-0">
-        <span className="text-[12.5px] font-extrabold text-rose-600">{lbl}</span>
-        <h4 className="mt-[3px] mb-1.5 text-[17px] font-bold text-gray-900">{titre}</h4>
-        {children}
-      </div>
-      <div className="flex min-[700px]:flex-col items-center min-[700px]:items-end justify-between gap-2.5">{cote}</div>
-    </div>
-  );
-
-  return (
-    <div className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
-      {showPaywall && (
-        <PaywallModal
-          questionsUsed={freeQsFrancais + freeQsMaths}
-          onUnlock={() => { setShowPaywall(false); onPaymentConfirmed?.(); }}
-          onClose={() => setShowPaywall(false)}
-        />
-      )}
-
-      <div className="min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_330px] gap-7 items-start">
-        <div className="min-w-0">
-          {/* ── Bandeau (comme le Quiz CRPE) ── */}
-          <section className="relative overflow-hidden rounded-[22px] px-6 py-7 min-[700px]:px-[34px] min-[700px]:py-[30px] text-white grid min-[700px]:grid-cols-[1fr_auto] gap-6 items-center shadow-[0_20px_40px_-24px_rgba(30,27,46,.6)]"
-            style={{ background: 'radial-gradient(520px 260px at 72% 125%, rgba(99,102,241,.55), transparent 70%), linear-gradient(120deg, #1e1b2e, #241f4a 60%, #2e1d4d)' }}>
-            <div className="min-w-0">
-              <div className="text-indigo-300 font-extrabold text-sm">⏳ {jEcrits > 0 ? `J-${jEcrits} avant les écrits` : 'Les écrits sont passés : place aux oraux'}</div>
-              <h2 className="mt-1.5 mb-2 text-[26px] min-[700px]:text-[30px] font-bold tracking-tight">{NOUVELLE_APP ? 'Mon parcours guidé 🧭' : prenom ? `Bonjour ${prenom} 👋` : 'Mon parcours 👋'}</h2>
-              <div className="flex flex-wrap gap-x-[18px] gap-y-1.5 mb-2.5 text-amber-200 text-sm font-semibold">
-                <span>📆 {aujourdhui.charAt(0).toUpperCase() + aujourdhui.slice(1)}</span>
-                {oj.tot > 0 && (!oj.parJour
-                  ? <span>{oj.plan ? '✅ Votre quinzaine est à jour : tous ses exercices sont faits' : `🎉 Objectif de ${OBJ_PCT} % des notions atteint`}</span>
-                  : oj.faitesAuj >= oj.parJour
-                    ? <span>✅ Objectif du jour atteint : <b className="text-white">{nfr(oj.faitesAuj)} / {nfr(oj.parJour)} exercices</b></span>
-                    : <span>🎯 Objectif du jour : <b className="text-white">{nfr(oj.faitesAuj)} / {nfr(oj.parJour)} exercices</b> · encore {nfr(oj.parJour - oj.faitesAuj)}</span>)}
-              </div>
-              <p className="m-0 mb-4 text-gray-300 text-[15px] leading-relaxed">
-                {plan
-                  ? <>Votre parcours vers le CRPE, par quinzaines du {dateCourte(plan.debut)} au 28 février : chaque quinzaine a ses groupes de notions de français et de maths, puis deux sujets blancs (français et maths). Moins il reste de temps, plus une quinzaine contient de notions.</>
-                  : <>Votre parcours vers le CRPE, par étapes de {PARCOURS_JOURS} jours : un groupe de notions de français et un groupe de notions de maths, puis deux sujets blancs (français et maths) sur les notions vues.</>}
-              </p>
-              {/* Mois d'essai, dans le bandeau */}
-              {essaiCtx?.active ? (
-                <div className="mt-1 mb-3 px-[13px] py-[9px] rounded-xl bg-orange-400/20 border border-orange-400/45 text-orange-200 text-sm leading-snug">
-                  🎁 <b className="text-white">Mois d’essai :</b> accès complet jusqu'au {essaiDateFin(essaiCtx.fin)} inclus
-                </div>
-              ) : essaiCtx?.dispo ? (
-                <div className="mt-1 mb-3 px-[13px] py-[9px] rounded-xl bg-orange-400/20 border border-orange-400/45 text-orange-200 text-sm leading-snug">
-                  🎁 <b className="text-white">Un mois d’essai vous est offert</b>, sans limite de questions. Il démarre quand vous cliquez :
-                  <EssaiBouton className="block mt-2.5 w-full min-h-[44px] rounded-xl bg-orange-400 hover:bg-orange-300 text-[#1f1147] text-[15px] font-extrabold disabled:opacity-60 disabled:cursor-wait" />
-                </div>
-              ) : null}
-              <div className="flex flex-wrap gap-2 items-center mb-[18px]">
-                {(debut
-                  ? [termine ? '🎉 Parcours terminé' : `🗓️ Quinzaine ${etapeCourante + 1} sur ${nbEtapes} · jour ${jourDansEtape} / ${dureeEtape(etapeCourante)}`, ...(termine ? [] : [`📝 Sujets blancs le ${dateCourte(dateEtape(etapeCourante, true))}`])]
-                  : [`🗓️ ${nbEtapes} quinzaines`, '📝 2 sujets blancs par quinzaine']
-                ).map(t => <span key={t} className="bg-white/10 border border-white/20 rounded-full px-3 py-[5px] text-[13px] font-semibold">{t}</span>)}
-              </div>
-              {!debut ? (
-                <button onClick={demarrer} disabled={enregistrement} className="inline-flex gap-2.5 items-center bg-indigo-500 hover:bg-indigo-600 text-white rounded-xl px-5 py-3.5 font-extrabold text-[15px] shadow-[0_10px_24px_-10px_rgba(99,102,241,.9)] disabled:opacity-60">
-                  Commencer mon parcours aujourd'hui →
-                </button>
-              ) : prochain && !termine ? (
-                <button onClick={() => lancer(prochain, classeConseillee(prochain)[0])} className="inline-flex gap-2.5 items-center bg-indigo-500 hover:bg-indigo-600 text-white rounded-xl px-5 py-3.5 font-extrabold text-[15px] shadow-[0_10px_24px_-10px_rgba(99,102,241,.9)]">
-                  ▶ Continuer : {prochain.label.split(' et ')[0].split(',')[0]} · {classeConseillee(prochain)[1]}
-                </button>
-              ) : null}
-            </div>
-            {/* Anneau : notions acquises de l'étape en cours */}
-            <div className="absolute right-3.5 top-4 w-[82px] h-[82px] min-[700px]:relative min-[700px]:right-auto min-[700px]:top-auto min-[700px]:w-[140px] min-[700px]:h-[140px]">
-              <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90 block">
-                <circle cx="70" cy="70" r="60" fill="none" stroke="rgba(255,255,255,.14)" strokeWidth="12" />
-                <circle cx="70" cy="70" r="60" fill="none" stroke="#818cf8" strokeWidth="12" strokeLinecap="round" strokeDasharray="377" strokeDashoffset={Math.round(377 * (1 - pctEtape / 100))} />
-              </svg>
-              <div className="absolute inset-0 grid place-content-center text-center">
-                <strong className="text-[19px] min-[700px]:text-[32px] font-black">{pctEtape} %</strong>
-                <small className="hidden min-[700px]:block text-gray-300 text-xs">{cur.acquises} / {cur.total} notions</small>
-              </div>
-            </div>
-          </section>
-
-          {/* Essai gratuit */}
-          {!isPaid && (
-            <div className={`mt-4 rounded-2xl border px-4 py-3 ${isLocked ? 'border-indigo-200 bg-indigo-50' : 'border-gray-200 bg-white'}`}>
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                <p className="text-xs font-bold text-gray-700">Essai gratuit</p>
-                {[['Français', freeQsFrancais, 'bg-indigo-500'], ['Maths', freeQsMaths, 'bg-emerald-500']].map(([label, n, couleur]) => (
-                  <div key={label} className="flex items-center gap-2 text-xs text-gray-500">
-                    <span>{label}</span>
-                    <span className="w-16 h-1.5 rounded-full bg-gray-100 overflow-hidden"><i className={`block h-full ${n >= FREE_QUESTION_LIMIT ? 'bg-red-400' : couleur}`} style={{ width: `${Math.min(100, n / FREE_QUESTION_LIMIT * 100)}%` }} /></span>
-                    <b className={n >= FREE_QUESTION_LIMIT ? 'text-red-500' : 'text-gray-600'}>{Math.min(n, FREE_QUESTION_LIMIT)}/{FREE_QUESTION_LIMIT}</b>
-                  </div>
-                ))}
-                <button onClick={() => setShowPaywall(true)} className={`ml-auto px-3.5 py-2 rounded-xl text-xs font-bold ${isLocked ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-md shadow-indigo-200' : 'border border-indigo-200 text-indigo-700 hover:bg-indigo-50'}`}>
-                  🔓 Débloquer mon accès complet
-                </button>
-              </div>
-              {isLocked && <p className="text-[11px] text-gray-500 mt-2">Vos {FREE_QUESTION_LIMIT} questions gratuites sont utilisées · Accès illimité pour continuer votre parcours.</p>}
-
-            </div>
-          )}
-
-          {/* ── Une section par étape (comme le Quiz CRPE) ── */}
-          {ETAPES.map((e, i) => {
-            const etat = etatEtape(i), replie = estReplie(i), t = totauxEtape(e);
-            let n = 0;
-            return (
-              <section key={i} className="mt-[38px]">
-                <div
-                  role="button" tabIndex={0} aria-expanded={!replie}
-                  onClick={() => setReplies(r => ({ ...r, [i]: !replie }))}
-                  onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setReplies(r => ({ ...r, [i]: !replie })); } }}
-                  className={`group relative cursor-pointer select-none rounded-xl border px-[18px] pt-14 pb-3.5 min-[700px]:pt-3.5 min-[700px]:pr-[150px] flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5 ${replie ? 'mb-0 bg-indigo-50/40 border-indigo-100' : 'mb-4 bg-white border-gray-200'}`}
-                >
-                  <span className="absolute left-3.5 top-3 min-[700px]:left-auto min-[700px]:right-3.5 min-[700px]:top-1/2 min-[700px]:-translate-y-1/2 px-3.5 py-2 rounded-full bg-indigo-600 group-hover:bg-indigo-700 text-white text-[13.5px] font-extrabold whitespace-nowrap shadow-[0_4px_12px_rgba(79,70,229,.3)]">
-                    {replie ? 'Afficher ▾' : 'Réduire ▴'}
-                  </span>
-                  <h3 className="m-0 text-[21px] font-bold text-gray-900 tracking-tight group-hover:text-indigo-700">
-                    {etat === 'fini' ? '✅' : etat === 'cours' ? '📘' : '📗'} Étape {i + 1} · {titreEtape(e)}
-                  </h3>
-                  <em className={`not-italic text-xs font-extrabold px-2.5 py-1 rounded-full ${etat === 'cours' ? 'bg-indigo-600 text-white' : etat === 'fini' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
-                    {debut ? `Du ${dateCourte(dateEtape(i))} au ${dateCourte(dateEtape(i, true))}` : `${PARCOURS_JOURS} jours`}
-                  </em>
-                  <p className="m-0 w-full text-gray-500 text-sm">
-                    {etat === 'cours' ? `En cours · jour ${jourDansEtape} sur ${dureeEtape(i)} · ` : etat === 'fini' ? 'Terminée · ' : ''}{t.acquises} / {t.total} notions acquises. {dureeEtape(i)} jours de pratique{etat === 'cours' && oj.parJour ? `, soit ${pluriel(oj.parJour, 'exercice')} par jour` : ''}, puis deux sujets blancs.
-                  </p>
-                </div>
-
-                {!replie && (
-                  <div className="relative pl-11 min-[700px]:pl-16">
-                    <span className="absolute left-[15px] min-[700px]:left-[21px] top-[22px] bottom-[22px] w-[3px] rounded bg-gray-200" />
-                    {groupesEtape(e).map(x => {
-                      n++;
-                      const p = g(x.matiere, x.thematique);
-                      const pct = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
-                      const fini = p && p.total && p.acquises >= p.total;
-                      const et = fini ? 'fini' : (etat === 'cours' || (p?.acquises > 0)) ? 'cours' : 'afaire';
-                      const fr = x.matiere === 'francais';
-                      return (
-                        <Item
-                          key={`${x.matiere}-${x.id}`} n={n} etat={et}
-                          lbl={`Étape ${i + 1}.${n} · ${fr ? 'Français' : 'Maths'} · groupe de notions`}
-                          titre={`${fr ? '✍️' : '🔢'} ${x.label}`}
-                          cote={<>
-                            <span className={`text-xs font-extrabold px-[11px] py-[5px] rounded-full whitespace-nowrap ${BADGE[et]}`}>{et === 'fini' ? 'Terminé' : et === 'cours' ? `En cours · ${pct} %` : 'À faire'}</span>
-                            <button onClick={() => lancer(x, classeConseillee(x)[0])} className={btn(etat === 'cours' && prochain && prochain.id === x.id)}>Commencer l'entraînement</button>
-                          </>}
-                        >
-                          <p className="m-0 text-sm text-gray-600 leading-relaxed"><b className="text-gray-800">{nfr(p?.questions || 0)} questions</b> · {nfr(p?.acquises || 0)} notions maîtrisées sur {nfr(p?.total || 0)}{p?.enCours ? ` · ${nfr(p.enCours)} en cours` : ''}</p>
-                          <span className="block mt-1 text-[13px] text-gray-500"><b className="text-gray-700">{p?.faites ? `${nfr(p.faites)} question${p.faites > 1 ? 's' : ''} faite${p.faites > 1 ? 's' : ''}` : 'Aucune question faite'}</b>{p?.moyenne != null ? <> · note moyenne <b className="text-gray-700">{String(p.moyenne).replace('.', ',')}/10</b></> : null}</span>
-                          <div className="h-1.5 max-w-[300px] rounded-full bg-gray-100 overflow-hidden mt-3"><i className={`block h-full rounded-full ${et === 'cours' ? 'bg-indigo-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} /></div>
-                          <div className="flex flex-wrap gap-1.5 mt-2.5">
-                            {PARCOURS_CLASSES.map(([niveauId, classe]) => {
-                              const c = p?.parClasse?.[classe];
-                              return (
-                                <button key={niveauId} onClick={() => lancer(x, niveauId)} className="border border-gray-200 bg-gray-50 rounded-full px-2.5 py-1 text-[12.5px] font-bold text-gray-700 hover:border-indigo-500 hover:text-indigo-700 hover:bg-indigo-50">
-                                  {classe}{c ? ` · ${c.acquises}/${c.total}` : ''}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </Item>
-                      );
-                    })}
-                    {[['francais', 'Sujet blanc de français', '📝'], ['maths', 'Sujet blanc de maths', '📐']].map(([m, titre, ic]) => {
-                      n++;
-                      return (
-                        <Item
-                          key={m} n={n} etat="ferme" rondTexte="🔒"
-                          lbl={`Étape ${i + 1}.${n} · Fin de l'étape${debut ? ` · ${dateCourte(dateEtape(i, true))}` : ''}`}
-                          titre={`${ic} ${titre}`}
-                          cote={<span className={`text-xs font-extrabold px-[11px] py-[5px] rounded-full whitespace-nowrap ${BADGE.avenir}`}>Bientôt disponible</span>}
-                        >
-                          <p className="m-0 text-sm text-gray-600 leading-relaxed">Sur les notions {m === 'francais' ? 'de français' : 'de maths'} de l'étape. Les deux sujets blancs sont à faire pour terminer l'étape.</p>
-                        </Item>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-
-          {debut && (
-            <div className="mt-8 text-center">
-              {confirmerReset ? (
-                <p className="text-xs text-gray-500">
-                  Recommencer le parcours à partir d'aujourd'hui ? Vos notions acquises sont conservées.{' '}
-                  <button onClick={demarrer} className="font-bold text-indigo-600 hover:underline">Oui, recommencer</button>{' · '}
-                  <button onClick={() => setConfirmerReset(false)} className="font-semibold text-gray-500 hover:underline">Annuler</button>
-                </p>
-              ) : (
-                <button onClick={() => setConfirmerReset(true)} className="text-xs font-semibold text-gray-400 hover:text-gray-600">Recommencer le parcours à partir d'aujourd'hui</button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* ── Plan du parcours, à droite sur ordinateur (comme le Quiz CRPE) ── */}
-        <aside className="hidden min-[1100px]:block sticky top-4">
-          <div className="bg-white border border-gray-200 rounded-[20px] px-[18px] py-5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_8px_24px_rgba(16,24,40,.05)]">
-            <h3 className="m-0 mb-1 text-lg font-bold text-gray-900">🧭 Mon parcours en {nbEtapes} quinzaine{nbEtapes > 1 ? 's' : ''}</h3>
-            <p className="m-0 mb-4 text-[13px] text-gray-500 leading-relaxed">{plan ? `Du ${dateCourte(plan.debut)} au 28 février : chaque quinzaine a ses groupes de notions de français et de maths, puis deux sujets blancs.` : `${PARCOURS_JOURS} jours par étape : un groupe de notions de français, un de maths, puis deux sujets blancs.`}</p>
-            <div className="relative pl-11">
-              <span className="absolute left-[17px] top-[18px] bottom-[18px] w-[3px] rounded bg-gray-200" />
-              {ETAPES.map((e, i) => {
-                const etat = etatEtape(i), t = totauxEtape(e), pct = t.total ? Math.round(t.acquises / t.total * 100) : 0;
-                return (
-                  <div key={i} className="relative pb-5 last:pb-0">
-                    <span className={`absolute -left-11 top-0 w-9 h-9 rounded-full grid place-items-center text-[15px] font-black z-[1] ${etat === 'fini' ? 'bg-emerald-500 text-white' : etat === 'cours' ? 'bg-indigo-50 text-indigo-700 border-[3px] border-indigo-500 shadow-[0_0_0_5px_rgba(99,102,241,.14)]' : 'bg-white text-gray-500 border-2 border-gray-300'}`}>
-                      {etat === 'fini' ? '✓' : i + 1}
-                    </span>
-                    <span className="block text-xs font-extrabold text-rose-600">Quinzaine {i + 1}{etat === 'cours' ? ' · en cours' : ''}</span>
-                    <h4 className="mt-0.5 mb-0.5 text-[15px] font-bold text-gray-900 leading-snug">{titreEtape(e)}</h4>
-                    <span className={`inline-block mt-1 mb-2 text-[12px] font-bold px-2 py-[3px] rounded-full border ${etat === 'cours' ? 'text-indigo-700 bg-indigo-50 border-indigo-200' : 'text-gray-500 bg-gray-50 border-gray-200'}`}>
-                      {debut ? `${dateCourte(dateEtape(i))} → ${dateCourte(dateEtape(i, true))}` : `${PARCOURS_JOURS} jours`}
-                    </span>
-                    <div className="text-[13px] text-gray-600">
-                      <div className="h-[7px] rounded-full bg-gray-100 overflow-hidden my-1"><i className="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${pct}%` }} /></div>
-                      <b className="text-gray-900">{t.acquises} / {t.total}</b> notions · 2 sujets blancs
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </aside>
-      </div>
     </div>
   );
 }
@@ -9878,7 +9566,7 @@ function AppContent({ authUser }) {
   });
   const [activeTab, setActiveTab] = useState(() => {
     const o = new URLSearchParams(window.location.search).get('onglet');
-    if (!NOUVELLE_APP) return ['parcours', 'notions', 'revision', 'history', 'stats', 'support', 'profile'].includes(o) ? o : 'parcours';
+    if (!NOUVELLE_APP) return ['notions', 'revision', 'history', 'stats', 'support', 'profile'].includes(o) ? o : 'notions';
     const sec = SECTIONS_APP.find(x => x.id === o);                  // ?onglet=entrainer, examens, progres, compte
     if (sec) return SOUS_ONGLETS[o]?.[0].id || sec.ecrans[0];
     return ECRANS_APP.includes(o) && o !== 'chat' ? o : 'accueil';
@@ -9887,7 +9575,7 @@ function AppContent({ authUser }) {
   useEffect(() => {
     if (activeTab === 'chat') return;                                   // conversation : non rouvrable telle quelle
     const url = new URL(window.location.href);
-    const defaut = NOUVELLE_APP ? 'accueil' : 'parcours';
+    const defaut = NOUVELLE_APP ? 'accueil' : 'notions';
     if (activeTab === defaut) url.searchParams.delete('onglet'); else url.searchParams.set('onglet', activeTab);
     if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
   }, [activeTab]);
@@ -10294,7 +9982,7 @@ function AppContent({ authUser }) {
       <SerieFete serie={serieJours} />
       <TopBar progress={tuteurProgress} serie={serieJours} cibleJour={NOUVELLE_APP && objectif && tuteurProgress ? rythmeObjectif({ pct: objectif.pct, jours: objectif.jours, progress: tuteurProgress, quizNotions }).tuteurJour : null} />
       <div
-        className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${showMathBanqueView || showBanqueView ? 'min-[1100px]:max-w-[1240px]' : activeTab === 'parcours' && !showTopicPicker && !showClassPicker ? 'min-[1100px]:max-w-[1340px]' : 'min-[1100px]:max-w-[900px]'}`}
+        className={`relative flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full min-[1100px]:pt-4 min-[1100px]:mx-0 min-[1100px]:px-10 ${showMathBanqueView || showBanqueView ? 'min-[1100px]:max-w-[1240px]' : 'min-[1100px]:max-w-[900px]'}`}
       >
         {showMathBanqueView ? (
           <AvecSommaire matiere={mathPreset?.matiere === 'hg' ? 'hg' : 'maths'} actif={mathPreset?.thematique} progress={tuteurProgress} onChoisir={lancerGroupe} onBack={fermerMaths}
@@ -10368,19 +10056,6 @@ function AppContent({ authUser }) {
                 topic={chatMatiere === 'francais' ? francaisTopic : null}
                 niveau={sessionNiveau}
                 mode={chatMatiere === 'francais' ? francaisMode : null}
-              />
-            )}
-            {activeTab === 'parcours' && (
-              <ParcoursView
-                authUser={authUser}
-                progress={tuteurProgress}
-                isPaid={isPaidApp}
-                isLocked={isLockedApp}
-                freeQsFrancais={freeQsFrancais}
-                freeQsMaths={freeQsMaths}
-                onPaymentConfirmed={refreshPaidStatus}
-                onLancerFrancais={lancerFrancaisParcours}
-                onLancerMaths={lancerMathsParcours}
               />
             )}
             {activeTab === 'exercice' && (
