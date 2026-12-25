@@ -3536,15 +3536,23 @@ const FIN_ESSAI_RATTRAPAGE_JOURS = 3; // tâche manquée un jour : rattrapée le
    Les anciennes propriétés hors_essai_* ont été remplacées et effacées des profils le 2026-12-19.
    Envoyé en un import groupé Klaviyo (profils des comptes avec essai ou avec une activité). ?test=1 : calcule sans envoyer. */
 const USAGE_REGULIER = 8, USAGE_OCCASIONNEL = 2;
-/* score_engagement (0 à 100), recalculé avec l'usage : grille de l'onglet « Scoring » du plan marketing (Google Sheet).
-   Sur les 30 derniers jours : 4 pts par jour actif (max 40), 2 pts par exercice corrigé (max 20), 1 pt par tranche de
-   10 questions de quiz (max 15), 8 pts par examen blanc rendu (max 15). Objectif de révision fixé : 5 pts.
-   Chaque challenge (en bonus, sans limite de date) : 5 pts si inscrit, 10 pts si au moins un sujet corrigé. Total plafonné à 100.
+/* score_engagement (0 à 100), recalculé avec l'usage : grille du 25/12/2026, onglet « Scoring » du plan tracking (Google Sheet).
+   App, sur les 30 derniers jours : 2 pts par jour actif, 2 pts par exercice corrigé par l'IA, 1 pt par tranche de 10 questions
+   de quiz, 8 pts par examen blanc rendu (2 au plus, les deux gratuits). Objectif de révision fixé : 5 pts.
+   Challenges sujets blancs (cumulés, sans limite de date) : 1 pt par challenge auquel la personne est inscrite, 2 pts par copie
+   corrigée (chaque correction par l'IA), 1 pt par formulaire d'avis challenge rempli, 3 pts si intéressé·e par les sujets blancs
+   à volonté (avis : pack_sujets = oui_beaucoup ou plutot_oui).
+   Avis de fin d'essai : 1 pt si rempli, 3 pts si l'app a aidé (beaucoup ou un peu), 5 pts si « peut aider à réussir » ≥ 8/10
+   (2 pts de 5 à 7), 10 pts si veut continuer (oui ou déjà abonné·e), 5 pts si accepte un appel. Total plafonné à 100.
    Éléments calculés dans Supabase (fonction score_engagement_klaviyo), pour les comptes et les inscrits aux challenges. */
-const scoreEngagement = s => Math.min(100,
-  Math.min(40, s.jours_30j * 4) + Math.min(20, s.exercices_30j * 2) + Math.min(15, Math.floor(s.quiz_questions_30j / 10))
-  + Math.min(15, s.examens_30j * 8) + (s.objectif ? 5 : 0)
-  + Object.values(s.challenges || {}).reduce((t, n) => t + (Number(n) >= 2 ? 10 : 5), 0));
+const scoreEngagement = s => {
+  const note = s.essai_peut_aider;
+  return Math.min(100,
+    s.jours_30j * 2 + s.exercices_30j * 2 + Math.floor(s.quiz_questions_30j / 10) + Math.min(2, s.examens_30j) * 8 + (s.objectif ? 5 : 0)
+    + s.challenges_inscrits + s.challenge_corrections * 2 + s.avis_challenge + (s.pack_sujets_oui ? 3 : 0)
+    + (s.avis_essai ? 1 : 0) + (s.essai_aide_concrete ? 3 : 0) + (note >= 8 ? 5 : note >= 5 ? 2 : 0)
+    + (s.essai_continuer ? 10 : 0) + (s.essai_appel ? 5 : 0));
+};
 app.get('/api/cron/usage', async (req, res) => {
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Non autorisé.' });
   const essai = req.query.test === '1';
