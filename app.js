@@ -51,10 +51,13 @@ async function getAuthenticatedUser(req) {
   return data.user;
 }
 
+// Accès payant : formule passcrpe ou passcrpe_quiz (profils_utilisateurs.formule, même valeur que la propriété Klaviyo)
+const formulePayante = f => f === 'passcrpe' || f === 'passcrpe_quiz';
+
 async function markUserPaid(userId, email, ref) {
-  await supabaseAdmin
-    .from('profils_utilisateurs')
-    .upsert({ user_id: userId, crpe_paid: true, paid_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  const { data: avant } = await supabaseAdmin.from('profils_utilisateurs').select('formule').eq('user_id', userId).maybeSingle();
+  const formule = avant?.formule === 'passcrpe_quiz' ? 'passcrpe_quiz' : 'passcrpe';
+  await supabaseAdmin.from('profils_utilisateurs').upsert({ user_id: userId, formule }, { onConflict: 'user_id' });
 
   // Klaviyo : formule = passcrpe (passcrpe_quiz si le quiz est déjà payé) — resynchronise même en flux webhook (pas d'email direct dans l'event PayPal)
   try {
@@ -64,9 +67,6 @@ async function markUserPaid(userId, email, ref) {
       if (error) throw error;
       resolvedEmail = data?.user?.email;
     }
-    const { data: pq } = await supabaseAdmin.from('profils_utilisateurs').select('formule').eq('user_id', userId).maybeSingle();
-    const formule = pq?.formule === 'passcrpe_quiz' ? 'passcrpe_quiz' : 'passcrpe';
-    await supabaseAdmin.from('profils_utilisateurs').update({ formule }).eq('user_id', userId);
     if (resolvedEmail) await klaviyoSetPaidUser(resolvedEmail, formule);
   } catch (err) {
     console.error('[markUserPaid] Klaviyo sync échouée (accès Supabase débloqué quand même) :', err.message);
@@ -75,7 +75,7 @@ async function markUserPaid(userId, email, ref) {
 
 // Déblocage du Quiz CRPE (ancien paiement unique) : profils_utilisateurs.formule = passcrpe_quiz ; appelée par la capture et par le webhook
 async function markQuizPaid(userId, ref, email) {
-  const { data: avant } = await supabaseAdmin.from('profils_utilisateurs').select('formule, crpe_paid, email').eq('user_id', userId).maybeSingle();
+  const { data: avant } = await supabaseAdmin.from('profils_utilisateurs').select('formule, email').eq('user_id', userId).maybeSingle();
   if (avant?.formule === 'passcrpe_quiz') return; // déjà débloqué (capture puis webhook pour le même paiement)
   const { error } = await supabaseAdmin.from('profils_utilisateurs')
     .upsert({ user_id: userId, formule: 'passcrpe_quiz' }, { onConflict: 'user_id' });
@@ -85,7 +85,7 @@ async function markQuizPaid(userId, ref, email) {
     let e = email;
     if (!e) e = avant?.email;
     if (!e) { const { data } = await supabaseAdmin.auth.admin.getUserById(userId); e = data?.user?.email; }
-    if (e && avant?.crpe_paid) await klaviyoSetProperties(e, { formule: 'passcrpe_quiz' });
+    if (e) await klaviyoSetProperties(e, { formule: 'passcrpe_quiz' });
   } catch (err) {
     console.error('[markQuizPaid] Klaviyo sync échouée (accès débloqué quand même) :', err.message);
   }
@@ -182,7 +182,7 @@ app.post('/api/webhook/paypal', async (req, res) => {
 
 /* ── Abonnements mensuels PassCRPE (PayPal Subscriptions), comme sur la page d'accueil ──
    Deux formules sans engagement : PassCRPE 39 € TTC / mois et PassCRPE + Quiz CRPE 49 € TTC / mois. Accès dans
-   profils_utilisateurs : crpe_paid, formule (essai | passcrpe | passcrpe_quiz | aucune) et abonnement_statut (abonne | resilie | aucun),
+   profils_utilisateurs : formule (essai | passcrpe | passcrpe_quiz | aucune) et abonnement_statut (abonne | resilie | aucun),
    mêmes valeurs que les propriétés Klaviyo. L'essai d'un mois reste sans carte : on s'abonne quand on veut ; pendant l'essai, le
    premier prélèvement tombe à la fin de l'essai (start_time PayPal), sans perdre de jour gratuit ; après, il est immédiat.
    Formules PayPal (produit + 2 plans) créées une fois par /api/admin/abonnements/installer (identifiants dans
@@ -215,11 +215,11 @@ async function abonnementPlans() {
 }
 const ABONNEMENT_ACTIF = new Set(['ACTIVE']);
 const abonnementDonneAcces = a => a && (ABONNEMENT_ACTIF.has(a.statut) || (a.statut === 'CANCELLED' && Date.parse(a.acces_jusqu_au || '') > Date.now()));
-// Recalcule crpe_paid, formule et abonnement_statut d'un compte abonné (Supabase), puis les mêmes propriétés Klaviyo
+// Recalcule formule, abonnement_statut, dates et mois payés d'un compte abonné (Supabase), puis les mêmes propriétés Klaviyo
 async function abonnementAppliquerAcces(userId) {
   const [{ data: abos, error }, { data: p, error: e2 }] = await Promise.all([
-    supabaseAdmin.from('abonnements').select('formule, statut, acces_jusqu_au, prochaine_echeance, resilie_at, mois_payes').eq('user_id', userId),
-    supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, formule, abonnement_statut, date_debut_essai, email').eq('user_id', userId).maybeSingle(),
+    supabaseAdmin.from('abonnements').select('formule, statut, acces_jusqu_au, prochaine_echeance, resilie_at, mois_payes, created_at, debut_facturation').eq('user_id', userId),
+    supabaseAdmin.from('profils_utilisateurs').select('formule, abonnement_statut, abonnement_date_debut, date_premier_paiement, duree_abonnement, date_debut_essai, email').eq('user_id', userId).maybeSingle(),
   ]);
   if (error || e2) throw new Error((error || e2).message);
   const actifs = (abos || []).filter(abonnementDonneAcces);
@@ -232,9 +232,17 @@ async function abonnementAppliquerAcces(userId) {
   const formule = crpe ? (quiz ? 'passcrpe_quiz' : (actif?.formule || 'passcrpe'))
     : (essaiMoisFin(p?.date_debut_essai) || 0) > Date.now() ? 'essai' : 'aucune';
   const statut = enCours ? 'abonne' : resilies.length ? 'resilie' : 'aucun';
-  if (p?.crpe_paid !== crpe || p?.formule !== formule || p?.abonnement_statut !== statut) {
-    const { error: e3 } = await supabaseAdmin.from('profils_utilisateurs').upsert({ user_id: userId, crpe_paid: crpe, formule, abonnement_statut: statut,
-      ...(crpe && !p?.crpe_paid ? { paid_at: new Date().toISOString() } : {}) }, { onConflict: 'user_id' });
+  // Début d'abonnement : date à laquelle le dernier abonnement activé a été pris (gardée après résiliation)
+  const debutAbo = (abos || []).filter(a => a.statut !== 'APPROVAL_PENDING').map(a => a.created_at).filter(Boolean).sort().pop() || p?.abonnement_date_debut || null;
+  // Premier mois payé : début de facturation du premier abonnement qui a au moins une mensualité payée (l'essai gratuit n'est pas compté)
+  const premierPaiement = (abos || []).filter(a => (a.mois_payes || 0) > 0).map(a => a.debut_facturation).filter(Boolean).sort()[0]
+    || p?.date_premier_paiement || null;
+  const moisPayes = (abos || []).reduce((n, a) => n + (a.mois_payes || 0), 0); // tous abonnements confondus
+  const memeDate = (a, b) => (a ? Date.parse(a) : null) === (b ? Date.parse(b) : null);
+  if (p?.formule !== formule || p?.abonnement_statut !== statut || !memeDate(p?.abonnement_date_debut, debutAbo)
+    || !memeDate(p?.date_premier_paiement, premierPaiement) || (p?.duree_abonnement || 0) !== moisPayes) {
+    const { error: e3 } = await supabaseAdmin.from('profils_utilisateurs').upsert({ user_id: userId, formule, abonnement_statut: statut,
+      abonnement_date_debut: debutAbo, date_premier_paiement: premierPaiement, duree_abonnement: moisPayes }, { onConflict: 'user_id' });
     if (e3) throw new Error(e3.message);
     quizOublier(userId);
   }
@@ -244,9 +252,10 @@ async function abonnementAppliquerAcces(userId) {
     const dateResil = resilies.map(a => a.resilie_at).filter(Boolean).sort().pop() || null;
     if (email) await klaviyoSetProperties(email, { formule,
       abonnement_statut: statut,
+      abonnement_date_debut: debutAbo ? dateKlaviyo(debutAbo) : null,
       abonnement_date_resiliation: !enCours && dateResil ? dateKlaviyo(dateResil) : null,
-      ...(crpe && !p?.crpe_paid ? { date_premier_paiement: dateKlaviyo(Date.now()) } : {}), // premier accès payé, gardé après résiliation
-      duree_abonnement: (abos || []).reduce((n, a) => n + (a.mois_payes || 0), 0), // en mois payés, tous abonnements confondus
+      ...(premierPaiement ? { date_premier_paiement: dateKlaviyo(premierPaiement) } : {}), // premier mois payé, gardé après résiliation
+      duree_abonnement: moisPayes, // nombre de mois payés, tous abonnements confondus (profils_utilisateurs.duree_abonnement)
       abonnement_prochaine_echeance: actif?.statut === 'ACTIVE' && actif.prochaine_echeance ? dateKlaviyo(actif.prochaine_echeance) : null });
   } catch (err) { console.warn('[abonnement] Klaviyo :', err.message); }
 }
@@ -291,14 +300,14 @@ app.get('/api/abonnement', async (req, res) => {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Connexion requise.' });
     const [abo, debut, { data: p }, plans] = await Promise.all([abonnementDuCompte(user.id), abonnementDebut(user.id),
-      supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, date_debut_essai').eq('user_id', user.id).maybeSingle(), abonnementPlans()]);
+      supabaseAdmin.from('profils_utilisateurs').select('formule, date_debut_essai').eq('user_id', user.id).maybeSingle(), abonnementPlans()]);
     res.set('Cache-Control', 'no-store');
     res.json({ disponible: !!plans, client_id: process.env.VITE_PAYPAL_CLIENT_ID || process.env.PAYPAL_CLIENT_ID || null,
       offres: Object.entries(ABONNEMENT_OFFRES).map(([formule, o]) => ({ formule, prix: o.prix, libelle: o.libelle, quiz: o.quiz })),
       abonnement: abo ? { formule: abo.formule, libelle: ABONNEMENT_OFFRES[abo.formule]?.libelle || 'PassCRPE', prix: ABONNEMENT_OFFRES[abo.formule]?.prix || null,
         statut: ABONNEMENT_ACTIF.has(abo.statut) ? 'actif' : 'resilie', prochaine_echeance: abo.prochaine_echeance, acces_jusqu_au: abo.acces_jusqu_au,
         debut_facturation: abo.debut_facturation } : null,
-      acces_unique: !abo && p?.crpe_paid === true, premier_prelevement: debut, essai_fin: essaiMoisFin(p?.date_debut_essai) });
+      acces_unique: !abo && formulePayante(p?.formule), premier_prelevement: debut, essai_fin: essaiMoisFin(p?.date_debut_essai) });
   } catch (err) {
     console.error('[abonnement]', err.message);
     res.status(500).json({ error: 'Votre abonnement n’a pas pu être chargé. Réessayez.' });
@@ -1691,13 +1700,13 @@ function examenSujet(id, meta) {
     }) };
 }
 async function examenAcces(userId) {
-  const { data: p, error } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, date_debut_essai').eq('user_id', userId).maybeSingle();
+  const { data: p, error } = await supabaseAdmin.from('profils_utilisateurs').select('formule, date_debut_essai').eq('user_id', userId).maybeSingle();
   if (error) throw new Error(error.message);
-  if (p?.crpe_paid === true) return 'abonnement';
+  if (formulePayante(p?.formule)) return 'abonnement';
   if ((essaiMoisFin(p?.date_debut_essai) || 0) > Date.now()) return 'essai';
   return null;
 }
-// Packs : prix TTC en euros (paiement unique PayPal), ‑20 % pour les abonnés PassCRPE (crpe_paid)
+// Packs : prix TTC en euros (paiement unique PayPal), ‑20 % pour les abonnés PassCRPE (formule passcrpe ou passcrpe_quiz)
 const EXAMEN_PACKS = { 1: { prix: '3.99', abonne: '3.19' }, 5: { prix: '17.99', abonne: '14.39' }, 10: { prix: '29.99', abonne: '23.99' } };
 async function examenAchetes(userId) {
   const { data, error } = await supabaseAdmin.from('examens_achats').select('nb_sujets').eq('user_id', userId).eq('statut', 'paye');
@@ -1745,11 +1754,11 @@ async function examenAutorise(req, res, { commence = true } = {}) {
   return { user, sujet, droits };
 }
 
-// Packs proposés au compte (prix abonné si crpe_paid)
+// Packs proposés au compte (prix abonné si formule payante)
 async function examenAbonne(userId) {
-  const { data, error } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid').eq('user_id', userId).maybeSingle();
+  const { data, error } = await supabaseAdmin.from('profils_utilisateurs').select('formule').eq('user_id', userId).maybeSingle();
   if (error) throw new Error(error.message);
-  return data?.crpe_paid === true;
+  return formulePayante(data?.formule);
 }
 app.get('/api/examens/packs', async (req, res) => {
   try {
@@ -3000,12 +3009,12 @@ app.get('/api/espace', async (req, res) => {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Connexion requise.' });
     const [{ data: profil }, { data: quiz }] = await Promise.all([
-      supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, formule, date_debut_essai').eq('user_id', user.id).maybeSingle(),
+      supabaseAdmin.from('profils_utilisateurs').select('formule, date_debut_essai').eq('user_id', user.id).maybeSingle(),
       supabaseAdmin.from('quiz_comptes').select('positionnement').eq('user_id', user.id).maybeSingle(),
     ]);
     res.json({
       email: user.email, prenom: user.user_metadata?.prenom || '',
-      tuteur: { paid: profil?.crpe_paid === true, trial: (essaiMoisFin(profil?.date_debut_essai) || 0) > Date.now() },
+      tuteur: { paid: formulePayante(profil?.formule), trial: (essaiMoisFin(profil?.date_debut_essai) || 0) > Date.now() },
       quiz: { positionnement: !!quiz?.positionnement, score: quiz?.positionnement?.pct ?? null, paid: profil?.formule === 'passcrpe_quiz' },
     });
   } catch (err) {
@@ -3290,9 +3299,9 @@ app.post('/api/passcrpe/mois-essai', async (req, res) => {
   try {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Connexion requise.', code: 'connexion' });
-    const { data: p, error: pe } = await supabaseAdmin.from('profils_utilisateurs').select('crpe_paid, date_debut_essai').eq('user_id', user.id).maybeSingle();
+    const { data: p, error: pe } = await supabaseAdmin.from('profils_utilisateurs').select('formule, date_debut_essai').eq('user_id', user.id).maybeSingle();
     if (pe) throw new Error(pe.message);
-    if (p?.crpe_paid === true) return res.json({ paye: true });
+    if (formulePayante(p?.formule)) return res.json({ paye: true });
     if (p?.date_debut_essai) {
       const fin = essaiMoisFin(p.date_debut_essai);
       return res.json({ deja: true, debut: p.date_debut_essai, fin: new Date(fin).toISOString(), active: fin > Date.now() });
@@ -3636,7 +3645,7 @@ app.get('/api/cron/fin-essai', async (req, res) => {
       }
     }
     const maintenant = Date.now(), jour = 86400000;
-    const { data: lignes, error } = await supabaseAdmin.from('profils_utilisateurs').select('user_id, date_debut_essai, crpe_paid')
+    const { data: lignes, error } = await supabaseAdmin.from('profils_utilisateurs').select('user_id, date_debut_essai, formule')
       .is('fin_essai_notifiee_at', null)
       .lte('date_debut_essai', new Date(maintenant - ESSAI_MOIS_JOURS * jour).toISOString())
       .gt('date_debut_essai', new Date(maintenant - (ESSAI_MOIS_JOURS + FIN_ESSAI_RATTRAPAGE_JOURS) * jour).toISOString())
@@ -3654,7 +3663,7 @@ app.get('/api/cron/fin-essai', async (req, res) => {
       try {
         const { data: u } = await supabaseAdmin.auth.admin.getUserById(l.user_id);
         const email = u?.user?.email; if (!email) continue;
-        const fin = dateKlaviyo(essaiMoisFin(l.date_debut_essai)), abonne = l.crpe_paid === true;
+        const fin = dateKlaviyo(essaiMoisFin(l.date_debut_essai)), abonne = formulePayante(l.formule);
         const us = usages.get(l.user_id) || {}, jours = us.essai_jours_actifs || 0;
         const usage = jours >= USAGE_REGULIER ? 'regulier' : jours >= USAGE_OCCASIONNEL ? 'occasionnel' : 'inactif';
         const detailUsage = { usage, jours_actifs: jours, quiz_questions: us.essai_quiz_questions || 0, exercices_corriges: us.essai_exercices_corriges || 0 };

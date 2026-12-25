@@ -1259,11 +1259,12 @@ async function fetchPaidStatus() {
   try {
     const { data, error } = await sbClient
       .from('profils_utilisateurs')
-      .select('crpe_paid')
+      .select('formule')
       .limit(1)
       .maybeSingle();
     if (error) throw error;
-    return data?.crpe_paid === true; // pas encore de ligne : compte non payé
+    // Accès payant : formule passcrpe ou passcrpe_quiz (pas encore de ligne : compte non payé)
+    return data?.formule === 'passcrpe' || data?.formule === 'passcrpe_quiz';
   } catch {
     return null; // null = non disponible (fallback localStorage)
   }
