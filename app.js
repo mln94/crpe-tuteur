@@ -574,7 +574,7 @@ async function klaviyoInscription(src, confirmed = false) {
   const tel = telephoneE164(src.telephone);
   const phoneAttrs = tel ? { phone_number: tel } : {};
   await klaviyoSubscribePipeline(email, prenom, nom, KLAVIYO_LIST_SIGNUP,
-    { signup_confirmed: confirmed, passcrpe_trial: true, test_positionnement_realise: false, consent_conseils, consent_partenaires, parcours_signup: 'passcrpe', formule: FORMULE_INSCRIPTION,
+    { signup_confirmed: confirmed, consent_conseils, consent_partenaires, parcours_signup: 'passcrpe', formule: FORMULE_INSCRIPTION,
       ...proprietesExamen(src) },
     phoneAttrs, consent_conseils);
   // Newsletter : seuls les inscrits qui ont coché la case rejoignent la liste newsletter, et y sont abonnés
@@ -806,7 +806,7 @@ async function challengeEnregistrer({ email, prenom, nom, tel, tentatives, sujet
     ...(profil.concours ? { concours: profil.concours } : {}),
     ...(profil.academie ? { academie: profil.academie } : {}),
     ...(profil.annee_examen ? { annee_examen: profil.annee_examen } : {}),
-    // Générales (tous challenges) : participe_challenge, nb_challenges_inscrits, dernier_challenge, dernier_challenge_date
+    // Générales (tous challenges) : nb_challenges_inscrits, dernier_challenge, dernier_challenge_date
     ...(await challengeProprietesGenerales(email)),
     // Propres à ce challenge
     [cp('inscrit')]: true,
@@ -905,7 +905,7 @@ const CHALLENGE_SUJETS_DEBUT = new Date('2026-12-10T00:00:00+01:00');
 // Prolongé d'une journée le 11 décembre (remise à zéro du challenge) : rendu le 22, fin et rapports le 23
 const CHALLENGE_REPONSES_FIN = new Date('2026-12-22T23:59:59+01:00');
 // Propriétés Klaviyo du challenge : un préfixe par édition (copie_parfaite_12_2026_nb_corrections…), pour qu'une personne
-// inscrite à plusieurs challenges garde les données de chacun. Seules propriétés générales : participe_challenge,
+// inscrite à plusieurs challenges garde les données de chacun. Seules propriétés générales :
 // nb_challenges_inscrits, dernier_challenge, dernier_challenge_date.
 const CHALLENGE_SLUG = 'copie-parfaite-noel-2026';
 const CHALLENGE_PREFIXES = { 'copie-parfaite-noel-2026': 'copie_parfaite_12_2026', 'sapin-copie-janvier-2027': 'challenge_rentree_01_2027' };
@@ -916,9 +916,9 @@ const CHALLENGE_DATE_FIN_KLAVIYO = '2026-12-22T22:59:59Z';
 async function challengeProprietesGenerales(email) {
   const { data } = await supabaseAdmin.from('challenge_inscriptions').select('challenge, created_at').eq('email', email);
   const lignes = (data || []).filter(r => r.created_at).sort((a, b) => a.created_at.localeCompare(b.created_at));
-  if (!lignes.length) return { participe_challenge: true };
+  if (!lignes.length) return {};
   const dernier = lignes[lignes.length - 1];
-  return { participe_challenge: true, nb_challenges_inscrits: lignes.length, dernier_challenge: dernier.challenge,
+  return { nb_challenges_inscrits: lignes.length, dernier_challenge: dernier.challenge,
     dernier_challenge_date: dateKlaviyo(dernier.created_at) };
 }
 // Copie sur l'ancien sujet n° 1 (avant les niveaux facile / intermédiaire) : en lecture seule, ne compte plus dans le challenge
@@ -2869,9 +2869,6 @@ async function reponsesTestLisibles(detail) {
   });
 }
 
-// Propriétés Klaviyo du test de positionnement
-const proprietesTest = (r, lien) => ({ test_positionnement_realise: true, test_positionnement_date: dateKlaviyo(r.date), test_positionnement_score: r.pct,
-  ...(lien ? { quiz_rapport_url: lien.url, quiz_rapport_expire: dateKlaviyo(lien.expire) } : {}) });
 // Lien provisoire du rapport de positionnement : jeton aléatoire, valable 7 jours (effacé ensuite par une tâche planifiée Supabase)
 const RAPPORT_JOURS = 7;
 const lienRapport = token => `https://www.passcrpe.fr/app?onglet=quiz&rapport=${token}`; // /quizapp supprimée le 24/12/2026
@@ -3126,12 +3123,7 @@ app.post('/api/quiz/positionnement', async (req, res) => {
       enregistre = resultat; premierTest = true;
     }
     quizOublier(compte.id);
-    // Klaviyo : test réalisé, date et score global (relances vers le paiement). Attendu avant de répondre :
-    // sur Vercel, le serveur peut s'arrêter dès la réponse envoyée et un envoi lancé après serait perdu
-    if (compte.email && process.env.KLAVIYO_PRIVATE_API_KEY) {
-      try { await klaviyoSetProperties(compte.email, proprietesTest(enregistre || resultat, lien)); }
-      catch (e) { console.error('[Klaviyo positionnement]', e.message); }
-    }
+    // Plus de propriétés Klaviyo du test de positionnement (test supprimé, propriétés effacées des profils le 25/12/2026)
     res.json({ resultat: enregistre || resultat });
   } catch (err) {
     console.error('[quiz/positionnement correction]', err.message);
@@ -3544,6 +3536,15 @@ const FIN_ESSAI_RATTRAPAGE_JOURS = 3; // tâche manquée un jour : rattrapée le
    Les anciennes propriétés hors_essai_* ont été remplacées et effacées des profils le 2026-12-19.
    Envoyé en un import groupé Klaviyo (profils des comptes avec essai ou avec une activité). ?test=1 : calcule sans envoyer. */
 const USAGE_REGULIER = 8, USAGE_OCCASIONNEL = 2;
+/* score_engagement (0 à 100), recalculé avec l'usage : grille de l'onglet « Scoring » du plan marketing (Google Sheet).
+   Sur les 30 derniers jours : 4 pts par jour actif (max 40), 2 pts par exercice corrigé (max 20), 1 pt par tranche de
+   10 questions de quiz (max 15), 8 pts par examen blanc rendu (max 15). Objectif de révision fixé : 5 pts.
+   Chaque challenge (en bonus, sans limite de date) : 5 pts si inscrit, 10 pts si au moins un sujet corrigé. Total plafonné à 100.
+   Éléments calculés dans Supabase (fonction score_engagement_klaviyo), pour les comptes et les inscrits aux challenges. */
+const scoreEngagement = s => Math.min(100,
+  Math.min(40, s.jours_30j * 4) + Math.min(20, s.exercices_30j * 2) + Math.min(15, Math.floor(s.quiz_questions_30j / 10))
+  + Math.min(15, s.examens_30j * 8) + (s.objectif ? 5 : 0)
+  + Object.values(s.challenges || {}).reduce((t, n) => t + (Number(n) >= 2 ? 10 : 5), 0));
 app.get('/api/cron/usage', async (req, res) => {
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'Non autorisé.' });
   const essai = req.query.test === '1';
@@ -3567,8 +3568,20 @@ app.get('/api/cron/usage', async (req, res) => {
       }
       profils.push({ email, properties: p });
     }
+    // Score d'engagement : ajouté aux profils ci-dessus, et envoyé seul pour les autres (inscrits aux challenges, comptes sans activité)
+    const { data: scores, error: es } = await supabaseAdmin.rpc('score_engagement_klaviyo');
+    if (es) throw new Error(es.message);
+    const parEmail = new Map(profils.map(x => [x.email, x]));
+    for (const sc of scores || []) {
+      const email = String(sc.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+      if (!parEmail.has(email)) { const x = { email, properties: {} }; parEmail.set(email, x); profils.push(x); }
+      parEmail.get(email).properties.score_engagement = scoreEngagement(sc);
+    }
     const compte = k => profils.reduce((a, x) => (x.properties[k] ? { ...a, [x.properties[k]]: (a[x.properties[k]] || 0) + 1 } : a), {});
-    const bilan = { profils: profils.length, essai_usage: compte('essai_usage'), usage: compte('usage') };
+    const tranche = n => (n >= 60 ? '60-100' : n >= 25 ? '25-59' : '0-24');
+    const bilan = { profils: profils.length, essai_usage: compte('essai_usage'), usage: compte('usage'),
+      score_engagement: profils.reduce((a, x) => { const t = x.properties.score_engagement == null ? 'sans' : tranche(x.properties.score_engagement); return { ...a, [t]: (a[t] || 0) + 1 }; }, {}) };
     if (essai || !process.env.KLAVIYO_PRIVATE_API_KEY) return res.json({ ok: true, essai, ...bilan, exemple: essai ? profils.slice(0, 3).map(x => x.properties) : undefined });
     const jobs = [];
     for (let i = 0; i < profils.length; i += 5000) {
