@@ -3283,6 +3283,7 @@ async function quizEssaiCompterLot(compte, idsDemandes) {
    Klaviyo : date_debut_essai, formule = essai. ── */
 const ESSAI_MOIS_JOURS = 30;
 const ESSAI_LANCEMENT = '2026-12-31T23:00:00+00:00'; // 1er janvier 2027 à 0 h (Paris) : essai de lancement pour tous les comptes non abonnés
+const JOUR_LANCEMENT = '2027-01-01'; // jour (heure de Paris) où le cron fin-essai envoie cette date d'essai à Klaviyo
 const essaiMoisFin = debut => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + ESSAI_MOIS_JOURS * 86400000 : null; };
 app.post('/api/passcrpe/mois-essai', async (req, res) => {
   try {
@@ -3590,7 +3591,7 @@ app.get('/api/cron/fin-essai', async (req, res) => {
   try {
     // Essai de lancement : le 1er janvier 2027, tous les comptes non abonnés commencent leur mois d'essai (date posée en base
     // par la tâche pg_cron essai_lancement_2027 à minuit). Ce jour-là, la date et la formule « essai » sont aussi envoyées à Klaviyo.
-    if (jourParis() === ESSAI_LANCEMENT.slice(0, 10) && !essai && process.env.KLAVIYO_PRIVATE_API_KEY) {
+    if (jourParis() === JOUR_LANCEMENT && !essai && process.env.KLAVIYO_PRIVATE_API_KEY) {
       const { data: lanc, error: el } = await supabaseAdmin.from('profils_utilisateurs').select('email')
         .eq('date_debut_essai', ESSAI_LANCEMENT).not('email', 'is', null);
       if (el) console.error('[fin-essai lancement]', el.message);
