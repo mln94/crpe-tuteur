@@ -8377,6 +8377,8 @@ const examensCache = {
   lire() { try { return JSON.parse(sessionStorage.getItem(this.cle())) || {}; } catch { return {}; } },
   ecrire(k, v) { try { sessionStorage.setItem(this.cle(), JSON.stringify({ ...this.lire(), [k]: v })); } catch { /* rien */ } },
 };
+// Achat de packs de sujets : bloqué tant que les sujets sont en cours de production (affiché « bientôt disponible »)
+const PACKS_SUJETS_DISPO = false;
 function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
   const [d, setD] = useState(() => examensCache.lire().sujets || null);
   const [erreur, setErreur] = useState(null);
@@ -8394,7 +8396,7 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
   };
   const choisir = (s, m) => {
     if (s.commence) return onOuvrir(s.id);
-    if (s.bloque) return d.ouvert ? onPacks() : onAbonner();
+    if (s.bloque) return d.ouvert ? (PACKS_SUJETS_DISPO ? onPacks() : undefined) : onAbonner();
     setConfirmer({ ...s, matiere: m });
   };
   return (
@@ -8405,7 +8407,9 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
           avec une note sur 20 : jusqu'à {d?.max_analyses || 4} versions corrigées par sujet.
         </p>
         {d?.ouvert && <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-full px-2.5 py-1">{d.utilises} / {d.quota} sujets utilisés</span>}
-        <button onClick={() => onPacks()} className="text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-full px-3 py-1.5">+ Ajouter des sujets</button>
+        {PACKS_SUJETS_DISPO
+          ? <button onClick={() => onPacks()} className="text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-full px-3 py-1.5">+ Ajouter des sujets</button>
+          : <span className="text-xs font-bold text-gray-500 bg-gray-100 rounded-full px-3 py-1.5">Packs de sujets : bientôt disponibles</span>}
       </div>
       {erreur && <p className="mt-2 text-sm text-red-600">{erreur}</p>}
       {!d && !erreur && (
@@ -8424,7 +8428,7 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
                 {m.sujets.map(s => {
                   const etat = s.commence ? 'commence' : s.bloque ? 'bloque' : 'dispo';
                   return (
-                    <button key={s.id} onClick={() => choisir(s, m)} title={etat === 'bloque' ? (d.ouvert ? 'Ajoutez un sujet avec un pack' : 'Inclus dans l’abonnement') : undefined}
+                    <button key={s.id} onClick={() => choisir(s, m)} title={etat === 'bloque' ? (d.ouvert ? (PACKS_SUJETS_DISPO ? 'Ajoutez un sujet avec un pack' : 'Packs de sujets en cours de production') : 'Inclus dans l’abonnement') : undefined}
                       className={`min-w-0 text-left rounded-xl border-[1.5px] px-2.5 py-2 transition-colors ${etat === 'commence' ? 'border-indigo-600 ring-1 ring-indigo-600 bg-indigo-50/60 hover:bg-indigo-50' : etat === 'dispo' ? 'border-gray-200 bg-white hover:border-indigo-300' : 'border-dashed border-gray-200 bg-gray-50 text-gray-400'}`}>
                       {/* Sujet commencé : case entourée en bleu, sans badge ; 🔒 renvoyé à la ligne si la carte est étroite */}
                       <span className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
@@ -8433,7 +8437,7 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
                       </span>
                       <span className="block text-[11.5px] text-gray-500 mt-0.5 leading-snug">
                         {s.commence ? `${s.nb_analyses} / ${d.max_analyses} corrigées${s.meilleure_note != null ? ` · ${examenNote(s.meilleure_note)} / 20` : ''} · Continuer →`
-                          : etat === 'dispo' ? <>{s.nb_exercices} exercices · <b className="text-indigo-600 whitespace-nowrap">Commencer →</b></> : d.ouvert ? 'Avec un pack →' : 'Avec l’abonnement'}
+                          : etat === 'dispo' ? <>{s.nb_exercices} exercices · <b className="text-indigo-600 whitespace-nowrap">Commencer →</b></> : d.ouvert ? (PACKS_SUJETS_DISPO ? 'Avec un pack →' : 'Packs bientôt disponibles') : 'Avec l’abonnement'}
                       </span>
                     </button>
                   );
@@ -8446,7 +8450,11 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
       {d && !d.concours_manquant && (() => {
         const desPrix = offre?.packs?.length ? Math.min(...offre.packs.map(x => Number(x.par_sujet))) : null;
         const prix = desPrix ? ` dès ${eur(desPrix.toFixed(2))} le sujet` : '';
-        const [titre, texte] = !d.ouvert
+        const [titre, texte] = !PACKS_SUJETS_DISPO
+          ? (!d.ouvert
+            ? ['Entraînez-vous sur de vrais sujets d’examen', 'Abonnez-vous : 2 sujets blancs corrigés par l’IA inclus. Les packs de sujets supplémentaires arrivent bientôt, ils sont en cours de production.']
+            : ['Encore plus de sujets bientôt', `${d.restants ? `Il vous reste ${d.restants} sujet${d.restants > 1 ? 's' : ''} à commencer. ` : ''}Les packs de sujets supplémentaires arrivent bientôt : ils sont en cours de production.`])
+          : !d.ouvert
           ? ['Entraînez-vous sur de vrais sujets d’examen', `Sujets blancs corrigés par l’IA${prix}, en paiement unique. Ou abonnez-vous : 2 sujets inclus et 20 % de remise sur les packs.`]
           : d.restants === 0
             ? ['Continuez à vous entraîner', `Vos ${d.quota} sujets sont commencés. Ajoutez des sujets corrigés par l’IA${prix}.`]
@@ -8458,7 +8466,9 @@ function ExamensBlancsSection({ onOuvrir, onAbonner, onPacks, carte }) {
               <p className="text-sm text-indigo-100 mt-0.5 leading-snug">{texte}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button onClick={() => onPacks()} className="text-sm font-extrabold text-indigo-700 bg-white hover:bg-indigo-50 rounded-xl px-4 py-2 shadow-sm">Choisir mon pack de sujets →</button>
+              {PACKS_SUJETS_DISPO
+                ? <button onClick={() => onPacks()} className="text-sm font-extrabold text-indigo-700 bg-white hover:bg-indigo-50 rounded-xl px-4 py-2 shadow-sm">Choisir mon pack de sujets →</button>
+                : <span className="text-sm font-extrabold text-white/90 border border-white/40 rounded-xl px-4 py-2">Packs de sujets · bientôt disponibles</span>}
               {!d.acces && <button onClick={onAbonner} className="text-sm font-bold text-white border border-white/60 hover:bg-white/10 rounded-xl px-4 py-2">M’abonner · 2 sujets inclus</button>}
             </div>
           </div>
@@ -8766,7 +8776,7 @@ function EpreuvesView({ profile, onPaymentConfirmed }) {
   const [showPaywall, setShowPaywall] = useState(false);
   const carte = 'bg-white border border-gray-200 rounded-[18px] px-5 py-[18px] mb-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]';
   if (examen) return <ExamenSujetView id={examen} onRetour={() => setExamen(null)} />;
-  if (packs) return <ExamenPacksView initial={packs} onRetour={() => setPacks(null)} />;
+  if (packs && PACKS_SUJETS_DISPO) return <ExamenPacksView initial={packs} onRetour={() => setPacks(null)} />;
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-5 pb-24">
       {showPaywall && (
