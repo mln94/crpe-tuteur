@@ -3606,9 +3606,19 @@ app.get('/api/cron/usage', async (req, res) => {
       if (!parEmail.has(email)) { const x = { email, properties: {} }; parEmail.set(email, x); profils.push(x); }
       parEmail.get(email).properties.score_engagement = scoreEngagement(sc);
     }
+    // Activation (Supabase : profils_utilisateurs.activation_date / activation_niveau, recalculées ici) : première série de quiz
+    // ou première question au tuteur IA ; « bien_active » = au moins 3 jours actifs dans les 7 jours qui suivent
+    const { data: activations, error: ea } = await supabaseAdmin.rpc('activation_maj');
+    if (ea) throw new Error(ea.message);
+    for (const ac of activations || []) {
+      const email = String(ac.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+      if (!parEmail.has(email)) { const x = { email, properties: {} }; parEmail.set(email, x); profils.push(x); }
+      Object.assign(parEmail.get(email).properties, { activation_date: dateKlaviyo(ac.activation_date), activation_niveau: ac.activation_niveau });
+    }
     const compte = k => profils.reduce((a, x) => (x.properties[k] ? { ...a, [x.properties[k]]: (a[x.properties[k]] || 0) + 1 } : a), {});
     const tranche = n => (n >= 60 ? '60-100' : n >= 25 ? '25-59' : '0-24');
-    const bilan = { profils: profils.length, essai_usage: compte('essai_usage'), usage: compte('usage'),
+    const bilan = { profils: profils.length, essai_usage: compte('essai_usage'), usage: compte('usage'), activation_niveau: compte('activation_niveau'),
       score_engagement: profils.reduce((a, x) => { const t = x.properties.score_engagement == null ? 'sans' : tranche(x.properties.score_engagement); return { ...a, [t]: (a[t] || 0) + 1 }; }, {}) };
     if (essai || !process.env.KLAVIYO_PRIVATE_API_KEY) return res.json({ ok: true, essai, ...bilan, exemple: essai ? profils.slice(0, 3).map(x => x.properties) : undefined });
     const jobs = [];

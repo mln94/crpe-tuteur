@@ -10630,10 +10630,60 @@ function AdminView() {
   return <AdminQuestionBrowser onLogout={() => sbClient.auth.signOut()} />;
 }
 
+// Ouverture de l'app : 1er janvier 2027 à 0 h 01 (Paris). Avant, écran d'attente pour tout le monde (sauf /admin).
+// Aperçu pour l'équipe : /app?apercu=1 (gardé dans ce navigateur ; /app?apercu=0 pour l'enlever).
+const OUVERTURE_APP_MS = Date.parse('2026-12-31T23:01:00Z');
+function apercuAvantOuverture() {
+  try {
+    const q = new URLSearchParams(window.location.search).get('apercu');
+    if (q === '1') localStorage.setItem('passcrpe_apercu', '1');
+    if (q === '0') localStorage.removeItem('passcrpe_apercu');
+    return localStorage.getItem('passcrpe_apercu') === '1';
+  } catch { return false; }
+}
+
+function AppBientotOuverte({ onOuverture }) {
+  const [reste, setReste] = useState(OUVERTURE_APP_MS - Date.now());
+  useEffect(() => {
+    const t = setInterval(() => {
+      const r = OUVERTURE_APP_MS - Date.now();
+      setReste(r);
+      if (r <= 0) { clearInterval(t); onOuverture(); }
+    }, 1000);
+    return () => clearInterval(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const j = Math.max(0, Math.floor(reste / 86400000)), h = Math.max(0, Math.floor(reste / 3600000) % 24),
+    m = Math.max(0, Math.floor(reste / 60000) % 60), sec = Math.max(0, Math.floor(reste / 1000) % 60);
+  const case_ = (n, l) => (
+    <div className="bg-white rounded-xl shadow-sm border border-indigo-100 px-3 py-2 min-w-[64px]">
+      <div className="text-2xl font-bold text-indigo-600 tabular-nums">{String(n).padStart(2, '0')}</div>
+      <div className="text-xs text-gray-500">{l}</div>
+    </div>
+  );
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-indigo-50 to-white px-6">
+      <div className="max-w-md text-center">
+        <div className="text-5xl mb-4" aria-hidden="true">🎁</div>
+        <h1 className="text-2xl font-bold text-gray-900 mb-3">PassCRPE ouvre le 1er janvier à 0 h 01</h1>
+        <p className="text-gray-600 mb-6">
+          Votre mois d’essai gratuit démarre à ce moment-là, du 1er au 31 janvier : accès complet, sans carte bancaire.
+          Rien à faire, il s’activera tout seul sur votre compte.
+        </p>
+        <div className="flex justify-center gap-2 mb-6" role="timer" aria-label="Temps restant avant l’ouverture">
+          {case_(j, 'jours')}{case_(h, 'heures')}{case_(m, 'min')}{case_(sec, 's')}
+        </div>
+        <p className="text-sm text-gray-500 mb-6">Cette page s’ouvrira toute seule à l’heure dite.</p>
+        <a href="/" className="text-indigo-600 font-medium hover:underline">← Retour au site</a>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [authUser, setAuthUser]       = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
   const isAdminRoute = window.location.pathname === '/admin';
+  const [ouverte, setOuverte] = useState(() => Date.now() >= OUVERTURE_APP_MS || apercuAvantOuverture());
 
   useEffect(() => {
     sbClient.auth.getSession().then(async ({ data }) => {
@@ -10660,6 +10710,8 @@ export default function App() {
   if (isAdminRoute) {
     return <AdminView />;
   }
+
+  if (!ouverte) return <AppBientotOuverte onOuverture={() => setOuverte(true)} />;
 
   if (!authChecked) {
     return (
