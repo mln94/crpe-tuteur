@@ -918,7 +918,8 @@ async function challengeProprietesGenerales(email) {
   const lignes = (data || []).filter(r => r.created_at).sort((a, b) => a.created_at.localeCompare(b.created_at));
   if (!lignes.length) return {};
   const dernier = lignes[lignes.length - 1];
-  return { nb_challenges_inscrits: lignes.length, dernier_challenge: dernier.challenge,
+  // dernier_challenge : le préfixe Klaviyo du challenge (challenge_rentree_01_2027…), pas son identifiant technique
+  return { nb_challenges_inscrits: lignes.length, dernier_challenge: challengePrefixe(dernier.challenge),
     dernier_challenge_date: dateKlaviyo(dernier.created_at) };
 }
 // Copie sur l'ancien sujet n° 1 (avant les niveaux facile / intermédiaire) : en lecture seule, ne compte plus dans le challenge
