@@ -2276,7 +2276,7 @@ function EssaiFenetre({ resultat, onClose }) {
         <p className="text-sm text-gray-600 leading-relaxed">
           {terminee
             ? <>Il s’est terminé le {fin ? essaiDateFin(fin) : '–'}. Vous gardez vos {FREE_QUESTION_LIMIT} questions d'essai pour continuer.</>
-            : <>Accès complet à PassCRPE, sans limite de questions, en français et en maths, jusqu'au <b>{fin ? essaiDateFin(fin) : '–'}</b> inclus. Suivez votre parcours : chaque jour, votre objectif vous attend.</>}
+            : <>Accès complet à PassCRPE, sans limite de questions, en français et en maths, jusqu'au <b>{fin ? essaiDateFin(fin) : '–'}</b> inclus. Chaque jour, votre objectif vous attend.</>}
         </p>
         <button onClick={onClose} autoFocus className="mt-5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-6 py-3 text-sm font-extrabold">
           {terminee ? 'Continuer' : 'C’est parti →'}
@@ -6841,8 +6841,7 @@ function SiteHeader({ authUser, profile, onSupport }) {
 // ---------------------------------------------------------------------------
 const SECTIONS_APP = [
   { id: 'accueil',   label: 'Accueil',       icon: Home,       ecrans: ['accueil'] },
-  // Parcours guidé : plus dans le menu, ouvert depuis l'accueil
-  { id: 'entrainer', label: 'Exercices',     icon: PenLine,    ecrans: ['exercice', 'parcours', 'chat'] },
+  { id: 'entrainer', label: 'Exercices',     icon: PenLine,    ecrans: ['exercice', 'chat'] },
   { id: 'quiz',      label: 'Quiz',          icon: Target,     ecrans: ['quiz'] },
   { id: 'examens',   label: 'Examens blancs', court: 'Examens', icon: ClipboardList, ecrans: ['epreuves'] },
   { id: 'arevoir',   label: 'Réviser mes erreurs', court: 'Mes erreurs', icon: Repeat, ecrans: ['erreurs_quiz', 'revision'] },
@@ -7115,10 +7114,10 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
   const quizQuestionsCible = totalQuiz ? totalQuiz.cible * QUIZ_REPONSES_PAR_NOTION : null;
   const pctNotions = p?.total ? Math.round(p.acquises / p.total * 100) : 0;
 
-  // Action principale : série de questions en cours > parcours guidé
+  // Action principale : série de questions en cours > exercices
   const principale = banqueSession
     ? { titre: 'Reprendre où vous en étiez', texte: 'Vos exercices de français vous attendent.', bouton: 'Reprendre →', action: onReprendreSerie }
-    : { titre: 'Votre entraînement du jour', texte: 'Les notions de votre parcours, en alternant français et maths.', bouton: '▶️ Continuer mon parcours', action: () => onAller('parcours') };
+    : { titre: 'Votre entraînement du jour', texte: 'Vos exercices du jour, en alternant français et maths.', bouton: '▶️ M’entraîner', action: () => onAller('exercice') };
 
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-6 pb-28">
@@ -8310,7 +8309,7 @@ function AvecSommaire({ matiere, actif, progress, onChoisir, onBack, niveau, onN
     <div className="flex-1 min-h-0 flex flex-col min-[1100px]:flex-row min-[1100px]:gap-5">
       <aside className="flex-shrink-0 px-4 pt-3 min-[1100px]:px-0 min-[1100px]:pt-0 min-[1100px]:w-[270px] min-[1100px]:overflow-y-auto min-[1100px]:pb-6">
         <div className="bg-white border border-gray-200 rounded-[18px] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,.04),0_6px_18px_rgba(16,24,40,.04)]">
-          <button onClick={onBack} className="text-[13px] font-bold text-indigo-700 hover:text-indigo-900">← {matiere === 'hg' ? 'Retour' : 'Mon parcours'}</button>
+          <button onClick={onBack} className="text-[13px] font-bold text-indigo-700 hover:text-indigo-900">← Retour</button>
           <span className="block text-xs font-extrabold text-rose-600 mt-2">{matiere === 'hg' ? `Admissibilité · 🌍 ${x?.discipline === 'geographie' ? 'Géographie' : 'Histoire'} · ${x?.classe || ''}` : `Étape 1 · Admissibilité · ${fr ? '✍️ Français' : '🔢 Maths'}`}</span>
           <span className="block text-base font-bold text-gray-900 mt-0.5 leading-snug">{x?.label || actif || 'Thème'}</span>
           {p && <span className="block text-[13px] text-gray-600 mt-0.5"><b className="text-gray-800">{nfr(p.acquises)} / {nfr(p.total)}</b> notions acquises</span>}
@@ -9535,7 +9534,7 @@ function RevisionView({ authUser, onLancer }) {
       <h1 className="text-[26px] font-bold text-gray-900 tracking-tight">Révision</h1>
       <p className="text-sm text-gray-500 mt-1 mb-5 leading-relaxed">Refaites les exercices que vous avez déjà faits, autant de fois que vous le voulez. Choisissez un thème : ses exercices déjà faits vous sont reproposés au hasard, corrigés et notés par l'IA comme d'habitude.</p>
       {!total ? (
-        <EmptyState icon={Repeat} title="Aucun exercice à réviser pour l'instant" subtitle="Les exercices que vous faites dans votre parcours apparaîtront ici. Vous pourrez ensuite les refaire autant de fois que vous le voulez." />
+        <EmptyState icon={Repeat} title="Aucun exercice à réviser pour l'instant" subtitle="Les exercices que vous faites apparaîtront ici. Vous pourrez ensuite les refaire autant de fois que vous le voulez." />
       ) : (
         <>
           <div className={carte}>
@@ -10232,7 +10231,7 @@ function AppContent({ authUser }) {
       if (banqueSession) { handleResumeBanque(); return; }             // série de questions de français en cours
       if (storage.get('crpe_session_francais')?.displayMessages?.length) { handleStart('francais', false); return; }
       if (storage.get('crpe_session_maths')?.displayMessages?.length)    { handleStart('maths', false); return; }
-      setActiveTab('parcours');                                        // aucune session en cours : on choisit dans le parcours
+      setActiveTab('exercice');                                        // aucune session en cours : on choisit un exercice
       return;
     }
     setActiveTab(tab);
@@ -10247,7 +10246,7 @@ function AppContent({ authUser }) {
   const enSerie = showMathBanqueView || showBanqueView || showTopicPicker || showClassPicker;
   const navActive = NOUVELLE_APP
     ? (enSerie ? 'entrainer' : sectionDe(activeTab))
-    : (showMathBanqueView || showBanqueView) ? (revision ? 'revision' : 'chat') : (showTopicPicker || showClassPicker) ? 'parcours' : activeTab;
+    : (showMathBanqueView || showBanqueView) ? (revision ? 'revision' : 'chat') : (showTopicPicker || showClassPicker) ? 'exercice' : activeTab;
 
   if (!ready) {
     return (
@@ -10365,7 +10364,7 @@ function AppContent({ authUser }) {
                 profile={profile}
                 sessionKey={sessionKey}
                 onNewSession={handleNewSession}
-                onBack={() => setActiveTab('parcours')}
+                onBack={() => setActiveTab('exercice')}
                 topic={chatMatiere === 'francais' ? francaisTopic : null}
                 niveau={sessionNiveau}
                 mode={chatMatiere === 'francais' ? francaisMode : null}
