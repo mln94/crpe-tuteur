@@ -2243,6 +2243,10 @@ const ESSAI_MOIS_JOURS = 30;
 const essaiMoisFin = (debut) => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + ESSAI_MOIS_JOURS * 864e5 : null; };
 const ESSAI_INVITATION_CLE = 'crpe_essai_invitation_vue';
 const EssaiContext = createContext(null);
+// Essai de lancement : personne ne peut démarrer son mois d'essai avant le 1er janvier 2027 à 0 h (Paris) ; ce jour-là, il démarre
+// tout seul pour tous les comptes non abonnés (tâche Supabase essai_lancement_2027)
+const ESSAI_LANCEMENT_MS = Date.parse('2026-12-31T23:00:00Z');
+const essaiAvantLancement = () => Date.now() < ESSAI_LANCEMENT_MS;
 const essaiDateFin = (fin) => new Date(fin - 1).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
 async function fetchEssai() {
@@ -2292,12 +2296,20 @@ function EssaiInvitation({ onClose }) {
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="essai-titre" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl px-6 py-7 text-center">
         <div className="text-4xl mb-2">🎁</div>
-        <h2 id="essai-titre" className="text-lg font-bold text-gray-900 mb-2">Votre mois d’essai vous attend</h2>
-        <p className="text-sm text-gray-600 leading-relaxed">
-          Accès complet à PassCRPE pendant {ESSAI_MOIS_JOURS} jours, sans limite de questions, en français et en maths. Il démarre au moment où vous cliquez.
-        </p>
-        <EssaiBouton className="mt-5 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-3 text-sm font-extrabold disabled:opacity-60" onActive={onClose} />
-        <button onClick={onClose} className="mt-3 text-sm font-semibold text-gray-500 hover:text-gray-700">Plus tard</button>
+        {essaiAvantLancement() ? (<>
+          <h2 id="essai-titre" className="text-lg font-bold text-gray-900 mb-2">Votre mois d’essai commence le 1er janvier</h2>
+          <p className="text-sm text-gray-600 leading-relaxed">
+            Du 1er au 31 janvier, accès complet à PassCRPE, sans limite de questions, en français et en maths. Il s’activera tout seul sur votre compte le 1er janvier : rien à faire, sans carte bancaire.
+          </p>
+          <button onClick={onClose} autoFocus className="mt-5 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-3 text-sm font-extrabold">J’ai compris</button>
+        </>) : (<>
+          <h2 id="essai-titre" className="text-lg font-bold text-gray-900 mb-2">Votre mois d’essai vous attend</h2>
+          <p className="text-sm text-gray-600 leading-relaxed">
+            Accès complet à PassCRPE pendant {ESSAI_MOIS_JOURS} jours, sans limite de questions, en français et en maths. Il démarre au moment où vous cliquez.
+          </p>
+          <EssaiBouton className="mt-5 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-3 text-sm font-extrabold disabled:opacity-60" onActive={onClose} />
+          <button onClick={onClose} className="mt-3 text-sm font-semibold text-gray-500 hover:text-gray-700">Plus tard</button>
+        </>)}
       </div>
     </div>
   );
@@ -2308,6 +2320,9 @@ function EssaiBouton({ className = '', onActive }) {
   const o = useContext(EssaiContext);
   const [encours, setEncours] = useState(false);
   if (!o?.dispo) return null;
+  if (essaiAvantLancement()) return (
+    <p className={`${className} !cursor-default text-center`} role="note">🎁 Votre mois d’essai gratuit commence le 1er janvier</p>
+  );
   return (
     <button
       disabled={encours}
@@ -9616,12 +9631,13 @@ function AppContent({ authUser }) {
   const [essaiInvitation, setEssaiInvitation] = useState(false);
   const [essaiResultat, setEssaiResultat] = useState(null);
   const essaiFinMs = essaiMoisFin(essaiDebut);
-  const essaiActive = !isPaidReel && !!essaiFinMs && essaiFinMs > Date.now();
+  const essaiActive = !isPaidReel && !!essaiFinMs && essaiFinMs > Date.now() && Date.parse(essaiDebut) <= Date.now();
   const isPaidApp        = isPaidReel || essaiActive;
   const activerEssai = async () => {
     try {
       const d = await appelEssai('/api/passcrpe/mois-essai');
       if (d.paye) { refreshPaidStatus(); return true; }
+      if (d.bientot) return false; // avant le 1er janvier : l'essai démarrera tout seul
       if (d.debut) setEssaiDebut(d.debut);
       setEssaiResultat(d);
       return d.active !== false;

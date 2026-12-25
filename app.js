@@ -2707,7 +2707,9 @@ app.post('/api/webhook/supabase-auth', async (req, res) => {
       // Nouveau compte : le mois d'essai démarre à l'inscription (même date que profils_utilisateurs.date_debut_essai)
       // signup_confirmed écrit ici aussi : si le profil Klaviyo existait déjà (inscription au challenge
       // arrivée avant ce webhook, ancien contact newsletter…), klaviyoInscription ne réécrit pas ses propriétés
-      await klaviyoSetProperties(user.email, { ...proprietesDatesCompte(user), date_debut_essai: dateKlaviyo(user.created_at),
+      // (avant le 1er janvier 2027 : pas de date, elle sera envoyée le 1er janvier par le cron fin-essai)
+      await klaviyoSetProperties(user.email, { ...proprietesDatesCompte(user),
+        ...(Date.parse(user.created_at) >= Date.parse(ESSAI_LANCEMENT) ? { date_debut_essai: dateKlaviyo(user.created_at) } : {}),
         signup_confirmed: confirmed });
     } else {
       if (!confirmed) return res.json({ ignored: true });
@@ -3288,6 +3290,8 @@ app.post('/api/passcrpe/mois-essai', async (req, res) => {
       const fin = essaiMoisFin(p.date_debut_essai);
       return res.json({ deja: true, debut: p.date_debut_essai, fin: new Date(fin).toISOString(), active: fin > Date.now() });
     }
+    // Avant le 1er janvier 2027 : pas d'activation, l'essai démarrera tout seul ce jour-là (tâche Supabase essai_lancement_2027)
+    if (Date.now() < Date.parse(ESSAI_LANCEMENT)) return res.json({ bientot: true, debut: ESSAI_LANCEMENT, active: false });
     const maintenant = new Date().toISOString();
     const { error } = await supabaseAdmin.from('profils_utilisateurs').upsert({ user_id: user.id, date_debut_essai: maintenant }, { onConflict: 'user_id' });
     if (error) throw new Error(error.message);
