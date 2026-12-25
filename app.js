@@ -652,7 +652,7 @@ const CHALLENGES = {
     finInscriptions: CHALLENGE_NOEL_2026_FIN_INSCRIPTIONS, confirmation: 'https://www.passcrpe.fr/copie-parfaite-noel',
     parcours: 'challengecopieparfaitenoel26', dateFinKlaviyo: '2026-12-22T22:59:59Z' },
   // « La copie de la rentrée » : 6 → 19 janvier 2027 (page /challenge-rentree, ancienne adresse /on-range-le-sapin redirigée), inscriptions jusqu'au 6 janvier 0 h 01
-  'sapin-copie-janvier-2027': { nom: 'La copie de la rentrée', liste: 'Uk5Q2J',
+  'sapin-copie-janvier-2027': { nom: 'La copie de la rentrée', liste: 'R9XJa2',
     finInscriptions: new Date('2027-01-06T00:01:00+01:00'), confirmation: 'https://www.passcrpe.fr/challenge-rentree',
     parcours: 'challengerentreejanvier27', dateFinKlaviyo: '2027-01-19T22:59:59Z',
     // Arrivée des sujets (6 janvier, 8 h) : déclenche le flux Klaviyo à date (tableau de bord ouvert le 3 à 8 h, sujets le 6 à 8 h)
