@@ -3510,6 +3510,7 @@ registerEntraineurRoutes(app, { supabaseAdmin, anthropic: entraineurClient, mode
    - « Inactivité 3 jours » : dernière activité il y a exactement 3 jours (un seul envoi par période d'inactivité).
    Les propriétés du profil serie_jours, serie_record, objectif_atteint_le et derniere_activite_le sont mises à jour pour
    toutes les personnes actives depuis 60 jours. Sans danger si on l'appelle à la main : rien n'est envoyé deux fois. */
+const SERIE_DEPART = '2027-01-01'; // lancement : jours de série comptés à partir du 1er janvier 2027
 const SERIE_ALERTE_MIN = 2, SERIE_INACTIVITE_JOURS = 3, SERIE_JOKERS_SEMAINE = 1;
 const jourDecale = (jour, n) => { const d = new Date(`${jour}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const lundiDe = jour => jourDecale(jour, -((new Date(`${jour}T12:00:00Z`).getUTCDay() + 6) % 7));
@@ -3708,7 +3709,7 @@ app.get('/api/cron/serie', async (req, res) => {
   if (heure !== 19 && req.query.test !== '1') return res.json({ ok: true, ignore: `il est ${heure} h à Paris` });
   const essai = req.query.test === '1'; // test : calcule sans rien envoyer ni enregistrer
   try {
-    const auj = jourParis(), depuis = jourDecale(auj, -60);
+    const auj = jourParis(), depuis = [jourDecale(auj, -60), SERIE_DEPART].sort()[1]; // rien avant le lancement : tout le monde repart à zéro
     const { data: lignes, error } = await supabaseAdmin.from('serie_jours').select('user_id, jour, exercices, questions, cible_exercices, cible_questions, atteint')
       .gte('jour', depuis).limit(100000);
     if (error) throw new Error(error.message);

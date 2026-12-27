@@ -10,6 +10,9 @@ import {
 import '../landing/outils-reponse.js';
 import { APP_NAV_HTML, SITE_CHROME_CSS } from './siteChrome.js';
 
+// Lancement (1er janvier 2027, 0 h 01 à Paris) : tout le monde repart à zéro, l'activité d'avant n'est plus comptée dans l'app.
+const DEPART_USAGE_ISO = '2026-12-31T23:01:00Z', DEPART_USAGE_JOUR = '2027-01-01';
+
 // ---------------------------------------------------------------------------
 // System prompts
 // ---------------------------------------------------------------------------
@@ -6987,7 +6990,7 @@ function useSerieJours({ userId, progress, objectif, quizNotions }) {
   const charger = useCallback(async () => {
     if (!userId) return;
     const [{ data }, q] = await Promise.all([
-      sbClient.from('serie_jours').select('jour, exercices, questions, cible_exercices, cible_questions, atteint').eq('user_id', userId).order('jour', { ascending: false }).limit(400),
+      sbClient.from('serie_jours').select('jour, exercices, questions, cible_exercices, cible_questions, atteint').eq('user_id', userId).gte('jour', DEPART_USAGE_JOUR).order('jour', { ascending: false }).limit(400),
       quizFaitesAujourdhui(),
     ]);
     setLignes(data || []); setQuizAuj(q);
@@ -7116,7 +7119,7 @@ function AccueilView({ profile, progress, banqueSession, onReprendreSerie, onAll
     (async () => {
       const { data: u } = await sbClient.auth.getUser();
       if (!u?.user) return;
-      const { data, error } = await sbClient.from('quiz_series').select('total, created_at').eq('user_id', u.user.id).limit(10000);
+      const { data, error } = await sbClient.from('quiz_series').select('total, created_at').eq('user_id', u.user.id).gte('created_at', DEPART_USAGE_ISO).limit(10000);
       if (!fini && !error) setQuizTotalFait({ questions: (data || []).reduce((a, x) => a + (x.total || 0), 0), series: new Set((data || []).map(x => x.created_at)).size });
     })();
     return () => { fini = true; };
@@ -8134,7 +8137,7 @@ function ErreursQuizView({ onRefaire }) {
     (async () => {
       const { data: u } = await sbClient.auth.getUser();
       if (!u?.user) { if (!fini) setErreurs([]); return; }
-      const { data } = await sbClient.from('quiz_series').select('matiere, created_at, details').eq('user_id', u.user.id)
+      const { data } = await sbClient.from('quiz_series').select('matiere, created_at, details').eq('user_id', u.user.id).gte('created_at', DEPART_USAGE_ISO)
         .order('created_at', { ascending: false }).limit(500);
       // Dernière réponse à chaque question (séries de la plus récente à la plus ancienne) : on garde celles qui sont fausses
       const derniere = new Map();
