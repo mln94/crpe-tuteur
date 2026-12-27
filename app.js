@@ -3565,7 +3565,8 @@ const USAGE_REGULIER = 8, USAGE_OCCASIONNEL = 2;
    à volonté (avis : pack_sujets = oui_beaucoup ou plutot_oui).
    Avis de fin d'essai : 1 pt si rempli, 3 pts si l'app a aidé (beaucoup ou un peu), 5 pts si « peut aider à réussir » ≥ 8/10
    (2 pts de 5 à 7), 10 pts si veut continuer (oui ou déjà abonné·e), 5 pts si accepte un appel. Total plafonné à 100.
-   Éléments calculés dans Supabase (fonction score_engagement_klaviyo), pour les comptes et les inscrits aux challenges. */
+   Éléments calculés dans Supabase (fonction score_engagement_klaviyo), pour les comptes et les inscrits aux challenges.
+   Enregistré aussi dans profils_utilisateurs.score_engagement (comptes seulement). */
 const scoreEngagement = s => {
   const note = s.essai_peut_aider;
   return Math.min(100,
@@ -3607,6 +3608,13 @@ app.get('/api/cron/usage', async (req, res) => {
       if (!parEmail.has(email)) { const x = { email, properties: {} }; parEmail.set(email, x); profils.push(x); }
       parEmail.get(email).properties.score_engagement = scoreEngagement(sc);
     }
+    // Même score dans Supabase (profils_utilisateurs.score_engagement), pour les comptes ; pas en mode test
+    let scoresSupabase = null;
+    if (!essai) {
+      const liste = profils.filter(x => x.properties.score_engagement != null).map(x => ({ email: x.email, score: x.properties.score_engagement }));
+      const { data: n, error: esb } = await supabaseAdmin.rpc('score_engagement_enregistrer', { scores: liste });
+      if (esb) console.error('[cron usage] score Supabase', esb.message); else scoresSupabase = n;
+    }
     // Activation (Supabase : profils_utilisateurs.activation_date / activation_niveau, recalculées ici) : première série de quiz
     // ou première question au tuteur IA ; « bien_active » = au moins 3 jours actifs dans les 7 jours qui suivent
     const { data: activations, error: ea } = await supabaseAdmin.rpc('activation_maj');
@@ -3630,7 +3638,7 @@ app.get('/api/cron/usage', async (req, res) => {
       if (!r.ok) throw new Error(`Klaviyo ${r.status} ${JSON.stringify(j.errors || j).slice(0, 300)}`);
       jobs.push(j.data?.id);
     }
-    res.json({ ok: true, ...bilan, jobs });
+    res.json({ ok: true, ...bilan, scores_supabase_modifies: scoresSupabase, jobs });
   } catch (err) {
     console.error('[cron usage]', err.message);
     res.status(500).json({ error: err.message });
