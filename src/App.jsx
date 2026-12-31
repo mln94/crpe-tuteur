@@ -2979,7 +2979,7 @@ function ChatView({ matiere, profile, sessionKey, onNewSession, onBack, topic, n
           }
           response = final;
         },
-        chatMeta('chat_reponse')
+        chatMeta(/^\[[A-Z+>]\]$/.test(content.trim()) ? 'chat_option' : 'chat_reponse') // chat_reponse : réponse envoyée (exercice fait)
       );
     } catch (e) {
       setError(e.message);

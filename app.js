@@ -3552,7 +3552,7 @@ const FIN_ESSAI_RATTRAPAGE_JOURS = 3; // tâche manquée un jour : rattrapée le
    - essai_usage : regulier (8 jours actifs ou plus), occasionnel (2 à 7), inactif (0 ou 1), sur les 30 jours de l'essai ;
    - usage : mêmes seuils sur les 30 derniers jours (usage actuel) ;
    - essai_quiz_questions / quiz_questions : questions de quiz faites (séries terminées) ;
-   - essai_exercices_faits / exercices_faits : exercices faits (réponses corrigées par l'IA en français, maths et histoire-géo) ;
+   - essai_exercices_faits / exercices_faits : exercices faits (réponses envoyées à la correction, en français, maths et histoire-géo) ;
    - essai_date_derniere_activite / date_derniere_activite : dernière activité.
    Les anciennes propriétés hors_essai_* ont été remplacées et effacées des profils le 2026-12-19.
    Envoyé en un import groupé Klaviyo (profils des comptes avec essai ou avec une activité). ?test=1 : calcule sans envoyer. */
