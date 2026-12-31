@@ -4417,6 +4417,7 @@ function MathBanqueView({ onBack, authUser, isLocked, onQuestionAnswered, initia
             }
           }
         },
+        { session_id: sessionIdRef.current, type_evenement: hg ? 'hg_correction' : 'maths_correction', matiere: hg ? 'hg' : 'maths', thematique: ex?.thematique || null },
       );
     } catch {
       // Correction impossible : la question reste ouverte (champ, droite graduée et autres outils réaffichés)

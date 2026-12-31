@@ -230,7 +230,7 @@ async function abonnementAppliquerAcces(userId) {
   const resilies = (abos || []).filter(a => a.statut === 'CANCELLED' || a.statut === 'EXPIRED');
   const enCours = (abos || []).some(a => ABONNEMENT_ACTIF.has(a.statut));
   const formule = crpe ? (quiz ? 'passcrpe_quiz' : (actif?.formule || 'passcrpe'))
-    : (essaiMoisFin(p?.date_debut_essai) || 0) > Date.now() ? 'essai' : 'aucune';
+    : (Date.now() < Date.parse(ESSAI_LANCEMENT) || (essaiMoisFin(p?.date_debut_essai) || 0) > Date.now()) ? 'essai' : 'aucune'; // avant le lancement : tout le monde en essai
   const statut = enCours ? 'abonne' : resilies.length ? 'resilie' : 'aucun';
   // Début d'abonnement : date à laquelle le dernier abonnement activé a été pris (gardée après résiliation)
   const debutAbo = (abos || []).filter(a => a.statut !== 'APPROVAL_PENDING').map(a => a.created_at).filter(Boolean).sort().pop() || p?.abonnement_date_debut || null;
@@ -3548,17 +3548,17 @@ const FIN_ESSAI_RATTRAPAGE_JOURS = 3; // tâche manquée un jour : rattrapée le
 /* ── Utilisation de l'app : propriétés Klaviyo (tâche quotidienne, 4 h UTC) ──
    Calcul dans Supabase (fonction usage_klaviyo). Pendant le mois d'essai (30 jours depuis date_debut_essai), préfixe essai_,
    seulement pour les comptes avec essai ; sur toute l'utilisation (essai compris), sans préfixe :
-   - essai_jours_actifs / jours_actifs : jours différents avec une activité (quiz, exercice corrigé, tuteur) ;
+   - essai_jours_actifs / jours_actifs : jours différents avec une activité (quiz, exercice fait, série du jour) ;
    - essai_usage : regulier (8 jours actifs ou plus), occasionnel (2 à 7), inactif (0 ou 1), sur les 30 jours de l'essai ;
    - usage : mêmes seuils sur les 30 derniers jours (usage actuel) ;
    - essai_quiz_questions / quiz_questions : questions de quiz faites (séries terminées) ;
-   - essai_exercices_corriges / exercices_corriges : exercices corrigés par l'IA ;
+   - essai_exercices_faits / exercices_faits : exercices faits (réponses corrigées par l'IA en français, maths et histoire-géo) ;
    - essai_date_derniere_activite / date_derniere_activite : dernière activité.
    Les anciennes propriétés hors_essai_* ont été remplacées et effacées des profils le 2026-12-19.
    Envoyé en un import groupé Klaviyo (profils des comptes avec essai ou avec une activité). ?test=1 : calcule sans envoyer. */
 const USAGE_REGULIER = 8, USAGE_OCCASIONNEL = 2;
 /* score_engagement (0 à 100), recalculé avec l'usage : grille du 25/12/2026, onglet « Scoring » du plan tracking (Google Sheet).
-   App, sur les 30 derniers jours : 2 pts par jour actif, 2 pts par exercice corrigé par l'IA, 1 pt par tranche de 10 questions
+   App, sur les 30 derniers jours : 2 pts par jour actif, 2 pts par exercice fait (toutes matières), 1 pt par tranche de 10 questions
    de quiz, 8 pts par examen blanc rendu (2 au plus, les deux gratuits). Objectif de révision fixé : 5 pts.
    Challenges sujets blancs (cumulés, sans limite de date) : 1 pt par challenge auquel la personne est inscrite, 2 pts par copie
    corrigée (chaque correction par l'IA), 1 pt par formulaire d'avis challenge rempli, 3 pts si intéressé·e par les sujets blancs
@@ -3588,12 +3588,12 @@ app.get('/api/cron/usage', async (req, res) => {
       const niveau = jours => (jours >= USAGE_REGULIER ? 'regulier' : jours >= USAGE_OCCASIONNEL ? 'occasionnel' : 'inactif');
       const p = {
         jours_actifs: u.jours_actifs, usage: niveau(u.jours_actifs_30j),
-        quiz_questions: u.quiz_questions, exercices_corriges: u.exercices_corriges,
+        quiz_questions: u.quiz_questions, exercices_faits: u.exercices_faits,
       };
       if (u.date_derniere_activite) p.date_derniere_activite = dateKlaviyo(u.date_derniere_activite);
       if (u.date_debut_essai) {
         Object.assign(p, { essai_jours_actifs: u.essai_jours_actifs, essai_usage: niveau(u.essai_jours_actifs),
-          essai_quiz_questions: u.essai_quiz_questions, essai_exercices_corriges: u.essai_exercices_corriges });
+          essai_quiz_questions: u.essai_quiz_questions, essai_exercices_faits: u.essai_exercices_faits });
         if (u.essai_date_derniere_activite) p.essai_date_derniere_activite = dateKlaviyo(u.essai_date_derniere_activite);
       }
       profils.push({ email, properties: p });
@@ -3685,7 +3685,7 @@ app.get('/api/cron/fin-essai', async (req, res) => {
         const fin = dateKlaviyo(essaiMoisFin(l.date_debut_essai)), abonne = formulePayante(l.formule);
         const us = usages.get(l.user_id) || {}, jours = us.essai_jours_actifs || 0;
         const usage = jours >= USAGE_REGULIER ? 'regulier' : jours >= USAGE_OCCASIONNEL ? 'occasionnel' : 'inactif';
-        const detailUsage = { usage, jours_actifs: jours, quiz_questions: us.essai_quiz_questions || 0, exercices_corriges: us.essai_exercices_corriges || 0 };
+        const detailUsage = { usage, jours_actifs: jours, quiz_questions: us.essai_quiz_questions || 0, exercices_faits: us.essai_exercices_faits || 0 };
         if (essai) { bilan.liste.push({ email, date_fin_essai: fin, abonne, ...detailUsage }); continue; }
         if (!process.env.KLAVIYO_PRIVATE_API_KEY) continue;
         // Réservation du compte (une seule exécution l'obtient, même si la tâche est appelée deux fois)
