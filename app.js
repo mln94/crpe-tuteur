@@ -3472,15 +3472,16 @@ app.post('/api/chat', async (req, res) => {
     });
 
     const finalMsg = await stream.finalMessage();
+    // Trace enregistrée AVANT de fermer la réponse : sur Vercel, la fonction peut être gelée dès res.end() et l'insertion se perdait
+    await logConsommation({ meta, model: finalMsg.model, usage: finalMsg.usage, dureeMs: Date.now() - startedAt, success: true });
     res.write('data: [DONE]\n\n');
     res.end();
-    logConsommation({ meta, model: finalMsg.model, usage: finalMsg.usage, dureeMs: Date.now() - startedAt, success: true });
   } catch (err) {
     console.error('[API error]', err.message);
     res.write(`data: ${JSON.stringify({ error: err.message })}\n\n`);
+    await logConsommation({ meta, model: CHAT_MODEL, usage: null, dureeMs: Date.now() - startedAt, success: false, erreur: `${err.status || ''} ${err.message}`.trim() });
     res.write('data: [DONE]\n\n');
     res.end();
-    logConsommation({ meta, model: CHAT_MODEL, usage: null, dureeMs: Date.now() - startedAt, success: false, erreur: `${err.status || ''} ${err.message}`.trim() });
   }
 });
 
