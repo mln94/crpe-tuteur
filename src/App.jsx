@@ -2241,10 +2241,10 @@ function SyntheseModal({ content, loading, onClose }) {
 }
 
 // ---------------------------------------------------------------------------
-// Mois d'essai (offre unique, déc. 2026) : accès complet pendant ESSAI_MOIS_JOURS jours à partir de date_debut_essai
+// Mois d'essai (offre unique, déc. 2026) : accès complet pendant un mois calendaire à partir de date_debut_essai
 // (posée à l'inscription pour les nouveaux comptes, au clic sur « Commencer mon mois d'essai » pour les anciens)
-const ESSAI_MOIS_JOURS = 30;
-const essaiMoisFin = (debut) => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + ESSAI_MOIS_JOURS * 864e5 : null; };
+// Un mois calendaire, comme le serveur (même jour le mois suivant ; dernier jour du mois s'il n'existe pas)
+const essaiMoisFin = (debut) => { const t = Date.parse(debut || ''); if (!Number.isFinite(t)) return null; const d = new Date(t), j = d.getUTCDate(); d.setUTCMonth(d.getUTCMonth() + 1); if (d.getUTCDate() !== j) d.setUTCDate(0); return d.getTime(); };
 const ESSAI_INVITATION_CLE = 'crpe_essai_invitation_vue';
 const EssaiContext = createContext(null);
 // Essai de lancement : personne ne peut démarrer son mois d'essai avant le 1er janvier 2027 à 0 h (Paris) ; ce jour-là, il démarre
@@ -2309,7 +2309,7 @@ function EssaiInvitation({ onClose }) {
         </>) : (<>
           <h2 id="essai-titre" className="text-lg font-bold text-gray-900 mb-2">Votre mois d’essai vous attend</h2>
           <p className="text-sm text-gray-600 leading-relaxed">
-            Accès complet à PassCRPE pendant {ESSAI_MOIS_JOURS} jours, sans limite de questions, en français et en maths. Il démarre au moment où vous cliquez.
+            Accès complet à PassCRPE pendant un mois, sans limite de questions, en français et en maths. Il démarre au moment où vous cliquez.
           </p>
           <EssaiBouton className="mt-5 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-3 text-sm font-extrabold disabled:opacity-60" onActive={onClose} />
           <button onClick={onClose} className="mt-3 text-sm font-semibold text-gray-500 hover:text-gray-700">Plus tard</button>
@@ -2554,7 +2554,7 @@ function PaywallModal({ questionsUsed, onUnlock, onClose }) {
           {essaiCtx?.dispo && (
             <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3.5">
               <p className="text-sm font-bold text-amber-800">🎁 Un mois d’essai vous est offert</p>
-              <p className="text-xs text-amber-900/80 mt-1 mb-3 leading-relaxed">{`Accès complet, sans limite de questions, en français et en maths, pendant ${ESSAI_MOIS_JOURS} jours. Il démarre au moment où vous cliquez.`}</p>
+              <p className="text-xs text-amber-900/80 mt-1 mb-3 leading-relaxed">{`Accès complet, sans limite de questions, en français et en maths, pendant un mois. Il démarre au moment où vous cliquez.`}</p>
               <EssaiBouton onActive={() => (onUnlock ? onUnlock() : onClose?.())} />
             </div>
           )}
@@ -9631,7 +9631,7 @@ function AppContent({ authUser }) {
 
   // isPaid : DB prioritaire, fallback localStorage si DB indisponible
   const isPaidReel       = dbPaid !== null ? dbPaid : storage.get('crpe_paid') === true;
-  // Mois d'essai : pendant ESSAI_MOIS_JOURS jours, accès complet comme un compte payé
+  // Mois d'essai : pendant un mois calendaire, accès complet comme un compte payé
   const [essaiDebut, setEssaiDebut] = useState(undefined); // undefined = chargement, null = pas encore commencé
   const [essaiInvitation, setEssaiInvitation] = useState(false);
   const [essaiResultat, setEssaiResultat] = useState(null);

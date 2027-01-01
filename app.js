@@ -3287,14 +3287,15 @@ async function quizEssaiCompterLot(compte, idsDemandes) {
 }
 
 /* ── PassCRPE : mois d'essai (offre unique, déc. 2026) ──
-   Accès complet pendant ESSAI_MOIS_JOURS jours à partir de profils_utilisateurs.date_debut_essai.
+   Accès complet pendant un mois calendaire à partir de profils_utilisateurs.date_debut_essai (1er janvier → 1er février, 10 février → 10 mars).
    Nouveaux inscrits : date posée à la création du compte (trigger handle_new_user + webhook Klaviyo).
    Comptes existants : posée au clic sur « Commencer mon mois d'essai » dans l'app (une seule fois par compte).
    Klaviyo : date_debut_essai, formule = essai. ── */
-const ESSAI_MOIS_JOURS = 30;
+// Un mois calendaire (même jour le mois suivant ; ramené au dernier jour du mois s'il n'existe pas : 31 janvier → 28 février)
+const decalerMois = (t, n) => { const d = new Date(t), j = d.getUTCDate(); d.setUTCMonth(d.getUTCMonth() + n); if (d.getUTCDate() !== j) d.setUTCDate(0); return d.getTime(); };
 const ESSAI_LANCEMENT = '2026-12-31T23:00:00+00:00'; // 1er janvier 2027 à 0 h (Paris) : essai de lancement pour tous les comptes non abonnés
 const JOUR_LANCEMENT = '2027-01-01'; // jour (heure de Paris) où le cron fin-essai envoie cette date d'essai à Klaviyo
-const essaiMoisFin = debut => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? d + ESSAI_MOIS_JOURS * 86400000 : null; };
+const essaiMoisFin = debut => { const d = Date.parse(debut || ''); return Number.isFinite(d) ? decalerMois(d, 1) : null; };
 app.post('/api/passcrpe/mois-essai', async (req, res) => {
   try {
     const user = await getAuthenticatedUser(req);
@@ -3540,7 +3541,7 @@ async function klaviyoEvenement(email, metrique, proprietes, profil, uniqueId) {
 }
 
 /* ── Fin du mois d'essai : tâche planifiée quotidienne (vercel.json, 8 h UTC). Pour chaque compte dont le mois d'essai
-   (date_debut_essai + ESSAI_MOIS_JOURS) s'est terminé dans les FIN_ESSAI_RATTRAPAGE_JOURS derniers jours et n'a pas encore
+   (date_debut_essai + un mois) s'est terminé dans les FIN_ESSAI_RATTRAPAGE_JOURS derniers jours et n'a pas encore
    été signalé : événement Klaviyo « Fin d'essai » (déclencheur du flow de fin d'essai), avec les propriétés de profil
    essai_termine = true et date_fin_essai. Envoyé aussi aux comptes déjà abonnés (propriété abonne de l'événement ;
    le flow les exclut). Une seule fois par compte : profils_utilisateurs.fin_essai_notifiee_at, posée avant l'envoi et
@@ -3667,8 +3668,8 @@ app.get('/api/cron/fin-essai', async (req, res) => {
     const maintenant = Date.now(), jour = 86400000;
     const { data: lignes, error } = await supabaseAdmin.from('profils_utilisateurs').select('user_id, date_debut_essai, formule')
       .is('fin_essai_notifiee_at', null)
-      .lte('date_debut_essai', new Date(maintenant - ESSAI_MOIS_JOURS * jour).toISOString())
-      .gt('date_debut_essai', new Date(maintenant - (ESSAI_MOIS_JOURS + FIN_ESSAI_RATTRAPAGE_JOURS) * jour).toISOString())
+      .lte('date_debut_essai', new Date(decalerMois(maintenant, -1)).toISOString())
+      .gt('date_debut_essai', new Date(decalerMois(maintenant, -1) - FIN_ESSAI_RATTRAPAGE_JOURS * jour).toISOString())
       .limit(5000);
     if (error) throw new Error(error.message);
     const bilan = { comptes: (lignes || []).length, envoyes: 0, erreurs: 0, liste: [] };
