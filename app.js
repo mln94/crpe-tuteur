@@ -2726,7 +2726,7 @@ app.post('/api/webhook/supabase-auth', async (req, res) => {
       // (avant le 1er janvier 2027 : pas de date, elle sera envoyée le 1er janvier par le cron fin-essai)
       await klaviyoSetProperties(user.email, { ...proprietesDatesCompte(user),
         ...(Date.parse(user.created_at) >= Date.parse(ESSAI_LANCEMENT) ? { date_debut_essai: dateKlaviyo(user.created_at) } : {}),
-        signup_confirmed: confirmed });
+        activation_niveau: 'aucune', signup_confirmed: confirmed });
     } else {
       if (!confirmed) return res.json({ ignored: true });
       // Profil absent (inscription jamais arrivée dans Klaviyo) : créé maintenant, déjà confirmé. Profil déjà créé par
@@ -3626,6 +3626,15 @@ app.get('/api/cron/usage', async (req, res) => {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
       if (!parEmail.has(email)) { const x = { email, properties: {} }; parEmail.set(email, x); profils.push(x); }
       Object.assign(parEmail.get(email).properties, { activation_date: dateKlaviyo(ac.activation_date), activation_niveau: ac.activation_niveau });
+    }
+    // Comptes sans activation : activation_niveau = aucune aussi dans Klaviyo (filtre des relances « pas encore commencé »)
+    const { data: sansActivation, error: esa } = await supabaseAdmin.from('profils_utilisateurs').select('email').eq('activation_niveau', 'aucune').not('email', 'is', null);
+    if (esa) throw new Error(esa.message);
+    for (const sa of sansActivation || []) {
+      const email = String(sa.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+      if (!parEmail.has(email)) { const x = { email, properties: {} }; parEmail.set(email, x); profils.push(x); }
+      parEmail.get(email).properties.activation_niveau = 'aucune';
     }
     const compte = k => profils.reduce((a, x) => (x.properties[k] ? { ...a, [x.properties[k]]: (a[x.properties[k]] || 0) + 1 } : a), {});
     const tranche = n => (n >= 60 ? '60-100' : n >= 25 ? '25-59' : '0-24');
